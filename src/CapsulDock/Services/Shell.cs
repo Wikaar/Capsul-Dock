@@ -99,6 +99,8 @@ internal static class IconLoader
 
     private static ImageSource? Load(string path, int size)
     {
+        // системные папки хранятся как shell:::{CLSID}; оболочке для значка нужен ::{CLSID}
+        if (path.StartsWith("shell:::", StringComparison.OrdinalIgnoreCase)) path = path["shell:".Length..];
         SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out IShellItemImageFactory factory);
         try
         {
@@ -320,6 +322,46 @@ internal static class PackagedApps
             Log.Write($"packaged app {exe}: {ex.Message}");
             return null;
         }
+    }
+}
+
+/// <summary>Системные значки, которые можно закрепить в панели: «Этот компьютер», «Корзина» и т. п.</summary>
+internal static class SystemItems
+{
+    public const string RecycleBin = "shell:::{645FF040-5081-101B-9F08-00AA002F954E}";
+
+    public static readonly (string Name, string Path)[] All =
+    {
+        ("Этот компьютер", "shell:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"),
+        ("Корзина", RecycleBin),
+        ("Загрузки", "shell:Downloads"),
+        ("Документы", "shell:Personal"),
+        ("Сеть", "shell:::{F02C1A0D-BE21-4350-88B0-7367FC96EF3C}"),
+        ("Панель управления", "shell:::{26EE0668-A00A-44D7-9371-BEB064C98683}"),
+    };
+
+    public static bool IsSystem(string path) => path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHEmptyRecycleBin(IntPtr hwnd, string? root, uint flags);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SHQUERYRBINFO { public int cbSize; public long i64Size; public long i64NumItems; }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHQueryRecycleBin(string? root, ref SHQUERYRBINFO info);
+
+    public static bool RecycleBinEmpty()
+    {
+        var info = new SHQUERYRBINFO { cbSize = Marshal.SizeOf<SHQUERYRBINFO>() };
+        return SHQueryRecycleBin(null, ref info) == 0 && info.i64NumItems == 0;
+    }
+
+    /// <summary>Очистить корзину (Windows сама спросит подтверждение).</summary>
+    public static void EmptyRecycleBin()
+    {
+        SHEmptyRecycleBin(IntPtr.Zero, null, 0);
+        IconLoader.Forget(RecycleBin);
     }
 }
 

@@ -36,6 +36,9 @@ public partial class App : Application
     private static WF.NotifyIcon? _tray;
     private static readonly DispatcherTimer TasksDebounce = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private static readonly DispatcherTimer DisplayDebounce = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    // корзина в доке: значок «пустая/полная» меняется, когда в неё что-то удалили или её очистили
+    private static readonly DispatcherTimer RecycleWatch = new() { Interval = TimeSpan.FromSeconds(3) };
+    private static bool? _recycleEmpty;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -49,6 +52,18 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+        RecycleWatch.Tick += (_, _) =>
+        {
+            if (Config is null || !Config.Pinned.Any(a => string.Equals(a.Path, SystemItems.RecycleBin, StringComparison.OrdinalIgnoreCase))) return;
+            bool empty = SystemItems.RecycleBinEmpty();
+            if (_recycleEmpty != null && _recycleEmpty != empty)
+            {
+                IconLoader.Forget(SystemItems.RecycleBin);
+                RebuildDocks();
+            }
+            _recycleEmpty = empty;
+        };
+        RecycleWatch.Start();
         DispatcherUnhandledException += (_, ev) =>
         {
             Log.Error(ev.Exception);

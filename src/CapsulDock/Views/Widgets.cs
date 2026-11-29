@@ -45,6 +45,15 @@ public abstract class WidgetTile : Border
         if (_popup != null) _popup.IsOpen = false;
     }
 
+    /// <summary>
+    /// Не закрывать окошко, когда фокус уходит к другой программе (пока открыто меню значка трея).
+    /// После false окошко снова закрывается щелчком мимо него.
+    /// </summary>
+    public void HoldPopup(bool hold)
+    {
+        if (_popup is { IsOpen: true }) _popup.StaysOpen = hold;
+    }
+
     /// <summary>Отписаться от сервисов — плитку убрали из дока.</summary>
     public virtual void Detach() => ClosePopup();
 
@@ -207,7 +216,7 @@ public sealed class TrayWidget : WidgetTile
         ToolTip = "Скрытые значки";
     }
 
-    protected override UIElement BuildPopup() => new TrayPanel(ClosePopup);
+    protected override UIElement BuildPopup() => new TrayPanel(ClosePopup, HoldPopup);
 }
 
 /// <summary>Сетка значков трея (ManagedShell NotificationArea).</summary>
@@ -221,10 +230,13 @@ public sealed class TrayPanel : WrapPanel
     };
 
     private readonly Action _close;
+    private readonly Action<bool> _hold;
+    private DispatcherTimer? _menuWatch;
 
-    public TrayPanel(Action close)
+    public TrayPanel(Action close, Action<bool> hold)
     {
         _close = close;
+        _hold = hold;
         MaxWidth = 6 * 44;
         Loaded += (_, _) =>
         {
@@ -234,7 +246,53 @@ public sealed class TrayPanel : WrapPanel
         Unloaded += (_, _) =>
         {
             if (App.Shell?.NotificationArea?.TrayIcons is { } icons) icons.CollectionChanged -= OnChanged;
+            _menuWatch?.Stop();
         };
+    }
+
+    /// <summary>Открыто ли сейчас обычное меню Windows (класс окна #32768) — так выглядят меню почти всех значков трея.</summary>
+    private static bool NativeMenuOpen()
+    {
+        bool found = false;
+        var cls = new System.Text.StringBuilder(16);
+        Native.EnumWindows((h, _) =>
+        {
+            if (!Native.IsWindowVisible(h)) return true;
+            cls.Clear();
+            Native.GetClassName(h, cls, cls.Capacity);
+            if (cls.ToString() != "#32768") return true;
+            found = true;
+            return false;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>
+    /// Правый щелчок: окошко со значками остаётся открытым, пока открыто меню программы.
+    /// Выбрали пункт, и программа открыла окно — окошко закрывается; закрыли меню (Esc, щелчок мимо) — остаётся.
+    /// Если программа рисует меню сама (не меню Windows), окошко закрывается, как раньше, чтобы его не перекрыть.
+    /// </summary>
+    private void WatchMenu()
+    {
+        _menuWatch?.Stop();
+        _hold(true);
+        DateTime started = DateTime.Now;
+        bool sawMenu = false;
+        _menuWatch = new DispatcherTimer(DispatcherPriority.Background, Dispatcher) { Interval = TimeSpan.FromMilliseconds(120) };
+        _menuWatch.Tick += (_, _) =>
+        {
+            if (NativeMenuOpen()) { sawMenu = true; return; }
+            // меню программы появляется не сразу
+            if (!sawMenu && (DateTime.Now - started).TotalMilliseconds < 700) return;
+            _menuWatch!.Stop();
+            if (!sawMenu) { _close(); return; }
+            IntPtr fg = Native.GetForegroundWindow();
+            Native.GetWindowThreadProcessId(fg, out uint pid);
+            bool appWindowOpened = fg != IntPtr.Zero && Native.IsWindowVisible(fg) && pid != (uint)Environment.ProcessId;
+            if (appWindowOpened) _close();
+            else _hold(false);
+        };
+        _menuWatch.Start();
     }
 
     private void OnChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) =>
@@ -280,9 +338,16 @@ public sealed class TrayPanel : WrapPanel
                 e.Handled = true;
                 uint pos = ManagedShell.Common.Helpers.MouseHelper.GetCursorPositionParam();
                 int dbl = System.Windows.Forms.SystemInformation.DoubleClickTime;
-                if (e.ChangedButton == MouseButton.Left) ni.IconMouseDown(e.ChangedButton, pos, dbl);
-                // окно со значками закрываем, чтобы меню программы не пряталось под ним
-                _close();
+                if (e.ChangedButton == MouseButton.Left)
+                {
+                    ni.IconMouseDown(e.ChangedButton, pos, dbl);
+                    // левый щелчок обычно открывает окно программы — окошко со значками закрываем
+                    _close();
+                }
+                else
+                {
+                    WatchMenu();
+                }
                 ni.IconMouseUp(e.ChangedButton, pos, dbl);
             };
             Children.Add(cell);

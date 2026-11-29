@@ -549,6 +549,15 @@ public sealed class DockWindow : Window
         menu.Items.Clear();
         menu.Items.Add(Item("Launchpad", App.ToggleLaunchpad));
         menu.Items.Add(Item("Виджеты на рабочий стол…", App.ShowWidgetGallery));
+        var system = new MenuItem { Header = "Добавить системный значок" };
+        foreach (var (name, path) in SystemItems.All)
+        {
+            bool pinned = App.Config.Pinned.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase));
+            MenuItem mi = Item(name, () => App.Pin(new AppItem { Path = path, Name = name }));
+            mi.IsEnabled = !pinned;
+            system.Items.Add(mi);
+        }
+        menu.Items.Add(system);
         menu.Items.Add(new Separator());
         menu.Items.Add(App.Config.DockUnlocked
             ? Item("Закрепить панель", () => SetUnlocked(false))
@@ -569,7 +578,20 @@ public sealed class DockWindow : Window
     {
         var menu = new ContextMenu();
         menu.Items.Add(Item("Открыть ещё раз", () => Launcher.Launch(item)));
-        menu.Items.Add(Item("Показать в папке", () => Launcher.ShowInExplorer(item.Path)));
+        if (string.Equals(item.Path, SystemItems.RecycleBin, StringComparison.OrdinalIgnoreCase))
+        {
+            MenuItem empty = Item("Очистить корзину", () =>
+            {
+                SystemItems.EmptyRecycleBin();
+                App.RebuildDocks(); // значок корзины — пустая
+            });
+            menu.Opened += (_, _) => empty.IsEnabled = !SystemItems.RecycleBinEmpty();
+            menu.Items.Add(empty);
+        }
+        else if (!SystemItems.IsSystem(item.Path))
+        {
+            menu.Items.Add(Item("Показать в папке", () => Launcher.ShowInExplorer(item.Path)));
+        }
         if (!App.Config.Launchpad.Any(a => string.Equals(a.Path, item.Path, StringComparison.OrdinalIgnoreCase) && a.Args == item.Args))
         {
             menu.Items.Add(Item("Добавить в Launchpad", () =>
