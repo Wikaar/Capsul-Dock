@@ -38,6 +38,10 @@ public sealed class DockWindow : Window
     private bool _appBarRegistered;
     private bool _hiddenForFullscreen;
     private bool _animating;
+    /// <summary>Идёт перетаскивание панели мышью.</summary>
+    private bool _dragging;
+    private Native.POINT _dragStartCursor;
+    private DockPlacement? _dragStartPlacement;
 
     /// <summary>Имя устройства монитора (\\.\DISPLAY1), на котором стоит эта панель.</summary>
     public string Device { get; }
@@ -75,6 +79,40 @@ public sealed class DockWindow : Window
         _host.ContextMenu.Opened += (_, _) => FillBackgroundMenu(_host.ContextMenu);
         DragOver += OnDragOver;
         Drop += OnDrop;
+
+        // откреплённую панель тянем за полку (пустое место между значками)
+        _host.MouseLeftButtonDown += (_, e) =>
+        {
+            if (!App.Config.DockUnlocked) return;
+            if (e.OriginalSource != _shelf && e.OriginalSource != _host && e.OriginalSource != _items && e.OriginalSource != _running) return;
+            Native.GetCursorPos(out _dragStartCursor);
+            _dragStartPlacement = CurrentPlacement();
+            _dragging = true;
+            _host.CaptureMouse();
+            e.Handled = true;
+        };
+        _host.MouseMove += (_, _) =>
+        {
+            if (!_dragging || _dragStartPlacement == null) return;
+            Native.GetCursorPos(out Native.POINT c);
+            Native.RECT m = _monitor.Bounds;
+            double cx = _dragStartPlacement.CenterX + (c.X - _dragStartCursor.X) / (double)m.Width;
+            double bottom = _dragStartPlacement.Bottom + (c.Y - _dragStartCursor.Y) / (double)m.Height;
+            ApplyPlacement(Clamp(new DockPlacement { CenterX = cx, Bottom = bottom }));
+        };
+        _host.MouseLeftButtonUp += (_, e) =>
+        {
+            if (!_dragging) return;
+            _dragging = false;
+            _host.ReleaseMouseCapture();
+            App.Config.Placements[Device] = _livePlacement ?? CurrentPlacement();
+            App.Config.Save();
+            e.Handled = true;
+        };
+        _host.SizeChanged += (_, _) =>
+        {
+            if (App.Config.Placements.ContainsKey(Device)) ApplyHorizontal(_livePlacement ?? CurrentPlacement());
+        };
         _watch.Tick += (_, _) => Watch();
         App.TasksChanged += OnTasksChanged;
         Closed += (_, _) =>
@@ -118,6 +156,10 @@ public sealed class DockWindow : Window
         _items.Margin = new Thickness(Pad, 0, Pad, Pad);
         _shelf.Height = Base + DotArea + Pad * 2;
         _shelf.CornerRadius = new CornerRadius(Math.Min(24, Base * 0.42));
+        // откреплённая панель — подсвеченная рамка и курсор «переместить»
+        _shelf.BorderBrush = (Brush)Application.Current.Resources[App.Config.DockUnlocked ? "AccentBrush" : "GlassBorderBrush"];
+        _shelf.BorderThickness = new Thickness(App.Config.DockUnlocked ? 2 : 1);
+        _host.Cursor = App.Config.DockUnlocked ? Cursors.SizeAll : null;
 
         var launchpad = DockIcon.ForLaunchpad(Base);
         launchpad.Click += (_, _) => App.ToggleLaunchpad();
@@ -281,7 +323,7 @@ public sealed class DockWindow : Window
 
     private void OnRendering(object? sender, EventArgs e)
     {
-        bool over = _host.IsMouseOver && !AnyPopupOpen();
+        bool over = _host.IsMouseOver && !AnyPopupOpen() && !_dragging;
         double mouseX = Mouse.GetPosition(_items).X;
         double range = Base * 2.6;
         bool settled = true;
@@ -321,6 +363,16 @@ public sealed class DockWindow : Window
         MonitorInfo? m = Monitors.All().FirstOrDefault(x => x.Device == Device);
         if (m == null) return; // монитор отключили — App закроет эту панель
         _monitor = m;
+        // передвинутая панель стоит где угодно — место у края экрана не резервируем
+        if (App.Config.Placements.TryGetValue(Device, out DockPlacement? placement))
+        {
+            ReleaseAppBar();
+            ApplyPlacement(placement);
+            return;
+        }
+        _livePlacement = null;
+        _host.HorizontalAlignment = HorizontalAlignment.Center;
+        _host.Margin = new Thickness(0);
         if (App.Config.ReserveSpace) RegisterAppBar();
         else ReleaseAppBar();
 
@@ -332,6 +384,69 @@ public sealed class DockWindow : Window
         // ставим окно в физических пикселях: так док верно встаёт на мониторе с другим масштабом
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, _monitor.Bounds.Left, band.Bottom - heightPx,
             _monitor.Bounds.Width, heightPx, Native.SWP_NOACTIVATE);
+    }
+
+    // ---------- своё место панели (перетаскивание мышью) ----------
+
+    private DockPlacement? _livePlacement;
+
+    /// <summary>Где панель сейчас: своё место или «внизу по центру».</summary>
+    private DockPlacement CurrentPlacement()
+    {
+        if (_livePlacement != null) return _livePlacement;
+        if (App.Config.Placements.TryGetValue(Device, out DockPlacement? p)) return p;
+        // по умолчанию: по центру, нижний край — у нижнего края окна дока
+        double bottom = 1;
+        if (Native.GetWindowRect(_hwnd, out Native.RECT r) && _monitor.Bounds.Height > 0)
+            bottom = (r.Bottom - _monitor.Bounds.Top) / (double)_monitor.Bounds.Height;
+        return new DockPlacement { CenterX = 0.5, Bottom = bottom };
+    }
+
+    /// <summary>Панель не выходит за край монитора.</summary>
+    private DockPlacement Clamp(DockPlacement p)
+    {
+        double k = _monitor.Scale;
+        double halfW = (_host.ActualWidth / 2 * k) / Math.Max(1, _monitor.Bounds.Width);
+        double minBottom = (BandHeight * k) / Math.Max(1, _monitor.Bounds.Height);
+        return new DockPlacement
+        {
+            CenterX = Math.Clamp(p.CenterX, Math.Min(0.5, halfW), Math.Max(0.5, 1 - halfW)),
+            Bottom = Math.Clamp(p.Bottom, Math.Min(1, minBottom), 1),
+        };
+    }
+
+    private void ApplyPlacement(DockPlacement p)
+    {
+        _livePlacement = p;
+        double k = _monitor.Scale;
+        int heightPx = (int)Math.Ceiling(Height * k);
+        int bottomPx = _monitor.Bounds.Top + (int)Math.Round(p.Bottom * _monitor.Bounds.Height);
+        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, _monitor.Bounds.Left, bottomPx - heightPx,
+            _monitor.Bounds.Width, heightPx, Native.SWP_NOACTIVATE);
+        ApplyHorizontal(p);
+    }
+
+    private void ApplyHorizontal(DockPlacement p)
+    {
+        double widthDip = _monitor.Bounds.Width / _monitor.Scale;
+        _host.HorizontalAlignment = HorizontalAlignment.Left;
+        _host.Margin = new Thickness(Math.Max(0, p.CenterX * widthDip - _host.ActualWidth / 2), 0, 0, 0);
+    }
+
+    /// <summary>Открепить (двигать мышью) или закрепить панели на всех мониторах.</summary>
+    public static void SetUnlocked(bool unlocked)
+    {
+        App.Config.DockUnlocked = unlocked;
+        App.Config.Save();
+        App.RebuildDocks();
+    }
+
+    /// <summary>Вернуть панель этого монитора на обычное место — внизу по центру.</summary>
+    public void ResetPlacement()
+    {
+        App.Config.Placements.Remove(Device);
+        App.Config.Save();
+        Reposition();
     }
 
     private void RegisterAppBar()
@@ -434,6 +549,12 @@ public sealed class DockWindow : Window
         menu.Items.Clear();
         menu.Items.Add(Item("Launchpad", App.ToggleLaunchpad));
         menu.Items.Add(Item("Виджеты на рабочий стол…", App.ShowWidgetGallery));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(App.Config.DockUnlocked
+            ? Item("Закрепить панель", () => SetUnlocked(false))
+            : Item("Открепить панель (двигать мышью)", () => SetUnlocked(true)));
+        if (App.Config.Placements.ContainsKey(Device))
+            menu.Items.Add(Item("Вернуть панель вниз по центру", ResetPlacement));
         if (App.Docks.Count > 1)
         {
             menu.Items.Add(new Separator());

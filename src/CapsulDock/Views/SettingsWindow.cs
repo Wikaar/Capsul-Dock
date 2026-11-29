@@ -65,6 +65,22 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Section("Погода"));
         p.Children.Add(WeatherPanel.CitySearch());
 
+        p.Children.Add(Section("Положение панели"));
+        p.Children.Add(Check("Панель откреплена — двигать мышью за пустое место между значками", C.DockUnlocked, DockWindow.SetUnlocked));
+        var reset = new Button
+        {
+            Content = "Вернуть все панели вниз по центру",
+            Style = (Style)Application.Current.Resources["PillButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 6, 0, 0),
+        };
+        reset.Click += (_, _) =>
+        {
+            foreach (DockWindow d in App.Docks) d.ResetPlacement();
+        };
+        p.Children.Add(reset);
+        p.Children.Add(Hint("Передвинутая панель не резервирует место у края экрана: окна могут заходить под неё."));
+
         p.Children.Add(Section("Поведение"));
         p.Children.Add(Check("Прятать панель задач Windows (полностью, пока работает док)", C.HideTaskbar, v =>
         {

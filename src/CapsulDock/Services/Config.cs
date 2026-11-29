@@ -23,6 +23,15 @@ public sealed class AppItem
     public bool IsGame => Category == "games";
 }
 
+/// <summary>Своё место панели на мониторе (если её передвинули мышью).</summary>
+public sealed class DockPlacement
+{
+    /// <summary>Центр панели по горизонтали — доля ширины монитора (0…1).</summary>
+    public double CenterX { get; set; } = 0.5;
+    /// <summary>Нижний край панели — доля высоты монитора (0…1).</summary>
+    public double Bottom { get; set; } = 1;
+}
+
 /// <summary>Виджет на рабочем столе: вид и положение (в физических пикселях экрана).</summary>
 public sealed class DesktopWidgetConfig
 {
@@ -51,6 +60,10 @@ public sealed class DockConfig
     public bool ShowStatus { get; set; } = true;
     /// <summary>Запущенные программы справа в доке.</summary>
     public bool ShowRunning { get; set; } = true;
+    /// <summary>Панель откреплена — её можно перетаскивать мышью.</summary>
+    public bool DockUnlocked { get; set; }
+    /// <summary>Свои места панелей по мониторам (нет записи — внизу по центру).</summary>
+    public Dictionary<string, DockPlacement> Placements { get; set; } = new();
     /// <summary>Мониторы (имена устройств), на которых панель выключена.</summary>
     public List<string> DisabledMonitors { get; set; } = new();
     /// <summary>Версия формата настроек — для переноса старых значений.</summary>
