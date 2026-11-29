@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Xml.Linq;
 
 namespace CapsulDock.Services;
 
@@ -188,7 +189,65 @@ internal static class ShellLink
         void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string file);
     }
 
+    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPropertyStore
+    {
+        void GetCount(out uint count);
+        void GetAt(uint index, out PROPERTYKEY key);
+        void GetValue(ref PROPERTYKEY key, out PROPVARIANT value);
+        void SetValue(ref PROPERTYKEY key, ref PROPVARIANT value);
+        void Commit();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROPERTYKEY { public Guid fmtid; public uint pid; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PROPVARIANT
+    {
+        public ushort vt;
+        private ushort r1, r2, r3;
+        public IntPtr p;
+        private IntPtr p2;
+    }
+
+    [DllImport("ole32.dll")] private static extern int PropVariantClear(ref PROPVARIANT pv);
+
+    private const ushort VT_LPWSTR = 31;
+    // PKEY_AppUserModel_ID
+    private static PROPERTYKEY AppIdKey = new() { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
+
     private static readonly ConcurrentDictionary<string, string> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, string?> AppIds = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>AUMID приложения, на которое указывает ярлык (ярлыки приложений из Store), или null.</summary>
+    public static string? AppId(string path)
+    {
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return null;
+        return AppIds.GetOrAdd(path, p =>
+        {
+            try
+            {
+                var link = (IShellLinkW)new CShellLink();
+                try
+                {
+                    ((IPersistFile)link).Load(p, 0);
+                    var store = (IPropertyStore)link;
+                    store.GetValue(ref AppIdKey, out PROPVARIANT v);
+                    try { return v.vt == VT_LPWSTR ? Marshal.PtrToStringUni(v.p) : null; }
+                    finally { PropVariantClear(ref v); }
+                }
+                finally
+                {
+                    Marshal.ReleaseComObject(link);
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        });
+    }
 
     /// <summary>Путь, на который указывает ярлык; для обычного файла — сам путь.</summary>
     public static string Target(string path)
@@ -210,6 +269,57 @@ internal static class ShellLink
                 return p;
             }
         });
+    }
+}
+
+/// <summary>
+/// Программы из Microsoft Store (упакованные, MSIX): их exe лежит в C:\Program Files\WindowsApps,
+/// и Windows не даёт запускать его напрямую («Отказано в доступе»). Запускать нужно через
+/// shell:AppsFolder\&lt;AUMID&gt;, где AUMID = семейство пакета + "!" + Id приложения из AppxManifest.xml.
+/// </summary>
+internal static class PackagedApps
+{
+    private const string Marker = @"\WindowsApps\";
+    private static readonly ConcurrentDictionary<string, string?> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsPackaged(string? path) =>
+        path != null && path.Contains(Marker, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>AUMID для exe из папки WindowsApps, иначе null.</summary>
+    public static string? AumidFromExe(string? exePath)
+    {
+        if (!IsPackaged(exePath)) return null;
+        return Cache.GetOrAdd(exePath!, Resolve);
+    }
+
+    private static string? Resolve(string exe)
+    {
+        try
+        {
+            int start = exe.IndexOf(Marker, StringComparison.OrdinalIgnoreCase) + Marker.Length;
+            int end = exe.IndexOf('\\', start);
+            if (end < 0) return null;
+            // папка пакета: Имя_Версия_Архитектура_Ресурс_ИздательId (в имени пакета подчёркиваний не бывает)
+            string folder = exe[start..end];
+            string[] parts = folder.Split('_');
+            if (parts.Length < 5) return null;
+            string family = parts[0] + "_" + parts[^1];
+
+            string manifest = Path.Combine(exe[..end], "AppxManifest.xml");
+            string relative = exe[(end + 1)..];
+            List<XElement> apps = XDocument.Load(manifest).Descendants()
+                .Where(e => e.Name.LocalName == "Application").ToList();
+            XElement? app = apps.FirstOrDefault(a =>
+                    string.Equals(((string?)a.Attribute("Executable"))?.Replace('/', '\\'), relative, StringComparison.OrdinalIgnoreCase))
+                ?? (apps.Count == 1 ? apps[0] : null);
+            string? id = (string?)app?.Attribute("Id");
+            return id == null ? null : family + "!" + id;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"packaged app {exe}: {ex.Message}");
+            return null;
+        }
     }
 }
 
@@ -321,12 +431,15 @@ internal static class Launcher
     {
         try
         {
+            string path = item.Path;
+            // exe из WindowsApps (закреплён раньше из запущенных программ) — запускаем через пакет
+            if (PackagedApps.AumidFromExe(ShellLink.Target(path)) is { } aumid) path = @"shell:AppsFolder\" + aumid;
             // приложения Microsoft Store: shell:AppsFolder\<AUMID> открывает Проводник
-            var psi = item.Path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
-                ? new ProcessStartInfo("explorer.exe", item.Path) { UseShellExecute = true }
-                : new ProcessStartInfo(item.Path) { UseShellExecute = true };
+            var psi = path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                ? new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true }
+                : new ProcessStartInfo(path) { UseShellExecute = true };
             if (!string.IsNullOrWhiteSpace(item.Args)) psi.Arguments = item.Args;
-            if (!IsUri(item.Path) && !item.Path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
+            if (!IsUri(path) && !path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
             {
                 string dir = Path.GetDirectoryName(ShellLink.Target(item.Path)) ?? "";
                 if (Directory.Exists(dir)) psi.WorkingDirectory = dir;

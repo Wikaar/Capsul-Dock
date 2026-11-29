@@ -30,6 +30,9 @@ public sealed class RunningApp
         {
             ExePath = first.WinFileName;
             Key = "exe:" + ExePath.ToLowerInvariant();
+            // программы из Microsoft Store (Claude, WhatsApp…) лежат в защищённой папке WindowsApps:
+            // их exe нельзя запустить напрямую, только через пакет — запоминаем его AUMID
+            Aumid = PackagedApps.AumidFromExe(ExePath);
             string file = Path.GetFileNameWithoutExtension(ExePath);
             Name = file.Equals("explorer", StringComparison.OrdinalIgnoreCase) ? "Проводник"
                 : !string.IsNullOrWhiteSpace(first.WinFileDescription) ? first.WinFileDescription
@@ -47,7 +50,12 @@ public sealed class RunningApp
     public bool Matches(AppItem item)
     {
         if (!string.IsNullOrWhiteSpace(item.Args) || Launcher.IsUri(item.Path)) return false;
-        if (Aumid != null) return item.Path.Equals(@"shell:AppsFolder\" + Aumid, StringComparison.OrdinalIgnoreCase);
+        if (Aumid != null)
+        {
+            if (item.Path.Equals(@"shell:AppsFolder\" + Aumid, StringComparison.OrdinalIgnoreCase)) return true;
+            // ярлык на рабочем столе, указывающий на приложение из Store
+            if (string.Equals(ShellLink.AppId(item.Path), Aumid, StringComparison.OrdinalIgnoreCase)) return true;
+        }
         if (ExePath == null) return false;
         string target = ShellLink.Target(item.Path);
         return target.Equals(ExePath, StringComparison.OrdinalIgnoreCase)
