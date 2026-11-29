@@ -255,7 +255,7 @@ public sealed class DockWindow : Window
     }
 
     /// <summary>Перенести док на другой монитор (и запомнить выбор).</summary>
-    public void MoveToMonitor(MonitorInfo target)
+    internal void MoveToMonitor(MonitorInfo target)
     {
         if (target.Device == _monitor.Device) return;
         foreach (WidgetTile w in _widgets) w.ClosePopup();
