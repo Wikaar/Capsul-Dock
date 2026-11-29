@@ -242,7 +242,7 @@ internal static class Launcher
     /// Нажатие на значок: программа открыта — переключиться на её окно (а если оно уже впереди — свернуть),
     /// иначе — запустить. Возвращает true, если программа запускается (для анимации «прыжка»).
     /// </summary>
-    public static bool Activate(AppItem item)
+    public static bool Activate(AppItem item, IntPtr previousForeground = default)
     {
         string? name = ProcessName(item);
         if (name != null && !IsExplorer(name))
@@ -250,7 +250,9 @@ internal static class Launcher
             IntPtr window = MainWindowOf(name);
             if (window != IntPtr.Zero)
             {
+                // нажатие на док делает активным сам док — смотрим, какое окно было активным до него
                 IntPtr fg = Native.GetForegroundWindow();
+                if (fg != window && previousForeground != IntPtr.Zero) fg = previousForeground;
                 if (fg == window && !Native.IsIconic(window))
                 {
                     Native.ShowWindow(window, Native.SW_MINIMIZE);

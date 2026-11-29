@@ -56,6 +56,8 @@ public sealed class DockWindow : Window
         _shelf.Background = (Brush)Application.Current.Resources["GlassBrush"];
         _shelf.BorderBrush = (Brush)Application.Current.Resources["GlassBorderBrush"];
         _shelf.BorderThickness = new Thickness(1);
+        // почти прозрачный фон: курсор в щели между увеличенными значками не «проваливается» сквозь док
+        _host.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
         _host.Children.Add(_shelf);
         _host.Children.Add(_items);
         Content = _host;
@@ -107,7 +109,7 @@ public sealed class DockWindow : Window
             var icon = new DockIcon(item, Base);
             icon.Click += (_, _) =>
             {
-                if (Launcher.Activate(item)) icon.Bounce();
+                if (Launcher.Activate(item, LastForeground)) icon.Bounce();
                 Dispatcher.BeginInvoke(new Action(RefreshRunning), DispatcherPriority.Background);
             };
             icon.ContextMenu = IconMenu(item);
@@ -271,9 +273,16 @@ public sealed class DockWindow : Window
         return abd.rc;
     }
 
+    /// <summary>Окно, которое было активным до нажатия на док (чтобы повторный клик сворачивал его).</summary>
+    public IntPtr LastForeground { get; private set; }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == Native.WM_HOTKEY && wParam.ToInt32() == 1)
+        if (msg == 0x0006 /* WM_ACTIVATE */ && (wParam.ToInt64() & 0xFFFF) != 0)
+        {
+            LastForeground = lParam;
+        }
+        else if (msg == Native.WM_HOTKEY && wParam.ToInt32() == 1)
         {
             App.ToggleLaunchpad();
             handled = true;
