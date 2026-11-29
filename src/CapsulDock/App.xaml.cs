@@ -1,9 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Windows;
+using System.Windows.Threading;
 using CapsulDock.Services;
 using CapsulDock.Views;
+using ManagedShell;
+using ManagedShell.Common.Helpers;
+using ManagedShell.WindowsTasks;
 using WF = System.Windows.Forms;
 
 namespace CapsulDock;
@@ -14,16 +20,22 @@ public partial class App : Application
     public static WeatherService Weather { get; private set; } = null!;
     public static MediaService Media { get; private set; } = null!;
     public static SystemStats Stats { get; private set; } = null!;
-    public static DockWindow Dock { get; private set; } = null!;
+    /// <summary>ManagedShell: окна программ, значки трея, скрытие панели задач Windows.</summary>
+    public static ShellManager? Shell { get; private set; }
+    /// <summary>Панели — по одной на каждый включённый монитор.</summary>
+    public static List<DockWindow> Docks { get; } = new();
+
+    /// <summary>Открылось или закрылось окно какой-то программы.</summary>
+    public static event Action? TasksChanged;
 
     private static LaunchpadWindow? _launchpad;
-    private static WidgetGalleryWindow? _gallery;
-    private static readonly System.Collections.Generic.List<DesktopWidgetWindow> DesktopWidgets = new();
     private static SettingsWindow? _settings;
+    private static WidgetGalleryWindow? _gallery;
+    private static readonly List<DesktopWidgetWindow> DesktopWidgets = new();
     private static Mutex? _instance;
     private static WF.NotifyIcon? _tray;
-    /// <summary>Состояние панели задач до запуска дока — вернуть при выходе.</summary>
-    private static int? _taskbarStateBefore;
+    private static readonly DispatcherTimer TasksDebounce = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private static readonly DispatcherTimer DisplayDebounce = new() { Interval = TimeSpan.FromSeconds(1.5) };
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -45,19 +57,20 @@ public partial class App : Application
         AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
         {
             if (ev.ExceptionObject is Exception ex) Log.Error(ex);
+            // что бы ни случилось — панель задач Windows вернуть
             RestoreTaskbar();
         };
 
         Config = DockConfig.Load();
         if (!Config.FirstRunDone) FirstRun();
+        Migrate();
 
         Weather = new WeatherService();
         Media = new MediaService();
         Stats = new SystemStats();
+        StartShell();
 
-        Dock = new DockWindow();
-        Dock.Show();
-
+        ReconcileDocks();
         Weather.Start();
         _ = Media.StartAsync();
         Stats.Start();
@@ -68,6 +81,18 @@ public partial class App : Application
         AutoStart.Apply(Config.AutoStart);
         CreateTray();
         ListenForSecondInstance();
+
+        // подключили или отключили монитор — панели появляются и исчезают сами
+        DisplayDebounce.Tick += (_, _) =>
+        {
+            DisplayDebounce.Stop();
+            ReconcileDocks();
+        };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Current.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            DisplayDebounce.Stop();
+            DisplayDebounce.Start();
+        }));
     }
 
     private static void FirstRun()
@@ -75,7 +100,151 @@ public partial class App : Application
         string explorer = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
         Config.Pinned.Add(new AppItem { Path = explorer, Name = "Проводник" });
         Config.FirstRunDone = true;
+        Config.ConfigVersion = 3;
         Config.Save();
+    }
+
+    /// <summary>Перенос настроек со старых версий.</summary>
+    private static void Migrate()
+    {
+        if (Config.ConfigVersion < 3)
+        {
+            // 0.3: панель задач Windows прячется целиком — док её заменяет
+            Config.HideTaskbar = true;
+            Config.ConfigVersion = 3;
+            Config.Save();
+        }
+    }
+
+    // ---------- ManagedShell: окна и трей ----------
+
+    private static void StartShell()
+    {
+        try
+        {
+            EnvironmentHelper.IsAppRunningAsShell = Native.GetShellWindow() == IntPtr.Zero;
+            Shell = new ShellManager(ShellManager.DefaultShellConfig);
+            if (Shell.Tasks?.GroupedWindows is { } windows)
+                windows.CollectionChanged += (_, _) => Current.Dispatcher.BeginInvoke(new Action(QueueTasksChanged));
+            TasksDebounce.Tick += (_, _) =>
+            {
+                TasksDebounce.Stop();
+                TasksChanged?.Invoke();
+            };
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            Shell = null; // док работает и без списка окон и трея
+        }
+    }
+
+    private static void QueueTasksChanged()
+    {
+        TasksDebounce.Stop();
+        TasksDebounce.Start();
+    }
+
+    /// <summary>Запущенные программы с окнами (как на панели задач), сгруппированные по программе.</summary>
+    public static List<RunningApp> RunningApps()
+    {
+        var result = new List<RunningApp>();
+        if (Shell?.Tasks?.GroupedWindows == null) return result;
+        int own = Environment.ProcessId;
+        var byKey = new Dictionary<string, RunningApp>();
+        try
+        {
+            foreach (object o in Shell.Tasks.GroupedWindows)
+            {
+                if (o is not ApplicationWindow w || w.ProcId == (uint)own) continue;
+                var app = new RunningApp(w);
+                if (!byKey.TryGetValue(app.Key, out RunningApp? existing))
+                {
+                    byKey[app.Key] = existing = app;
+                    result.Add(app);
+                }
+                existing.Windows.Add(w);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+        return result;
+    }
+
+    public static bool IsOwnWindow(IntPtr hwnd)
+    {
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        return pid == (uint)Environment.ProcessId;
+    }
+
+    // ---------- панели на мониторах ----------
+
+    /// <summary>Создать панели на новых мониторах, убрать — с отключённых и выключенных в настройках.</summary>
+    public static void ReconcileDocks()
+    {
+        List<MonitorInfo> monitors = Monitors.All();
+        if (monitors.Count == 0) return;
+        var wanted = monitors.Where(m => !Config.DisabledMonitors.Contains(m.Device)).ToList();
+        // все мониторы выключены — хотя бы основной оставляем, иначе док не открыть
+        if (wanted.Count == 0) wanted.Add(monitors.FirstOrDefault(m => m.Primary) ?? monitors.First());
+
+        foreach (DockWindow d in Docks.ToList())
+        {
+            if (wanted.Any(m => m.Device == d.Device)) continue;
+            Docks.Remove(d);
+            d.Close();
+        }
+        foreach (MonitorInfo m in wanted)
+        {
+            DockWindow? d = Docks.FirstOrDefault(x => x.Device == m.Device);
+            if (d == null)
+            {
+                d = new DockWindow(m);
+                Docks.Add(d);
+                d.Show();
+            }
+            else
+            {
+                d.Reposition();
+            }
+        }
+    }
+
+    public static void SetMonitorEnabled(string device, bool enabled)
+    {
+        Config.DisabledMonitors.Remove(device);
+        if (!enabled) Config.DisabledMonitors.Add(device);
+        Config.Save();
+        ReconcileDocks();
+    }
+
+    public static void RebuildDocks()
+    {
+        foreach (DockWindow d in Docks) d.Rebuild();
+    }
+
+    public static void RepositionDocks()
+    {
+        foreach (DockWindow d in Docks) d.Reposition();
+    }
+
+    public static void Pin(AppItem item, int index = -1)
+    {
+        if (string.IsNullOrWhiteSpace(item.Path)) return;
+        if (Config.Pinned.Any(a => string.Equals(a.Path, item.Path, StringComparison.OrdinalIgnoreCase) && a.Args == item.Args)) return;
+        if (index < 0 || index > Config.Pinned.Count) Config.Pinned.Add(item);
+        else Config.Pinned.Insert(index, item);
+        Config.Save();
+        RebuildDocks();
+    }
+
+    public static void Unpin(AppItem item)
+    {
+        Config.Pinned.Remove(item);
+        Config.Save();
+        RebuildDocks();
     }
 
     // ---------- окна ----------
@@ -101,6 +270,9 @@ public partial class App : Application
         }
         _settings.Activate();
     }
+
+    /// <summary>Ярлыки Launchpad изменились (например, добавили из дока) — перерисовать, если окно уже создано.</summary>
+    public static void LaunchpadChanged() => _launchpad?.Reload();
 
     // ---------- виджеты на рабочем столе ----------
 
@@ -152,37 +324,31 @@ public partial class App : Application
         w.Close();
     }
 
-    /// <summary>Ярлыки Launchpad изменились (например, добавили из дока) — перерисовать, если окно уже создано.</summary>
-    public static void LaunchpadChanged() => _launchpad?.Reload();
-
     // ---------- панель задач Windows ----------
 
+    /// <summary>Пока работает док, панель задач Windows спрятана целиком (на всех мониторах) и не выезжает.</summary>
     public static void ApplyTaskbar()
     {
         try
         {
-            if (Config.HideTaskbar)
-            {
-                _taskbarStateBefore ??= Native.GetTaskbarState();
-                Native.SetTaskbarState(Native.ABS_AUTOHIDE);
-            }
-            else
-            {
-                RestoreTaskbar();
-            }
+            if (Shell != null) Shell.ExplorerHelper.HideExplorerTaskbar = Config.HideTaskbar;
         }
         catch (Exception ex)
         {
             Log.Error(ex);
         }
+        RepositionDocks();
     }
 
     private static void RestoreTaskbar()
     {
-        if (_taskbarStateBefore is int state)
+        try
         {
-            try { Native.SetTaskbarState(state); } catch { }
-            _taskbarStateBefore = null;
+            if (Shell != null) Shell.ExplorerHelper.HideExplorerTaskbar = false;
+        }
+        catch
+        {
+            // при аварийном выходе — что получится
         }
     }
 
@@ -211,12 +377,14 @@ public partial class App : Application
     public static void Quit()
     {
         RestoreTaskbar();
-        Dock?.ReleaseAppBar();
+        foreach (DockWindow d in Docks) d.ReleaseAppBar();
         if (_tray != null)
         {
             _tray.Visible = false;
             _tray.Dispose();
         }
+        try { Shell?.Dispose(); } catch (Exception ex) { Log.Error(ex); }
+        Shell = null;
         Current.Shutdown();
     }
 

@@ -81,6 +81,26 @@ public sealed class DockIcon : StackPanel
         if (cover != null) b.Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
     }
 
+    /// <summary>Значок запущенной (не закреплённой) программы — справа в доке.</summary>
+    public static DockIcon ForRunning(RunningApp app, double baseSize)
+    {
+        var icon = new DockIcon(null, baseSize) { ToolTip = app.Name, Running = true };
+        var img = new Image { Stretch = Stretch.Uniform };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        icon._box.Child = img;
+        if (app.ExePath != null) LoadPath(img, app.ExePath, app.WindowIcon);
+        else if (app.Aumid != null) LoadPath(img, @"shell:AppsFolder\" + app.Aumid, app.WindowIcon);
+        else img.Source = app.WindowIcon;
+        return icon;
+    }
+
+    private static async void LoadPath(Image img, string path, ImageSource? fallback)
+    {
+        img.Source = fallback;
+        ImageSource? big = await IconLoader.GetAsync(path);
+        if (big != null) img.Source = big;
+    }
+
     /// <summary>Служебный значок Launchpad: плитка с сеткой цветных квадратов.</summary>
     public static DockIcon ForLaunchpad(double baseSize)
     {
@@ -125,6 +145,7 @@ public sealed class DockIcon : StackPanel
 
     public bool Running
     {
+        get => _dot.Opacity > 0;
         set => _dot.Opacity = value ? 1 : 0;
     }
 
@@ -162,7 +183,7 @@ public sealed class DockIcon : StackPanel
         Opacity = 0.35;
         DragDropEffects result = DragDrop.DoDragDrop(this, new DataObject(DockWindow.DragFormat, Item), DragDropEffects.Move);
         Opacity = 1;
-        if (result == DragDropEffects.None) App.Dock.DraggedOut(Item);
+        if (result == DragDropEffects.None) (Window.GetWindow(this) as DockWindow)?.DraggedOut(Item);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

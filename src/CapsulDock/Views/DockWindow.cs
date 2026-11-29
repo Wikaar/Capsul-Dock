@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
-using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,12 +9,14 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CapsulDock.Services;
+using ManagedShell.WindowsTasks;
 
 namespace CapsulDock.Views;
 
 /// <summary>
-/// Нижняя панель в стиле macOS: значки с увеличением под курсором, точки у открытых программ,
-/// виджеты. Окно прозрачное и широкое — сквозь пустые места клики проходят на рабочий стол.
+/// Нижняя панель в стиле macOS на одном мониторе: Launchpad, закреплённые программы, музыка,
+/// справа — запущенные программы, значки трея, раскладка, сеть и громкость.
+/// Окно прозрачное и широкое — сквозь пустые места клики проходят на рабочий стол.
 /// </summary>
 public sealed class DockWindow : Window
 {
@@ -26,23 +26,30 @@ public sealed class DockWindow : Window
     private readonly Grid _host = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Border _shelf = new();
     private readonly StackPanel _items = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly StackPanel _running = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
+    private FrameworkElement? _runningSeparator;
     private readonly List<DockIcon> _icons = new();
+    private readonly List<DockIcon> _runningIcons = new();
+    private string _runningKeys = "";
     private readonly List<WidgetTile> _widgets = new();
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(1) };
     private IntPtr _hwnd;
-    private MonitorInfo _monitor = Monitors.Primary();
-    private Point? _moveStart;
     private uint _appBarMessage;
     private bool _appBarRegistered;
     private bool _hiddenForFullscreen;
     private bool _animating;
-    private int _runningTick;
+
+    /// <summary>Имя устройства монитора (\\.\DISPLAY1), на котором стоит эта панель.</summary>
+    public string Device { get; }
+    private MonitorInfo _monitor;
 
     private double Base => App.Config.IconSize;
     private double MaxScale => App.Config.Magnify ? App.Config.MagnifyScale : 1.0;
 
-    public DockWindow()
+    internal DockWindow(MonitorInfo monitor)
     {
+        Device = monitor.Device;
+        _monitor = monitor;
         Title = "Capsul Dock";
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
@@ -66,31 +73,17 @@ public sealed class DockWindow : Window
 
         _host.ContextMenu = new ContextMenu();
         _host.ContextMenu.Opened += (_, _) => FillBackgroundMenu(_host.ContextMenu);
-        // перетаскивание дока за полку (пустое место между значками) — на другой монитор
-        _host.MouseLeftButtonDown += (_, e) =>
-        {
-            if (e.OriginalSource != _shelf && e.OriginalSource != _host && e.OriginalSource != _items) return;
-            _moveStart = e.GetPosition(this);
-            _host.CaptureMouse();
-            e.Handled = true;
-        };
-        _host.MouseMove += (_, e) =>
-        {
-            if (_moveStart is Point start && (e.GetPosition(this) - start).Length > 20) _host.Cursor = Cursors.SizeAll;
-        };
-        _host.MouseLeftButtonUp += (_, e) =>
-        {
-            if (_moveStart is not Point start) return;
-            _moveStart = null;
-            bool moved = _host.Cursor == Cursors.SizeAll;
-            _host.Cursor = null;
-            _host.ReleaseMouseCapture();
-            if (moved) MoveToMonitor(Monitors.UnderCursor());
-            e.Handled = true;
-        };
         DragOver += OnDragOver;
         Drop += OnDrop;
         _watch.Tick += (_, _) => Watch();
+        App.TasksChanged += OnTasksChanged;
+        Closed += (_, _) =>
+        {
+            App.TasksChanged -= OnTasksChanged;
+            _watch.Stop();
+            foreach (WidgetTile w in _widgets) w.Detach();
+            ReleaseAppBar();
+        };
 
         Rebuild();
     }
@@ -101,15 +94,11 @@ public sealed class DockWindow : Window
         _hwnd = new WindowInteropHelper(this).Handle;
         Native.MakeToolWindow(_hwnd);
         HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
+        // сочетание регистрируется один раз на систему — у второй панели вызов просто не сработает
         Native.RegisterHotKey(_hwnd, 1, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Native.VK_SPACE);
         Reposition();
         // на мониторе с другим масштабом WPF пересчитывает размер окна — ставим док заново
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(new Action(Reposition), DispatcherPriority.Background);
-        SystemParameters.StaticPropertyChanged += (_, ev) =>
-        {
-            if (ev.PropertyName == nameof(SystemParameters.WorkArea) && !_appBarRegistered) Dispatcher.BeginInvoke(new Action(Reposition));
-        };
-        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Dispatcher.BeginInvoke(new Action(Reposition));
         _watch.Start();
     }
 
@@ -120,7 +109,10 @@ public sealed class DockWindow : Window
     {
         foreach (WidgetTile w in _widgets) w.Detach();
         _items.Children.Clear();
+        _running.Children.Clear();
         _icons.Clear();
+        _runningIcons.Clear();
+        _runningKeys = "";
         _widgets.Clear();
 
         _items.Margin = new Thickness(Pad, 0, Pad, Pad);
@@ -129,47 +121,57 @@ public sealed class DockWindow : Window
 
         var launchpad = DockIcon.ForLaunchpad(Base);
         launchpad.Click += (_, _) => App.ToggleLaunchpad();
-        AddIcon(launchpad);
+        AddIcon(launchpad, _items);
 
         foreach (AppItem item in App.Config.Pinned)
         {
             var icon = new DockIcon(item, Base);
-            icon.Click += (_, _) =>
-            {
-                if (Launcher.Activate(item, LastForeground)) icon.Bounce();
-                Dispatcher.BeginInvoke(new Action(RefreshRunning), DispatcherPriority.Background);
-            };
+            icon.Click += (_, _) => OnPinnedClick(item, icon);
             icon.ContextMenu = IconMenu(item);
-            AddIcon(icon);
+            AddIcon(icon, _items);
         }
 
-        var widgets = new List<WidgetTile>();
-        if (App.Config.ShowClock) widgets.Add(new ClockWidget(Base));
-        if (App.Config.ShowWeather) widgets.Add(new WeatherWidget(Base));
-        if (App.Config.ShowMusic) widgets.Add(new MusicWidget(Base));
-        if (App.Config.ShowSystem) widgets.Add(new SystemWidget(Base));
-        if (widgets.Count > 0)
+        if (App.Config.ShowMusic)
         {
-            _items.Children.Add(SeparatorLine());
-            foreach (WidgetTile w in widgets)
-            {
-                w.Margin = new Thickness(Base * 0.08, 0, Base * 0.08, DotArea);
-                _items.Children.Add(w);
-                _widgets.Add(w);
-            }
+            var music = new MusicWidget(Base);
+            AddWidget(music, separatorBefore: true);
         }
+
+        if (App.Config.ShowRunning)
+        {
+            _runningSeparator = SeparatorLine();
+            _runningSeparator.Visibility = Visibility.Collapsed;
+            _items.Children.Add(_runningSeparator);
+            _items.Children.Add(_running);
+        }
+
+        bool first = true;
+        if (App.Config.ShowTray)
+        {
+            AddWidget(new TrayWidget(Base), separatorBefore: first);
+            first = false;
+        }
+        if (App.Config.ShowStatus) AddWidget(new StatusWidget(Base, this), separatorBefore: first);
 
         Height = Base * Math.Max(1, MaxScale) + DotArea + Pad * 2 + BottomGap + 12;
         if (_hwnd != IntPtr.Zero) Reposition();
-        RefreshRunning();
+        OnTasksChanged();
     }
 
-    private void AddIcon(DockIcon icon)
+    private void AddIcon(DockIcon icon, Panel panel)
     {
         icon.Margin = new Thickness(Base * 0.06, 0, Base * 0.06, 0);
         icon.MouseEnter += (_, _) => StartAnimation();
-        _items.Children.Add(icon);
+        panel.Children.Add(icon);
         _icons.Add(icon);
+    }
+
+    private void AddWidget(WidgetTile w, bool separatorBefore)
+    {
+        if (separatorBefore) _items.Children.Add(SeparatorLine());
+        w.Margin = new Thickness(Base * 0.08, 0, Base * 0.08, DotArea);
+        _items.Children.Add(w);
+        _widgets.Add(w);
     }
 
     private FrameworkElement SeparatorLine() => new Border
@@ -180,6 +182,81 @@ public sealed class DockWindow : Window
         Background = (Brush)Application.Current.Resources["DividerBrush"],
         VerticalAlignment = VerticalAlignment.Bottom,
     };
+
+    // ---------- запущенные программы ----------
+
+    private void OnTasksChanged()
+    {
+        List<RunningApp> all = App.RunningApps();
+
+        // точки у закреплённых
+        foreach (DockIcon icon in _icons.Where(i => i.Item != null))
+            icon.Running = all.Any(a => a.Matches(icon.Item!));
+
+        if (!App.Config.ShowRunning) return;
+        // справа — только то, что не закреплено
+        List<RunningApp> extra = all.Where(a => !App.Config.Pinned.Any(a.Matches)).ToList();
+        string keys = string.Join("|", extra.Select(a => a.Key));
+        if (keys == _runningKeys)
+        {
+            // те же программы — обновить подписи и окна
+            for (int i = 0; i < extra.Count && i < _runningIcons.Count; i++)
+            {
+                _runningIcons[i].Tag = extra[i];
+                _runningIcons[i].ToolTip = extra[i].Name;
+            }
+            return;
+        }
+        _runningKeys = keys;
+        foreach (DockIcon old in _runningIcons) _icons.Remove(old);
+        _runningIcons.Clear();
+        _running.Children.Clear();
+        foreach (RunningApp app in extra)
+        {
+            DockIcon icon = DockIcon.ForRunning(app, Base);
+            icon.Tag = app;
+            icon.Click += (_, _) =>
+            {
+                if (icon.Tag is RunningApp a) a.Activate(LastForeground);
+            };
+            icon.ContextMenu = new ContextMenu();
+            icon.ContextMenu.Opened += (_, _) =>
+            {
+                if (icon.Tag is RunningApp a) FillRunningMenu(icon.ContextMenu, a);
+            };
+            AddIcon(icon, _running);
+            _runningIcons.Add(icon);
+        }
+        if (_runningSeparator != null) _runningSeparator.Visibility = extra.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void OnPinnedClick(AppItem item, DockIcon icon)
+    {
+        // у программы есть окна — переключиться на них, иначе запустить
+        RunningApp? app = App.RunningApps().FirstOrDefault(a => a.Matches(item));
+        if (app != null) app.Activate(LastForeground);
+        else if (Launcher.Activate(item, LastForeground)) icon.Bounce();
+    }
+
+    private void FillRunningMenu(ContextMenu menu, RunningApp app)
+    {
+        menu.Items.Clear();
+        foreach (ApplicationWindow w in app.Windows)
+        {
+            ApplicationWindow win = w;
+            string title = string.IsNullOrWhiteSpace(w.Title) ? app.Name : w.Title;
+            if (title.Length > 60) title = title[..57] + "…";
+            menu.Items.Add(Item(title, () => win.BringToFront()));
+        }
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Закрепить в панели", () => App.Pin(app.ToAppItem())));
+        if (app.ExePath != null) menu.Items.Add(Item("Показать в папке", () => Launcher.ShowInExplorer(app.ExePath)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item(app.Windows.Count > 1 ? "Закрыть все окна" : "Закрыть окно", () =>
+        {
+            foreach (ApplicationWindow w in app.Windows.ToList()) w.Close();
+        }));
+    }
 
     // ---------- увеличение под курсором ----------
 
@@ -211,7 +288,7 @@ public sealed class DockWindow : Window
         foreach (DockIcon icon in _icons)
         {
             double target = 1;
-            if (over && MaxScale > 1)
+            if (over && MaxScale > 1 && icon.IsVisible)
             {
                 double center = icon.TranslatePoint(new Point(icon.ActualWidth / 2, 0), _items).X;
                 double t = Math.Min(Math.Abs(mouseX - center) / range, 1);
@@ -236,34 +313,25 @@ public sealed class DockWindow : Window
     /// <summary>Высота полосы, которую док занимает у нижнего края (без места под увеличение).</summary>
     private double BandHeight => Base + DotArea + Pad * 2 + BottomGap;
 
-    /// <summary>Монитор, на котором стоит док.</summary>
     internal MonitorInfo Monitor => _monitor;
 
     public void Reposition()
     {
         if (_hwnd == IntPtr.Zero) return;
-        _monitor = Monitors.ByDevice(App.Config.DockMonitor);
+        MonitorInfo? m = Monitors.All().FirstOrDefault(x => x.Device == Device);
+        if (m == null) return; // монитор отключили — App закроет эту панель
+        _monitor = m;
         if (App.Config.ReserveSpace) RegisterAppBar();
         else ReleaseAppBar();
 
         double k = _monitor.Scale;
         Native.RECT band = _appBarRegistered ? SetAppBarPos() : _monitor.Work;
+        // панель задач Windows спрятана целиком — рабочая область может ещё учитывать её место
+        if (!_appBarRegistered && App.Config.HideTaskbar) band = _monitor.Bounds;
         int heightPx = (int)Math.Ceiling(Height * k);
         // ставим окно в физических пикселях: так док верно встаёт на мониторе с другим масштабом
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, _monitor.Bounds.Left, band.Bottom - heightPx,
             _monitor.Bounds.Width, heightPx, Native.SWP_NOACTIVATE);
-    }
-
-    /// <summary>Перенести док на другой монитор (и запомнить выбор).</summary>
-    internal void MoveToMonitor(MonitorInfo target)
-    {
-        if (target.Device == _monitor.Device) return;
-        foreach (WidgetTile w in _widgets) w.ClosePopup();
-        App.Config.DockMonitor = target.Primary ? null : target.Device;
-        App.Config.Save();
-        // полосу на старом мониторе освобождаем, на новом — занимаем
-        ReleaseAppBar();
-        Reposition();
     }
 
     private void RegisterAppBar()
@@ -287,7 +355,7 @@ public sealed class DockWindow : Window
         _appBarRegistered = false;
     }
 
-    /// <summary>Попросить у Windows полосу у нижнего края монитора дока (над панелью задач).</summary>
+    /// <summary>Попросить у Windows полосу у нижнего края монитора.</summary>
     private Native.RECT SetAppBarPos()
     {
         Native.RECT mon = _monitor.Bounds;
@@ -305,7 +373,7 @@ public sealed class DockWindow : Window
         return abd.rc;
     }
 
-    /// <summary>Окно, которое было активным до нажатия на док (чтобы повторный клик сворачивал его).</summary>
+    /// <summary>Окно, которое было активным до нажатия на док (чтобы повторный клик сворачивал его, а раскладка бралась у него).</summary>
     public IntPtr LastForeground { get; private set; }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
@@ -334,36 +402,29 @@ public sealed class DockWindow : Window
         return IntPtr.Zero;
     }
 
-    // ---------- полноэкранные игры, открытые программы ----------
+    // ---------- полноэкранные игры ----------
 
     private void Watch()
     {
-        bool fullscreen = App.Config.HideInFullscreen && Native.IsFullscreenForeground(_hwnd, _monitor.Bounds);
-        if (fullscreen != _hiddenForFullscreen)
-        {
-            _hiddenForFullscreen = fullscreen;
-            if (fullscreen)
-            {
-                foreach (WidgetTile w in _widgets) w.ClosePopup();
-                Visibility = Visibility.Hidden;
-            }
-            else
-            {
-                Visibility = Visibility.Visible;
-                // вернуть поверх окон: после игры Windows может опустить док
-                Topmost = false;
-                Topmost = true;
-            }
-        }
-        if (++_runningTick % 2 == 0) RefreshRunning();
-    }
+        // запоминаем, что было активным (раскладка в виджете берётся у этого окна)
+        IntPtr fg = Native.GetForegroundWindow();
+        if (fg != IntPtr.Zero && !App.IsOwnWindow(fg)) LastForeground = fg;
 
-    private async void RefreshRunning()
-    {
-        List<(DockIcon icon, AppItem item)> pinned = _icons.Where(i => i.Item != null).Select(i => (i, i.Item!)).ToList();
-        if (pinned.Count == 0) return;
-        bool[] running = await Task.Run(() => pinned.Select(p => Launcher.IsRunning(p.item)).ToArray());
-        for (int i = 0; i < pinned.Count; i++) pinned[i].icon.Running = running[i];
+        bool fullscreen = App.Config.HideInFullscreen && Native.IsFullscreenForeground(_hwnd, _monitor.Bounds);
+        if (fullscreen == _hiddenForFullscreen) return;
+        _hiddenForFullscreen = fullscreen;
+        if (fullscreen)
+        {
+            foreach (WidgetTile w in _widgets) w.ClosePopup();
+            Visibility = Visibility.Hidden;
+        }
+        else
+        {
+            Visibility = Visibility.Visible;
+            // вернуть поверх окон: после игры Windows может опустить док
+            Topmost = false;
+            Topmost = true;
+        }
     }
 
     // ---------- меню ----------
@@ -373,16 +434,10 @@ public sealed class DockWindow : Window
         menu.Items.Clear();
         menu.Items.Add(Item("Launchpad", App.ToggleLaunchpad));
         menu.Items.Add(Item("Виджеты на рабочий стол…", App.ShowWidgetGallery));
-        List<MonitorInfo> monitors = Monitors.All();
-        if (monitors.Count > 1)
+        if (App.Docks.Count > 1)
         {
             menu.Items.Add(new Separator());
-            foreach (MonitorInfo m in monitors)
-            {
-                MonitorInfo target = m;
-                var mi = Item((m.Device == _monitor.Device ? "✓ " : "    ") + "Док на: " + m.Title, () => MoveToMonitor(target));
-                menu.Items.Add(mi);
-            }
+            menu.Items.Add(Item("Убрать панель с этого монитора", () => App.SetMonitorEnabled(Device, false)));
         }
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Настройки…", App.ShowSettings));
@@ -394,18 +449,18 @@ public sealed class DockWindow : Window
         var menu = new ContextMenu();
         menu.Items.Add(Item("Открыть ещё раз", () => Launcher.Launch(item)));
         menu.Items.Add(Item("Показать в папке", () => Launcher.ShowInExplorer(item.Path)));
-        if (!App.Config.Launchpad.Any(a => string.Equals(a.Path, item.Path, StringComparison.OrdinalIgnoreCase)))
+        if (!App.Config.Launchpad.Any(a => string.Equals(a.Path, item.Path, StringComparison.OrdinalIgnoreCase) && a.Args == item.Args))
         {
             menu.Items.Add(Item("Добавить в Launchpad", () =>
             {
                 App.Config.Launchpad.Add(new AppItem { Path = item.Path, Name = item.Name, Args = item.Args, Category = item.Category, Image = item.Image });
                 App.Config.Save();
                 App.LaunchpadChanged();
-                Rebuild();
+                App.RebuildDocks();
             }));
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Убрать из дока", () => Unpin(item)));
+        menu.Items.Add(Item("Убрать из панели", () => App.Unpin(item)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Настройки дока…", App.ShowSettings));
         return menu;
@@ -416,25 +471,6 @@ public sealed class DockWindow : Window
         var mi = new MenuItem { Header = header };
         mi.Click += (_, _) => action();
         return mi;
-    }
-
-    // ---------- закрепление ----------
-
-    public void Pin(string path, int index = -1)
-    {
-        if (App.Config.Pinned.Any(a => string.Equals(a.Path, path, StringComparison.OrdinalIgnoreCase))) return;
-        var item = new AppItem { Path = path, Name = Launcher.DisplayName(path) };
-        if (index < 0 || index > App.Config.Pinned.Count) App.Config.Pinned.Add(item);
-        else App.Config.Pinned.Insert(index, item);
-        App.Config.Save();
-        Rebuild();
-    }
-
-    public void Unpin(AppItem item)
-    {
-        App.Config.Pinned.Remove(item);
-        App.Config.Save();
-        Rebuild();
     }
 
     // ---------- перетаскивание ----------
@@ -472,12 +508,13 @@ public sealed class DockWindow : Window
                 if (index > from) index--;
                 App.Config.Pinned.Insert(Math.Clamp(index, 0, App.Config.Pinned.Count), moved);
                 App.Config.Save();
-                Rebuild();
+                App.RebuildDocks();
             }
         }
         else if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
         {
-            foreach (string f in files.Reverse()) Pin(f, index);
+            foreach (string f in files.Reverse())
+                App.Pin(new AppItem { Path = f, Name = Launcher.DisplayName(f) }, index);
         }
         e.Handled = true;
     }
@@ -488,6 +525,6 @@ public sealed class DockWindow : Window
         Native.GetCursorPos(out Native.POINT cursor);
         if (!Native.GetWindowRect(_hwnd, out Native.RECT r)) return;
         double limit = r.Bottom - (BandHeight + Base * 1.2) * _monitor.Scale;
-        if (cursor.Y < limit && cursor.X >= r.Left && cursor.X < r.Right && App.Config.Pinned.Contains(item)) Unpin(item);
+        if (cursor.Y < limit && cursor.X >= r.Left && cursor.X < r.Right && App.Config.Pinned.Contains(item)) App.Unpin(item);
     }
 }

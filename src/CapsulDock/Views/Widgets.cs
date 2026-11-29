@@ -119,81 +119,6 @@ internal static class PopupBorderExtensions
 // Плитки виджетов в доке
 // =====================================================================================
 
-public sealed class ClockWidget : WidgetTile
-{
-    private readonly TextBlock _time;
-    private readonly TextBlock _date;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-
-    public ClockWidget(double baseSize) : base(baseSize, 1.75)
-    {
-        _time = Text("", baseSize * 0.34, weight: FontWeights.SemiBold);
-        _date = Text("", baseSize * 0.19, sub: true);
-        _time.HorizontalAlignment = _date.HorizontalAlignment = HorizontalAlignment.Center;
-        Child = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { _time, _date } };
-        _timer.Tick += (_, _) => Update();
-        _timer.Start();
-        Update();
-    }
-
-    private void Update()
-    {
-        DateTime now = DateTime.Now;
-        _time.Text = now.ToString("HH:mm", Ru);
-        _date.Text = now.ToString("ddd, d MMM", Ru).TrimEnd('.');
-    }
-
-    public override void Detach()
-    {
-        base.Detach();
-        _timer.Stop();
-    }
-
-    protected override UIElement BuildPopup() => new MonthView();
-}
-
-public sealed class WeatherWidget : WidgetTile
-{
-    private readonly WeatherIcon _icon;
-    private readonly TextBlock _temp;
-
-    public WeatherWidget(double baseSize) : base(baseSize, 1.6)
-    {
-        _icon = new WeatherIcon { Width = baseSize * 0.56, Height = baseSize * 0.56, VerticalAlignment = VerticalAlignment.Center };
-        _temp = Text("—", baseSize * 0.32, weight: FontWeights.SemiBold);
-        _temp.VerticalAlignment = VerticalAlignment.Center;
-        _temp.Margin = new Thickness(baseSize * 0.04, 0, 0, 0);
-        Child = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            VerticalAlignment = VerticalAlignment.Center,
-            Children = { _icon, _temp },
-        };
-        App.Weather.Changed += Update;
-        Update();
-    }
-
-    public override void Detach()
-    {
-        base.Detach();
-        App.Weather.Changed -= Update;
-    }
-
-    private void Update()
-    {
-        WeatherData? w = App.Weather.Current;
-        bool noCity = App.Config.WeatherLat == null;
-        _icon.Symbol = w?.Symbol ?? "cloudy";
-        _icon.Opacity = w == null ? 0.4 : 1;
-        _temp.Text = w == null ? (noCity ? "Город?" : "—") : w.TempText;
-        _temp.FontSize = w == null && noCity ? Base * 0.2 : Base * 0.32;
-        ToolTip = w == null ? "Погода: нажмите, чтобы выбрать город" : $"{w.City}: {w.Text}";
-    }
-
-    protected override UIElement BuildPopup() => new WeatherPanel(withSearch: true);
-}
-
 public sealed class MusicWidget : WidgetTile
 {
     private readonly Border _cover;
@@ -262,70 +187,237 @@ public sealed class MusicWidget : WidgetTile
     protected override UIElement BuildPopup() => new MusicPanel();
 }
 
-public sealed class SystemWidget : WidgetTile
+// =====================================================================================
+// Скрытые значки (трей)
+// =====================================================================================
+
+/// <summary>
+/// «Скрытые значки» — все значки области уведомлений (Discord, Steam, антивирус…), раз панель задач Windows спрятана.
+/// Нажатия передаются самим программам: левая кнопка — как обычно, правая — их меню.
+/// </summary>
+public sealed class TrayWidget : WidgetTile
 {
-    private readonly Bar[] _bars;
-
-    private sealed class Bar
+    public TrayWidget(double baseSize) : base(baseSize, 0.62)
     {
-        public readonly Grid Root = new();
-        private readonly Border _fill;
-        private readonly double _height;
-
-        public Bar(double baseSize, Color color, string label)
-        {
-            _height = baseSize * 0.5;
-            var track = new Border
-            {
-                Width = baseSize * 0.14,
-                Height = _height,
-                CornerRadius = new CornerRadius(baseSize * 0.07),
-                Background = new SolidColorBrush(Color.FromArgb(50, 255, 255, 255)),
-                HorizontalAlignment = HorizontalAlignment.Center,
-                ClipToBounds = true,
-            };
-            _fill = new Border
-            {
-                VerticalAlignment = VerticalAlignment.Bottom,
-                CornerRadius = new CornerRadius(baseSize * 0.07),
-                Background = new SolidColorBrush(color),
-                Height = 0,
-            };
-            track.Child = _fill;
-            var text = LivePanel.Text(label, baseSize * 0.15, sub: true);
-            text.HorizontalAlignment = HorizontalAlignment.Center;
-            text.Margin = new Thickness(0, baseSize * 0.04, 0, 0);
-            Root.Children.Add(new StackPanel { Children = { track, text } });
-        }
-
-        public void Set(double percent) => _fill.Height = Math.Clamp(percent, 0, 100) / 100 * _height;
+        var glyph = Text("\uE70E", baseSize * 0.3);
+        glyph.FontFamily = new FontFamily("Segoe MDL2 Assets");
+        glyph.HorizontalAlignment = HorizontalAlignment.Center;
+        glyph.VerticalAlignment = VerticalAlignment.Center;
+        Child = glyph;
+        ToolTip = "Скрытые значки";
     }
 
-    public SystemWidget(double baseSize) : base(baseSize, 1.8)
+    protected override UIElement BuildPopup() => new TrayPanel(ClosePopup);
+}
+
+/// <summary>Сетка значков трея (ManagedShell NotificationArea).</summary>
+public sealed class TrayPanel : WrapPanel
+{
+    private static readonly Guid[] Skip =
     {
-        Color[] c = SystemPanel.Colors;
-        _bars = new[] { new Bar(baseSize, c[0], "ЦП"), new Bar(baseSize, c[1], "ОЗУ"), new Bar(baseSize, c[2], "ГП") };
-        var grid = new UniformGrid { Rows = 1, Columns = 3, Margin = new Thickness(baseSize * 0.1, 0, baseSize * 0.1, 0), VerticalAlignment = VerticalAlignment.Center };
-        foreach (Bar b in _bars) grid.Children.Add(b.Root);
-        Child = grid;
-        App.Stats.Updated += Update;
+        // громкость и сеть показывает соседний виджет
+        new(ManagedShell.WindowsTray.NotificationArea.VOLUME_GUID),
+        new(ManagedShell.WindowsTray.NotificationArea.NETWORK_GUID),
+    };
+
+    private readonly Action _close;
+
+    public TrayPanel(Action close)
+    {
+        _close = close;
+        MaxWidth = 6 * 44;
+        Loaded += (_, _) =>
+        {
+            if (App.Shell?.NotificationArea?.TrayIcons is { } icons) icons.CollectionChanged += OnChanged;
+            Fill();
+        };
+        Unloaded += (_, _) =>
+        {
+            if (App.Shell?.NotificationArea?.TrayIcons is { } icons) icons.CollectionChanged -= OnChanged;
+        };
+    }
+
+    private void OnChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(new Action(Fill));
+
+    private void Fill()
+    {
+        Children.Clear();
+        var icons = App.Shell?.NotificationArea?.TrayIcons;
+        if (icons == null || App.Shell!.NotificationArea.IsFailed)
+        {
+            Children.Add(LivePanel.Text("Значки трея недоступны", 13, sub: true));
+            return;
+        }
+        foreach (ManagedShell.WindowsTray.NotifyIcon icon in icons.ToList())
+        {
+            if (icon.IsHidden || Skip.Contains(icon.GUID)) continue;
+            ManagedShell.WindowsTray.NotifyIcon ni = icon;
+            var img = new Image { Source = ni.Icon, Width = 20, Height = 20, Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            var cell = new Border
+            {
+                Width = 40,
+                Height = 40,
+                Margin = new Thickness(2),
+                CornerRadius = new CornerRadius(8),
+                Background = Brushes.Transparent,
+                Cursor = Cursors.Hand,
+                Child = img,
+                ToolTip = string.IsNullOrWhiteSpace(ni.Title) ? null : ni.Title,
+            };
+            cell.MouseEnter += (_, _) => cell.Background = (Brush)Application.Current.Resources["TileHoverBrush"];
+            cell.MouseLeave += (_, _) => cell.Background = Brushes.Transparent;
+            // как в RetroBar: правая и средняя кнопки — «нажатие» сразу, левая — при отпускании
+            cell.MouseDown += (_, e) =>
+            {
+                e.Handled = true;
+                if (e.ChangedButton != MouseButton.Left)
+                    ni.IconMouseDown(e.ChangedButton, ManagedShell.Common.Helpers.MouseHelper.GetCursorPositionParam(), System.Windows.Forms.SystemInformation.DoubleClickTime);
+            };
+            cell.MouseUp += (_, e) =>
+            {
+                e.Handled = true;
+                uint pos = ManagedShell.Common.Helpers.MouseHelper.GetCursorPositionParam();
+                int dbl = System.Windows.Forms.SystemInformation.DoubleClickTime;
+                if (e.ChangedButton == MouseButton.Left) ni.IconMouseDown(e.ChangedButton, pos, dbl);
+                // окно со значками закрываем, чтобы меню программы не пряталось под ним
+                _close();
+                ni.IconMouseUp(e.ChangedButton, pos, dbl);
+            };
+            Children.Add(cell);
+        }
+        if (Children.Count == 0) Children.Add(LivePanel.Text("Нет значков", 13, sub: true));
+    }
+}
+
+// =====================================================================================
+// Раскладка, сеть, громкость
+// =====================================================================================
+
+/// <summary>Маленькая плитка справа: язык ввода (нажатие — переключить), сеть, громкость (колесо — громче/тише).</summary>
+public sealed class StatusWidget : WidgetTile
+{
+    private readonly DockWindow _dock;
+    private readonly Button _lang;
+    private readonly Button _net;
+    private readonly Button _vol;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(600) };
+
+    public StatusWidget(double baseSize, DockWindow dock) : base(baseSize, 2.25)
+    {
+        _dock = dock;
+        _lang = Part("", () => KeyboardLayouts.Next(InputTarget()), false);
+        _lang.FontFamily = Res<FontFamily>("UiFont");
+        _lang.FontWeight = FontWeights.SemiBold;
+        _lang.FontSize = baseSize * 0.24;
+        _lang.ToolTip = "Язык ввода — нажмите, чтобы переключить";
+        _net = Part("\uE701", () => NetworkState.OpenFlyout(), true);
+        _vol = Part("\uE767", OpenPopup, true);
+        _vol.ToolTip = "Громкость — колесо мыши: громче/тише";
+        Child = new UniformGrid { Rows = 1, Columns = 3, Children = { _lang, _net, _vol }, Margin = new Thickness(baseSize * 0.06, 0, baseSize * 0.06, 0) };
+        PreviewMouseWheel += (_, e) =>
+        {
+            if (App.Stats.Volume is double v) App.Stats.Volume = Math.Clamp(v + (e.Delta > 0 ? 2 : -2), 0, 100);
+            Update();
+            e.Handled = true;
+        };
+        _timer.Tick += (_, _) => Update();
+        _timer.Start();
         Update();
+    }
+
+    private Button Part(string glyph, Action click, bool icon)
+    {
+        var b = new Button
+        {
+            Content = glyph,
+            Style = Res<Style>("RoundButton"),
+            Width = Base * 0.66,
+            Height = Base * 0.66,
+            FontSize = icon ? Base * 0.3 : Base * 0.24,
+        };
+        b.Click += (_, _) => click();
+        return b;
+    }
+
+    /// <summary>Окно, у которого меняем раскладку: активное, а если это сам док — то, что было до него.</summary>
+    private IntPtr InputTarget()
+    {
+        IntPtr fg = Native.GetForegroundWindow();
+        return fg == IntPtr.Zero || App.IsOwnWindow(fg) ? _dock.LastForeground : fg;
+    }
+
+    private void Update()
+    {
+        _lang.Content = KeyboardLayouts.Name(InputTarget());
+        (string glyph, string text, bool online) = NetworkState.Current();
+        _net.Content = glyph;
+        _net.Opacity = online ? 1 : 0.4;
+        _net.ToolTip = text + " — нажмите, чтобы выбрать сеть";
+        double? vol = App.Stats.Volume;
+        bool muted = App.Stats.Muted;
+        _vol.Content = vol == null || muted || vol == 0 ? "\uE74F" : vol < 34 ? "\uE993" : vol < 67 ? "\uE994" : "\uE995";
+        _vol.ToolTip = vol == null ? "Нет устройства вывода звука" : $"Громкость {vol:0}%" + (muted ? " (выключен)" : "");
     }
 
     public override void Detach()
     {
         base.Detach();
-        App.Stats.Updated -= Update;
+        _timer.Stop();
     }
 
-    private void Update()
+    protected override UIElement BuildPopup()
     {
-        SystemStats s = App.Stats;
-        _bars[0].Set(s.Cpu);
-        _bars[1].Set(s.Ram);
-        _bars[2].Set(s.Gpu ?? 0);
-        ToolTip = $"Процессор {s.Cpu:0}% · Память {s.Ram:0}%" + (s.Gpu is double g ? $" · Видеокарта {g:0}%" : "");
+        var p = new StackPanel { Width = 260 };
+        p.Children.Add(LivePanel.Text("Громкость", 15, weight: FontWeights.SemiBold));
+        var row = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var mute = Glyph(App.Stats.Muted ? "\uE74F" : "\uE767", () => { }, 15);
+        var slider = new Slider { Minimum = 0, Maximum = 100, Value = App.Stats.Volume ?? 0, VerticalAlignment = VerticalAlignment.Center, IsMoveToPointEnabled = true };
+        var value = Text($"{slider.Value:0}", 13);
+        value.Width = 30;
+        value.TextAlignment = TextAlignment.Right;
+        value.VerticalAlignment = VerticalAlignment.Center;
+        mute.Click += (_, _) =>
+        {
+            App.Stats.Muted = !App.Stats.Muted;
+            mute.Content = App.Stats.Muted ? "\uE74F" : "\uE767";
+            Update();
+        };
+        slider.ValueChanged += (_, e) =>
+        {
+            App.Stats.Volume = e.NewValue;
+            value.Text = $"{e.NewValue:0}";
+            Update();
+        };
+        DockPanel.SetDock(mute, Dock.Left);
+        DockPanel.SetDock(value, Dock.Right);
+        row.Children.Add(mute);
+        row.Children.Add(value);
+        row.Children.Add(slider);
+        p.Children.Add(row);
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        buttons.Children.Add(Pill("Микшер громкости", () => Shell("sndvol.exe")));
+        buttons.Children.Add(Pill("Устройства вывода", () => Shell("ms-settings:sound")));
+        p.Children.Add(buttons);
+        return p;
     }
 
-    protected override UIElement BuildPopup() => new SystemPanel(withVolume: true);
+    private Button Pill(string text, Action click)
+    {
+        var b = new Button { Content = text, Style = Res<Style>("PillButton"), Margin = new Thickness(0, 0, 6, 6) };
+        b.Click += (_, _) =>
+        {
+            ClosePopup();
+            click();
+        };
+        return b;
+    }
+
+    private static void Shell(string what)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(what) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Error(ex); }
+    }
 }

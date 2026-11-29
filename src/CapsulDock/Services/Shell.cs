@@ -321,9 +321,12 @@ internal static class Launcher
     {
         try
         {
-            var psi = new ProcessStartInfo(item.Path) { UseShellExecute = true };
+            // приложения Microsoft Store: shell:AppsFolder\<AUMID> открывает Проводник
+            var psi = item.Path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                ? new ProcessStartInfo("explorer.exe", item.Path) { UseShellExecute = true }
+                : new ProcessStartInfo(item.Path) { UseShellExecute = true };
             if (!string.IsNullOrWhiteSpace(item.Args)) psi.Arguments = item.Args;
-            if (!IsUri(item.Path))
+            if (!IsUri(item.Path) && !item.Path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase))
             {
                 string dir = Path.GetDirectoryName(ShellLink.Target(item.Path)) ?? "";
                 if (Directory.Exists(dir)) psi.WorkingDirectory = dir;

@@ -44,10 +44,17 @@ public sealed class DockConfig
     public bool Magnify { get; set; } = true;
     public double MagnifyScale { get; set; } = 1.6;
 
-    public bool ShowClock { get; set; } = true;
-    public bool ShowWeather { get; set; } = true;
     public bool ShowMusic { get; set; } = true;
-    public bool ShowSystem { get; set; } = true;
+    /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
+    public bool ShowTray { get; set; } = true;
+    /// <summary>Раскладка, сеть и громкость справа в доке.</summary>
+    public bool ShowStatus { get; set; } = true;
+    /// <summary>Запущенные программы справа в доке.</summary>
+    public bool ShowRunning { get; set; } = true;
+    /// <summary>Мониторы (имена устройств), на которых панель выключена.</summary>
+    public List<string> DisabledMonitors { get; set; } = new();
+    /// <summary>Версия формата настроек — для переноса старых значений.</summary>
+    public int ConfigVersion { get; set; }
 
     public string? WeatherCity { get; set; }
     public double? WeatherLat { get; set; }
@@ -55,14 +62,12 @@ public sealed class DockConfig
 
     /// <summary>Резервировать место у нижнего края: развёрнутые окна не заходят под док.</summary>
     public bool ReserveSpace { get; set; } = true;
-    /// <summary>Включать автоскрытие панели задач Windows, пока работает док.</summary>
-    public bool HideTaskbar { get; set; }
+    /// <summary>Полностью прятать панель задач Windows, пока работает док.</summary>
+    public bool HideTaskbar { get; set; } = true;
     /// <summary>Прятать док, когда на экране полноэкранная игра или видео.</summary>
     public bool HideInFullscreen { get; set; } = true;
     public bool AutoStart { get; set; }
 
-    /// <summary>Монитор дока (имя устройства вида \\.\DISPLAY2); null — основной.</summary>
-    public string? DockMonitor { get; set; }
     public List<DesktopWidgetConfig> DesktopWidgets { get; set; } = new();
     /// <summary>Открытый раздел Launchpad: apps или games.</summary>
     public string LaunchpadTab { get; set; } = "apps";

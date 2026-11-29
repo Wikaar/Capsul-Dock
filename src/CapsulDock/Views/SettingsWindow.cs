@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -32,16 +33,24 @@ public sealed class SettingsWindow : GlassWindow
             ApplyDock();
         }));
 
-        p.Children.Add(Section("Виджеты"));
-        p.Children.Add(Check("Часы и календарь", C.ShowClock, v => { C.ShowClock = v; ApplyDock(); }));
-        p.Children.Add(Check("Погода", C.ShowWeather, v => { C.ShowWeather = v; ApplyDock(); }));
+        p.Children.Add(Section("Справа в панели"));
+        p.Children.Add(Check("Запущенные программы", C.ShowRunning, v => { C.ShowRunning = v; ApplyDock(); }));
+        p.Children.Add(Check("Скрытые значки (трей)", C.ShowTray, v => { C.ShowTray = v; ApplyDock(); }));
+        p.Children.Add(Check("Раскладка, сеть и громкость", C.ShowStatus, v => { C.ShowStatus = v; ApplyDock(); }));
         p.Children.Add(Check("Музыка (что играет сейчас)", C.ShowMusic, v => { C.ShowMusic = v; ApplyDock(); }));
-        p.Children.Add(Check("Система: процессор, память, видеокарта", C.ShowSystem, v => { C.ShowSystem = v; ApplyDock(); }));
-        p.Children.Add(Section("Погода"));
-        p.Children.Add(WeatherPanel.CitySearch());
+
+        p.Children.Add(Section("Панель на мониторах"));
+        List<MonitorInfo> monitors = Monitors.All();
+        foreach (MonitorInfo m in monitors)
+        {
+            string device = m.Device;
+            p.Children.Add(Check(m.Title, !C.DisabledMonitors.Contains(device), v => App.SetMonitorEnabled(device, v)));
+        }
+        p.Children.Add(Hint("Новый монитор подхватывается сам. На отключённом мониторе панели нет; " +
+                            "правый клик по панели → «Убрать панель с этого монитора» — то же самое."));
 
         p.Children.Add(Section("Виджеты на рабочем столе"));
-        p.Children.Add(Hint("Отдельные карточки на рабочем столе: часы, календарь, погода, музыка, система. " +
+        p.Children.Add(Hint("Часы, календарь, погода, музыка, система — отдельными карточками на рабочем столе. " +
                             "Лежат под окнами и не пропадают по Win+D."));
         var gallery = new Button
         {
@@ -53,38 +62,21 @@ public sealed class SettingsWindow : GlassWindow
         gallery.Click += (_, _) => App.ShowWidgetGallery();
         p.Children.Add(gallery);
 
-        p.Children.Add(Section("Монитор для дока"));
-        string current = App.Dock.Monitor.Device;
-        foreach (MonitorInfo m in Monitors.All())
-        {
-            MonitorInfo target = m;
-            var rb = new RadioButton
-            {
-                Content = m.Title,
-                GroupName = "monitor",
-                IsChecked = m.Device == current,
-                Foreground = (Brush)Application.Current.Resources["TextBrush"],
-                Margin = new Thickness(0, 4, 0, 4),
-                Cursor = System.Windows.Input.Cursors.Hand,
-            };
-            rb.Checked += (_, _) => App.Dock.MoveToMonitor(target);
-            p.Children.Add(rb);
-        }
-        p.Children.Add(Hint("Док можно и просто перетащить за полку (пустое место между значками) на другой монитор."));
+        p.Children.Add(Section("Погода"));
+        p.Children.Add(WeatherPanel.CitySearch());
 
         p.Children.Add(Section("Поведение"));
-        p.Children.Add(Check("Не перекрывать окна (развёрнутые окна заканчиваются над доком)", C.ReserveSpace, v =>
-        {
-            C.ReserveSpace = v;
-            C.Save();
-            App.Dock.Reposition();
-        }));
-        p.Children.Add(Check("Скрывать панель задач Windows (автоскрытие)", C.HideTaskbar, v =>
+        p.Children.Add(Check("Прятать панель задач Windows (полностью, пока работает док)", C.HideTaskbar, v =>
         {
             C.HideTaskbar = v;
             C.Save();
             App.ApplyTaskbar();
-            App.Dock.Reposition();
+        }));
+        p.Children.Add(Check("Не перекрывать окна (развёрнутые окна заканчиваются над доком)", C.ReserveSpace, v =>
+        {
+            C.ReserveSpace = v;
+            C.Save();
+            App.RepositionDocks();
         }));
         p.Children.Add(Check("Прятать док в полноэкранных играх и видео", C.HideInFullscreen, v =>
         {
@@ -101,6 +93,7 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Section("Подсказки"));
         p.Children.Add(Hint("• Перетащите программу или ярлык из Проводника на док, чтобы закрепить.\n" +
                             "• Значок в доке можно перетащить: вбок — переставить, вверх — убрать.\n" +
+                            "• Запущенные программы — справа; правый клик → «Закрепить в панели».\n" +
                             "• Launchpad: значок в доке, Ctrl+Alt+Пробел или клик по значку в трее. Tab — «Программы» ↔ «Игры».\n" +
                             "• Игры Steam, Epic Games и Battle.net находятся сами: Launchpad → «Игры» → «Добавить».\n" +
                             "• Правый клик по доку — меню, по значку — действия с программой."));
@@ -114,7 +107,7 @@ public sealed class SettingsWindow : GlassWindow
     private static void ApplyDock()
     {
         App.Config.Save();
-        App.Dock.Rebuild();
+        App.RebuildDocks();
     }
 
     private static TextBlock Section(string text) => new() { Text = text.ToUpperInvariant(), Style = (Style)Application.Current.Resources["SectionTitle"] };

@@ -16,11 +16,13 @@
     <RootNamespace>CapsulDock</RootNamespace>
     <Product>Capsul Dock</Product>
     <!-- новая версия здесь на main сама выпускает релиз (release.yml; уже выпущенная версия пропускается) -->
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <!-- github.com/cairoshell/ManagedShell (Apache-2.0): список окон, трей, скрытие панели задач Windows -->
+    <PackageReference Include="ManagedShell" Version="0.0.372" />
   </ItemGroup>
 
 </Project>

@@ -542,13 +542,11 @@ public sealed class LaunchpadWindow : Window
             if (pinned)
             {
                 AppItem? p = App.Config.Pinned.FirstOrDefault(x => Same(x, item));
-                if (p != null) App.Dock.Unpin(p);
+                if (p != null) App.Unpin(p);
             }
             else
             {
-                App.Config.Pinned.Add(new AppItem { Path = item.Path, Name = item.Name, Args = item.Args, Category = item.Category, Image = item.Image });
-                App.Config.Save();
-                App.Dock.Rebuild();
+                App.Pin(new AppItem { Path = item.Path, Name = item.Name, Args = item.Args, Category = item.Category, Image = item.Image });
             }
             Relayout();
         }));
