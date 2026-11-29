@@ -17,6 +17,8 @@ public partial class App : Application
     public static DockWindow Dock { get; private set; } = null!;
 
     private static LaunchpadWindow? _launchpad;
+    private static WidgetGalleryWindow? _gallery;
+    private static readonly System.Collections.Generic.List<DesktopWidgetWindow> DesktopWidgets = new();
     private static SettingsWindow? _settings;
     private static Mutex? _instance;
     private static WF.NotifyIcon? _tray;
@@ -60,6 +62,8 @@ public partial class App : Application
         _ = Media.StartAsync();
         Stats.Start();
 
+        foreach (DesktopWidgetConfig w in Config.DesktopWidgets) ShowDesktopWidget(w);
+
         ApplyTaskbar();
         AutoStart.Apply(Config.AutoStart);
         CreateTray();
@@ -96,6 +100,56 @@ public partial class App : Application
             _settings.Show();
         }
         _settings.Activate();
+    }
+
+    // ---------- виджеты на рабочем столе ----------
+
+    public static void ShowWidgetGallery()
+    {
+        if (_gallery == null)
+        {
+            _gallery = new WidgetGalleryWindow();
+            _gallery.Closed += (_, _) => _gallery = null;
+            _gallery.Show();
+        }
+        _gallery.Activate();
+    }
+
+    /// <summary>Новый виджет — в середину монитора, где сейчас курсор.</summary>
+    public static void AddDesktopWidget(string kind)
+    {
+        MonitorInfo m = Monitors.UnderCursor();
+        var cfg = new DesktopWidgetConfig
+        {
+            Kind = kind,
+            X = m.Work.Left + m.Work.Width / 2 - (int)(180 * m.Scale),
+            Y = m.Work.Top + m.Work.Height / 2 - (int)(150 * m.Scale),
+        };
+        Config.DesktopWidgets.Add(cfg);
+        Config.Save();
+        ShowDesktopWidget(cfg);
+    }
+
+    private static void ShowDesktopWidget(DesktopWidgetConfig cfg)
+    {
+        try
+        {
+            var w = new DesktopWidgetWindow(cfg);
+            DesktopWidgets.Add(w);
+            w.PlaceAndShow();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+
+    public static void RemoveDesktopWidget(DesktopWidgetWindow w)
+    {
+        Config.DesktopWidgets.Remove(w.Config);
+        Config.Save();
+        DesktopWidgets.Remove(w);
+        w.Close();
     }
 
     /// <summary>Ярлыки Launchpad изменились (например, добавили из дока) — перерисовать, если окно уже создано.</summary>

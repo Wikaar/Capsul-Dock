@@ -14,6 +14,24 @@ public sealed class AppItem
     public string Name { get; set; } = "";
     /// <summary>Аргументы запуска (необязательно).</summary>
     public string Args { get; set; } = "";
+    /// <summary>Раздел Launchpad: «apps» — программы, «games» — игры.</summary>
+    public string Category { get; set; } = "apps";
+    /// <summary>Обложка игры (файл картинки), вместо значка в разделе «Игры».</summary>
+    public string? Image { get; set; }
+
+    [JsonIgnore]
+    public bool IsGame => Category == "games";
+}
+
+/// <summary>Виджет на рабочем столе: вид и положение (в физических пикселях экрана).</summary>
+public sealed class DesktopWidgetConfig
+{
+    /// <summary>clock, calendar, weather, music, system.</summary>
+    public string Kind { get; set; } = "clock";
+    public int X { get; set; }
+    public int Y { get; set; }
+    /// <summary>Положение закреплено — перетаскивание выключено.</summary>
+    public bool Locked { get; set; }
 }
 
 /// <summary>Все настройки дока. Хранятся в %AppData%\CapsulDock\config.json.</summary>
@@ -42,6 +60,12 @@ public sealed class DockConfig
     /// <summary>Прятать док, когда на экране полноэкранная игра или видео.</summary>
     public bool HideInFullscreen { get; set; } = true;
     public bool AutoStart { get; set; }
+
+    /// <summary>Монитор дока (имя устройства вида \\.\DISPLAY2); null — основной.</summary>
+    public string? DockMonitor { get; set; }
+    public List<DesktopWidgetConfig> DesktopWidgets { get; set; } = new();
+    /// <summary>Открытый раздел Launchpad: apps или games.</summary>
+    public string LaunchpadTab { get; set; } = "apps";
 
     public bool FirstRunDone { get; set; }
 

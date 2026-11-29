@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -77,6 +79,30 @@ internal static class Native
 
     [DllImport("shell32.dll")] public static extern IntPtr SHAppBarMessage(uint msg, ref APPBARDATA data);
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct MONITORINFOEX
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
+    }
+
+    public delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref RECT rect, IntPtr data);
+    [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")]
+    public static extern bool GetMonitorInfoEx(IntPtr monitor, ref MONITORINFOEX info);
+    [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint dpiX, out uint dpiY);
+    [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
+    [DllImport("user32.dll")]
+    public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] public static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int index, IntPtr value);
+
+    public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
+    public static readonly IntPtr HWND_BOTTOM = new(1), HWND_TOPMOST = new(-1);
+    public const int GWLP_HWNDPARENT = -8;
+
     public static string ClassName(IntPtr hWnd)
     {
         var sb = new StringBuilder(256);
@@ -99,10 +125,10 @@ internal static class Native
     }
 
     /// <summary>
-    /// На экране полноэкранная программа (игра, видео): активное окно закрывает весь монитор.
+    /// На мониторе [monitor] полноэкранная программа (игра, видео): активное окно закрывает весь монитор.
     /// Рабочий стол и панель задач не считаются.
     /// </summary>
-    public static bool IsFullscreenForeground(IntPtr own)
+    public static bool IsFullscreenForeground(IntPtr own, RECT monitor)
     {
         IntPtr fg = GetForegroundWindow();
         if (fg == IntPtr.Zero || fg == own) return false;
@@ -111,9 +137,8 @@ internal static class Native
         if (!GetWindowRect(fg, out RECT r)) return false;
         var mi = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
         if (!GetMonitorInfo(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), ref mi)) return false;
-        // полноэкранный режим должен быть на том же мониторе, что и док (основном)
-        RECT primary = PrimaryMonitor().rcMonitor;
-        if (mi.rcMonitor.Left != primary.Left || mi.rcMonitor.Top != primary.Top) return false;
+        // полноэкранный режим должен быть на том же мониторе, что и док
+        if (mi.rcMonitor.Left != monitor.Left || mi.rcMonitor.Top != monitor.Top) return false;
         return r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top
                && r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
     }
@@ -136,5 +161,60 @@ internal static class Native
             lParam = (IntPtr)state,
         };
         SHAppBarMessage(ABM_SETSTATE, ref abd);
+    }
+}
+
+/// <summary>Монитор: имя устройства, границы и рабочая область в физических пикселях, масштаб.</summary>
+internal sealed record MonitorInfo(IntPtr Handle, string Device, Native.RECT Bounds, Native.RECT Work, bool Primary, int Index)
+{
+    /// <summary>Масштаб монитора (1.0 = 100%, 1.25 = 125%).</summary>
+    public double Scale
+    {
+        get
+        {
+            try
+            {
+                if (Native.GetDpiForMonitor(Handle, 0, out uint dpi, out _) == 0 && dpi > 0) return dpi / 96.0;
+            }
+            catch
+            {
+                // Windows без shcore — считаем 100%
+            }
+            return 1.0;
+        }
+    }
+
+    public string Title => $"Монитор {Index}" + (Primary ? " (основной)" : "") + $" — {Bounds.Width}×{Bounds.Height}";
+}
+
+internal static class Monitors
+{
+    public static List<MonitorInfo> All()
+    {
+        var list = new List<(IntPtr h, Native.MONITORINFOEX mi)>();
+        Native.EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (IntPtr h, IntPtr _, ref Native.RECT _, IntPtr _) =>
+        {
+            var mi = new Native.MONITORINFOEX { cbSize = Marshal.SizeOf<Native.MONITORINFOEX>() };
+            if (Native.GetMonitorInfoEx(h, ref mi)) list.Add((h, mi));
+            return true;
+        }, IntPtr.Zero);
+        // слева направо — как в «Параметры → Дисплей»
+        return list.OrderBy(x => x.mi.rcMonitor.Left).ThenBy(x => x.mi.rcMonitor.Top)
+            .Select((x, i) => new MonitorInfo(x.h, x.mi.szDevice, x.mi.rcMonitor, x.mi.rcWork, (x.mi.dwFlags & 1) != 0, i + 1))
+            .ToList();
+    }
+
+    public static MonitorInfo Primary() => All().FirstOrDefault(m => m.Primary) ?? All().First();
+
+    /// <summary>Монитор по имени устройства; если его нет (отключили) — основной.</summary>
+    public static MonitorInfo ByDevice(string? device) =>
+        All().FirstOrDefault(m => device != null && m.Device == device) ?? Primary();
+
+    public static MonitorInfo UnderCursor()
+    {
+        Native.GetCursorPos(out Native.POINT pt);
+        List<MonitorInfo> all = All();
+        return all.FirstOrDefault(m => pt.X >= m.Bounds.Left && pt.X < m.Bounds.Right && pt.Y >= m.Bounds.Top && pt.Y < m.Bounds.Bottom)
+               ?? all.First(m => m.Primary);
     }
 }

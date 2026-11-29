@@ -30,6 +30,8 @@ public sealed class DockWindow : Window
     private readonly List<WidgetTile> _widgets = new();
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(1) };
     private IntPtr _hwnd;
+    private MonitorInfo _monitor = Monitors.Primary();
+    private Point? _moveStart;
     private uint _appBarMessage;
     private bool _appBarRegistered;
     private bool _hiddenForFullscreen;
@@ -62,7 +64,30 @@ public sealed class DockWindow : Window
         _host.Children.Add(_items);
         Content = _host;
 
-        _host.ContextMenu = BackgroundMenu();
+        _host.ContextMenu = new ContextMenu();
+        _host.ContextMenu.Opened += (_, _) => FillBackgroundMenu(_host.ContextMenu);
+        // перетаскивание дока за полку (пустое место между значками) — на другой монитор
+        _host.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.OriginalSource != _shelf && e.OriginalSource != _host && e.OriginalSource != _items) return;
+            _moveStart = e.GetPosition(this);
+            _host.CaptureMouse();
+            e.Handled = true;
+        };
+        _host.MouseMove += (_, e) =>
+        {
+            if (_moveStart is Point start && (e.GetPosition(this) - start).Length > 20) _host.Cursor = Cursors.SizeAll;
+        };
+        _host.MouseLeftButtonUp += (_, e) =>
+        {
+            if (_moveStart is not Point start) return;
+            _moveStart = null;
+            bool moved = _host.Cursor == Cursors.SizeAll;
+            _host.Cursor = null;
+            _host.ReleaseMouseCapture();
+            if (moved) MoveToMonitor(Monitors.UnderCursor());
+            e.Handled = true;
+        };
         DragOver += OnDragOver;
         Drop += OnDrop;
         _watch.Tick += (_, _) => Watch();
@@ -78,6 +103,8 @@ public sealed class DockWindow : Window
         HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
         Native.RegisterHotKey(_hwnd, 1, Native.MOD_CONTROL | Native.MOD_ALT | Native.MOD_NOREPEAT, Native.VK_SPACE);
         Reposition();
+        // на мониторе с другим масштабом WPF пересчитывает размер окна — ставим док заново
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(new Action(Reposition), DispatcherPriority.Background);
         SystemParameters.StaticPropertyChanged += (_, ev) =>
         {
             if (ev.PropertyName == nameof(SystemParameters.WorkArea) && !_appBarRegistered) Dispatcher.BeginInvoke(new Action(Reposition));
@@ -206,32 +233,37 @@ public sealed class DockWindow : Window
 
     // ---------- положение и резерв места ----------
 
-    private double DpiScale => PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
-
     /// <summary>Высота полосы, которую док занимает у нижнего края (без места под увеличение).</summary>
     private double BandHeight => Base + DotArea + Pad * 2 + BottomGap;
+
+    /// <summary>Монитор, на котором стоит док.</summary>
+    internal MonitorInfo Monitor => _monitor;
 
     public void Reposition()
     {
         if (_hwnd == IntPtr.Zero) return;
+        _monitor = Monitors.ByDevice(App.Config.DockMonitor);
         if (App.Config.ReserveSpace) RegisterAppBar();
         else ReleaseAppBar();
 
-        if (_appBarRegistered)
-        {
-            Native.RECT rc = SetAppBarPos();
-            double k = DpiScale;
-            Left = rc.Left / k;
-            Width = rc.Width / k;
-            Top = rc.Bottom / k - Height;
-        }
-        else
-        {
-            Rect work = SystemParameters.WorkArea;
-            Left = work.Left;
-            Width = work.Width;
-            Top = work.Bottom - Height;
-        }
+        double k = _monitor.Scale;
+        Native.RECT band = _appBarRegistered ? SetAppBarPos() : _monitor.Work;
+        int heightPx = (int)Math.Ceiling(Height * k);
+        // ставим окно в физических пикселях: так док верно встаёт на мониторе с другим масштабом
+        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, _monitor.Bounds.Left, band.Bottom - heightPx,
+            _monitor.Bounds.Width, heightPx, Native.SWP_NOACTIVATE);
+    }
+
+    /// <summary>Перенести док на другой монитор (и запомнить выбор).</summary>
+    public void MoveToMonitor(MonitorInfo target)
+    {
+        if (target.Device == _monitor.Device) return;
+        foreach (WidgetTile w in _widgets) w.ClosePopup();
+        App.Config.DockMonitor = target.Primary ? null : target.Device;
+        App.Config.Save();
+        // полосу на старом мониторе освобождаем, на новом — занимаем
+        ReleaseAppBar();
+        Reposition();
     }
 
     private void RegisterAppBar()
@@ -255,11 +287,11 @@ public sealed class DockWindow : Window
         _appBarRegistered = false;
     }
 
-    /// <summary>Попросить у Windows полосу у нижнего края основного монитора (над панелью задач).</summary>
+    /// <summary>Попросить у Windows полосу у нижнего края монитора дока (над панелью задач).</summary>
     private Native.RECT SetAppBarPos()
     {
-        Native.RECT mon = Native.PrimaryMonitor().rcMonitor;
-        int band = (int)Math.Ceiling(BandHeight * DpiScale);
+        Native.RECT mon = _monitor.Bounds;
+        int band = (int)Math.Ceiling(BandHeight * _monitor.Scale);
         var abd = new Native.APPBARDATA
         {
             cbSize = Marshal.SizeOf<Native.APPBARDATA>(),
@@ -306,7 +338,7 @@ public sealed class DockWindow : Window
 
     private void Watch()
     {
-        bool fullscreen = App.Config.HideInFullscreen && Native.IsFullscreenForeground(_hwnd);
+        bool fullscreen = App.Config.HideInFullscreen && Native.IsFullscreenForeground(_hwnd, _monitor.Bounds);
         if (fullscreen != _hiddenForFullscreen)
         {
             _hiddenForFullscreen = fullscreen;
@@ -336,14 +368,25 @@ public sealed class DockWindow : Window
 
     // ---------- меню ----------
 
-    private ContextMenu BackgroundMenu()
+    private void FillBackgroundMenu(ContextMenu menu)
     {
-        var menu = new ContextMenu();
+        menu.Items.Clear();
         menu.Items.Add(Item("Launchpad", App.ToggleLaunchpad));
-        menu.Items.Add(Item("Настройки…", App.ShowSettings));
+        menu.Items.Add(Item("Виджеты на рабочий стол…", App.ShowWidgetGallery));
+        List<MonitorInfo> monitors = Monitors.All();
+        if (monitors.Count > 1)
+        {
+            menu.Items.Add(new Separator());
+            foreach (MonitorInfo m in monitors)
+            {
+                MonitorInfo target = m;
+                var mi = Item((m.Device == _monitor.Device ? "✓ " : "    ") + "Док на: " + m.Title, () => MoveToMonitor(target));
+                menu.Items.Add(mi);
+            }
+        }
         menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Настройки…", App.ShowSettings));
         menu.Items.Add(Item("Выход", App.Quit));
-        return menu;
     }
 
     private ContextMenu IconMenu(AppItem item)
@@ -355,7 +398,7 @@ public sealed class DockWindow : Window
         {
             menu.Items.Add(Item("Добавить в Launchpad", () =>
             {
-                App.Config.Launchpad.Add(new AppItem { Path = item.Path, Name = item.Name, Args = item.Args });
+                App.Config.Launchpad.Add(new AppItem { Path = item.Path, Name = item.Name, Args = item.Args, Category = item.Category, Image = item.Image });
                 App.Config.Save();
                 App.LaunchpadChanged();
                 Rebuild();
@@ -442,8 +485,9 @@ public sealed class DockWindow : Window
     /// <summary>Значок утащили из дока и отпустили выше него — убрать (как в macOS).</summary>
     internal void DraggedOut(AppItem item)
     {
-        System.Drawing.Point cursor = System.Windows.Forms.Control.MousePosition;
-        double y = cursor.Y / DpiScale;
-        if (y < Top + Height - BandHeight - Base * 1.2 && App.Config.Pinned.Contains(item)) Unpin(item);
+        Native.GetCursorPos(out Native.POINT cursor);
+        if (!Native.GetWindowRect(_hwnd, out Native.RECT r)) return;
+        double limit = r.Bottom - (BandHeight + Base * 1.2) * _monitor.Scale;
+        if (cursor.Y < limit && cursor.X >= r.Left && cursor.X < r.Right && App.Config.Pinned.Contains(item)) Unpin(item);
     }
 }

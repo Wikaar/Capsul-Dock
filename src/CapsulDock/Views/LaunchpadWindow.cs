@@ -20,7 +20,12 @@ namespace CapsulDock.Views;
 /// </summary>
 public sealed class LaunchpadWindow : Window
 {
-    private const double CellW = 150, CellH = 140, IconSize = 76;
+    private const double IconSize = 76;
+    private const double CoverW = 150, CoverH = 225;
+    private double CellW => GamesView ? 186 : 150;
+    private double CellH => GamesView ? 286 : 140;
+    /// <summary>Сейчас открыт раздел «Игры» (и не идёт поиск) — крупные карточки-обложки.</summary>
+    private bool GamesView => App.Config.LaunchpadTab == "games" && _search.Text.Trim().Length == 0;
     private const string DragFormat = "CapsulDock.LaunchpadItem";
 
     private readonly Image _sharp = new() { Stretch = Stretch.Fill };
@@ -33,6 +38,7 @@ public sealed class LaunchpadWindow : Window
     private readonly TranslateTransform _stripShift = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ScaleTransform _zoom = new(1, 1);
+    private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 96, 0, 0) };
     private int _page;
     private int _pageCount = 1;
     private bool _closing;
@@ -55,7 +61,7 @@ public sealed class LaunchpadWindow : Window
             Width = 280,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 46, 0, 0),
+            Margin = new Thickness(0, 40, 0, 0),
             TextAlignment = TextAlignment.Center,
         };
         _search.TextChanged += (_, _) =>
@@ -72,7 +78,7 @@ public sealed class LaunchpadWindow : Window
 
         _content.RenderTransformOrigin = new Point(0.5, 0.5);
         _content.RenderTransform = _zoom;
-        _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(110) });
+        _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(150) });
         _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _content.RowDefinitions.Add(new RowDefinition { Height = new GridLength(70) });
         _content.Children.Add(_search);
@@ -84,10 +90,11 @@ public sealed class LaunchpadWindow : Window
             IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(0, 53, 0, 0),
+            Margin = new Thickness(0, 47, 0, 0),
         };
         _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         _content.Children.Add(hint);
+        _content.Children.Add(_tabs);
 
         _strip.RenderTransform = _stripShift;
         _viewport.Children.Add(_strip);
@@ -112,6 +119,7 @@ public sealed class LaunchpadWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) { CloseAnimated(); e.Handled = true; }
+            else if (e.Key == Key.Tab) { SwitchTab(App.Config.LaunchpadTab == "games" ? "apps" : "games"); e.Handled = true; }
         };
         Deactivated += (_, _) =>
         {
@@ -136,6 +144,7 @@ public sealed class LaunchpadWindow : Window
         _page = 0;
         Reload();
         Show();
+        PlaceOnScreen();
         Activate();
         _search.Focus();
 
@@ -170,15 +179,14 @@ public sealed class LaunchpadWindow : Window
         _content.BeginAnimation(OpacityProperty, fade);
     }
 
-    /// <summary>Снимок основного монитора: резкий (виден в первый миг) и размытый (проявляется).</summary>
+    private MonitorInfo _screen = Monitors.Primary();
+
+    /// <summary>Снимок монитора под курсором: резкий (виден в первый миг) и размытый (проявляется).</summary>
     private void CaptureDesktop()
     {
-        Native.RECT mon = Native.PrimaryMonitor().rcMonitor;
-        double k = PresentationSource.FromVisual(App.Dock)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-        Left = mon.Left / k;
-        Top = mon.Top / k;
-        Width = mon.Width / k;
-        Height = mon.Height / k;
+        _screen = Monitors.UnderCursor();
+        Native.RECT mon = _screen.Bounds;
+        PlaceOnScreen();
         try
         {
             using var bmp = new System.Drawing.Bitmap(mon.Width, mon.Height);
@@ -208,6 +216,14 @@ public sealed class LaunchpadWindow : Window
         }
     }
 
+    /// <summary>Окно точно на весь монитор (в физических пикселях — верно при любом масштабе).</summary>
+    private void PlaceOnScreen()
+    {
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        Native.RECT m = _screen.Bounds;
+        Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, m.Left, m.Top, m.Width, m.Height, Native.SWP_NOACTIVATE);
+    }
+
     [System.Runtime.InteropServices.DllImport("gdi32.dll")]
     private static extern bool DeleteObject(IntPtr h);
 
@@ -226,12 +242,15 @@ public sealed class LaunchpadWindow : Window
 
         string q = _search.Text.Trim();
         bool searching = q.Length > 0;
+        string tab = App.Config.LaunchpadTab == "games" ? "games" : "apps";
+        RenderTabs(searching);
+        // поиск идёт по обоим разделам, без поиска — только открытый раздел
         _visible = App.Config.Launchpad
-            .Where(a => !searching || NameOf(a).Contains(q, StringComparison.CurrentCultureIgnoreCase))
+            .Where(a => searching ? NameOf(a).Contains(q, StringComparison.CurrentCultureIgnoreCase) : (a.IsGame ? "games" : "apps") == tab)
             .ToList();
 
         var tiles = new List<FrameworkElement>();
-        foreach (AppItem item in _visible) tiles.Add(Tile(item));
+        foreach (AppItem item in _visible) tiles.Add(GamesView ? GameTile(item) : Tile(item));
         if (!searching) tiles.Add(AddTile());
 
         _strip.Children.Clear();
@@ -245,7 +264,7 @@ public sealed class LaunchpadWindow : Window
             _strip.Children.Add(page);
         }
 
-        if (App.Config.Launchpad.Count == 0 && !searching) ShowEmptyHint();
+        if (_visible.Count == 0 && !searching) ShowEmptyHint();
         else if (searching && _visible.Count == 0) ShowNothingFound();
 
         _page = Math.Clamp(_page, 0, _pageCount - 1);
@@ -275,7 +294,7 @@ public sealed class LaunchpadWindow : Window
         var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(new TextBlock
         {
-            Text = "Здесь будут ваши программы",
+            Text = GamesView ? "Здесь будут ваши игры" : "Здесь будут ваши программы",
             FontSize = 24,
             FontWeight = FontWeights.Light,
             Foreground = (Brush)Application.Current.Resources["TextBrush"],
@@ -283,13 +302,15 @@ public sealed class LaunchpadWindow : Window
         });
         panel.Children.Add(new TextBlock
         {
-            Text = "Добавьте ярлыки из меню «Пуск» или выберите любую программу",
+            Text = GamesView
+                ? "Игры Steam, Epic Games и Battle.net находятся сами — выберите нужные"
+                : "Добавьте ярлыки из меню «Пуск» или выберите любую программу",
             FontSize = 14,
             Foreground = (Brush)Application.Current.Resources["SubTextBrush"],
             HorizontalAlignment = HorizontalAlignment.Center,
             Margin = new Thickness(0, 6, 0, 18),
         });
-        var add = new Button { Content = "Добавить программы…", Style = (Style)Application.Current.Resources["AccentButton"], HorizontalAlignment = HorizontalAlignment.Center };
+        var add = new Button { Content = GamesView ? "Добавить игры…" : "Добавить программы…", Style = (Style)Application.Current.Resources["AccentButton"], HorizontalAlignment = HorizontalAlignment.Center };
         add.Click += (_, _) => OpenAddDialog();
         panel.Children.Add(add);
         page.Children.Clear();
@@ -313,9 +334,13 @@ public sealed class LaunchpadWindow : Window
 
     private FrameworkElement Tile(AppItem item)
     {
-        var img = new Image { Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform };
-        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-        LoadIcon(img, item.Path);
+        FrameworkElement img = ItemImages.HasCover(item) ? CoverThumb(item) : IconImage(item);
+        return WireTile(item, img);
+    }
+
+    /// <summary>Подпись, увеличение при наведении, запуск, перестановка и меню — общие для значков и обложек.</summary>
+    private FrameworkElement WireTile(AppItem item, FrameworkElement img)
+    {
         var scale = new ScaleTransform(1, 1);
         img.RenderTransformOrigin = new Point(0.5, 0.5);
         img.RenderTransform = scale;
@@ -395,7 +420,55 @@ public sealed class LaunchpadWindow : Window
         return tile;
     }
 
-    private static async void LoadIcon(Image img, string path) => img.Source = await IconLoader.GetAsync(path);
+    private static Image IconImage(AppItem item)
+    {
+        var img = new Image { Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        LoadIcon(img, item);
+        return img;
+    }
+
+    private static async void LoadIcon(Image img, AppItem item) => img.Source = await ItemImages.IconAsync(item);
+
+    /// <summary>Обложка игры квадратиком размером со значок (в поиске и в разделе «Программы»).</summary>
+    private static Border CoverThumb(AppItem item)
+    {
+        var b = new Border { Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) };
+        LoadCover(b, item);
+        return b;
+    }
+
+    private static async void LoadCover(Border b, AppItem item)
+    {
+        ImageSource? cover = await ItemImages.CoverAsync(item);
+        if (cover != null) b.Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
+    }
+
+    /// <summary>Карточка игры: вертикальная обложка, как в библиотеке Steam.</summary>
+    private FrameworkElement GameTile(AppItem item)
+    {
+        var card = new Border
+        {
+            Width = CoverW,
+            Height = CoverH,
+            CornerRadius = new CornerRadius(12),
+            Background = new LinearGradientBrush(Color.FromRgb(0x34, 0x34, 0x46), Color.FromRgb(0x1A, 0x1A, 0x24), 90),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(50, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Effect = new DropShadowEffect { BlurRadius = 18, ShadowDepth = 4, Direction = 270, Opacity = 0.5 },
+        };
+        if (ItemImages.HasCover(item))
+        {
+            LoadCover(card, item);
+        }
+        else
+        {
+            // обложки нет — значок по центру карточки
+            card.Child = new Image { Width = 84, Height = 84, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            LoadIcon((Image)card.Child, item);
+        }
+        return WireTile(item, card);
+    }
 
     private static void Zoom(ScaleTransform s, double to)
     {
@@ -460,23 +533,30 @@ public sealed class LaunchpadWindow : Window
             Launcher.Activate(item);
             CloseAnimated();
         }));
-        bool pinned = App.Config.Pinned.Any(p => string.Equals(p.Path, item.Path, StringComparison.OrdinalIgnoreCase));
+        static bool Same(AppItem a, AppItem b) => string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase) && a.Args == b.Args;
+        bool pinned = App.Config.Pinned.Any(p => Same(p, item));
         menu.Items.Add(DockWindow.Item(pinned ? "Убрать из дока" : "Закрепить в доке", () =>
         {
             if (pinned)
             {
-                AppItem? p = App.Config.Pinned.FirstOrDefault(x => string.Equals(x.Path, item.Path, StringComparison.OrdinalIgnoreCase));
+                AppItem? p = App.Config.Pinned.FirstOrDefault(x => Same(x, item));
                 if (p != null) App.Dock.Unpin(p);
             }
             else
             {
-                App.Config.Pinned.Add(new AppItem { Path = item.Path, Name = item.Name, Args = item.Args });
+                App.Config.Pinned.Add(new AppItem { Path = item.Path, Name = item.Name, Args = item.Args, Category = item.Category, Image = item.Image });
                 App.Config.Save();
                 App.Dock.Rebuild();
             }
             Relayout();
         }));
         menu.Items.Add(DockWindow.Item("Переименовать…", () => Rename(item)));
+        menu.Items.Add(DockWindow.Item(item.IsGame ? "Перенести в «Программы»" : "Перенести в «Игры»", () =>
+        {
+            item.Category = item.IsGame ? "apps" : "games";
+            App.Config.Save();
+            Relayout();
+        }));
         menu.Items.Add(DockWindow.Item("Показать в папке", () =>
         {
             Launcher.ShowInExplorer(item.Path);
@@ -507,7 +587,8 @@ public sealed class LaunchpadWindow : Window
     private void OpenAddDialog()
     {
         _dialogOpen = true;
-        var dlg = new AddAppsWindow { Owner = this };
+        string category = App.Config.LaunchpadTab == "games" ? "games" : "apps";
+        var dlg = new AddAppsWindow(category) { Owner = this };
         bool? ok = dlg.ShowDialog();
         _dialogOpen = false;
         Activate();
@@ -515,7 +596,8 @@ public sealed class LaunchpadWindow : Window
         {
             foreach (AppItem a in dlg.Selected)
             {
-                if (!App.Config.Launchpad.Any(x => string.Equals(x.Path, a.Path, StringComparison.OrdinalIgnoreCase)))
+                a.Category = category;
+                if (!App.Config.Launchpad.Any(x => string.Equals(x.Path, a.Path, StringComparison.OrdinalIgnoreCase) && x.Args == a.Args))
                     App.Config.Launchpad.Add(a);
             }
             App.Config.Save();
@@ -523,6 +605,55 @@ public sealed class LaunchpadWindow : Window
             GoTo(_pageCount - 1); // к новым ярлыкам
         }
         _search.Focus();
+    }
+
+    // ---------- разделы ----------
+
+    private void RenderTabs(bool searching)
+    {
+        _tabs.Children.Clear();
+        _tabs.Opacity = searching ? 0.35 : 1;
+        foreach ((string key, string title) in new[] { ("apps", "Программы"), ("games", "Игры") })
+        {
+            bool active = App.Config.LaunchpadTab == key || (key == "apps" && App.Config.LaunchpadTab != "games");
+            int count = App.Config.Launchpad.Count(a => (a.IsGame ? "games" : "apps") == key);
+            var tab = new Border
+            {
+                CornerRadius = new CornerRadius(15),
+                Padding = new Thickness(18, 6, 18, 6),
+                Margin = new Thickness(4, 0, 4, 0),
+                Cursor = Cursors.Hand,
+                Background = active
+                    ? new SolidColorBrush(Color.FromArgb(70, 255, 255, 255))
+                    : new SolidColorBrush(Color.FromArgb(18, 255, 255, 255)),
+                Child = new TextBlock
+                {
+                    Text = count > 0 ? $"{title}  {count}" : title,
+                    Foreground = Brushes.White,
+                    FontSize = 14,
+                    FontWeight = active ? FontWeights.SemiBold : FontWeights.Normal,
+                },
+            };
+            string target = key;
+            tab.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                _search.Text = "";
+                SwitchTab(target);
+            };
+            _tabs.Children.Add(tab);
+        }
+    }
+
+    private void SwitchTab(string tab)
+    {
+        if (App.Config.LaunchpadTab == tab) return;
+        App.Config.LaunchpadTab = tab;
+        App.Config.Save();
+        _page = 0;
+        Relayout();
+        // лёгкое проявление нового раздела
+        _viewport.BeginAnimation(OpacityProperty, new DoubleAnimation(0.2, 1, TimeSpan.FromMilliseconds(220)));
     }
 
     // ---------- страницы ----------

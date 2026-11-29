@@ -103,13 +103,16 @@ public sealed class AddAppsWindow : GlassWindow
     private List<AppItem> _all = new();
 
     public List<AppItem> Selected { get; } = new();
+    private readonly bool _games;
 
-    public AddAppsWindow() : base("Добавить программы", 560, 640)
+    /// <param name="category">apps — программы из меню «Пуск», games — найденные игры.</param>
+    public AddAppsWindow(string category) : base(category == "games" ? "Добавить игры" : "Добавить программы", 560, 640)
     {
+        _games = category == "games";
         Topmost = true;
         _search = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"] };
         _search.TextChanged += (_, _) => Render();
-        var searchHint = new TextBlock { Text = "Поиск в меню «Пуск»", Opacity = 0.5, IsHitTestVisible = false, Margin = new Thickness(12, 7, 0, 0), FontSize = 14 };
+        var searchHint = new TextBlock { Text = category == "games" ? "Поиск среди найденных игр" : "Поиск в меню «Пуск»", Opacity = 0.5, IsHitTestVisible = false, Margin = new Thickness(12, 7, 0, 0), FontSize = 14 };
         _search.TextChanged += (_, _) => searchHint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var searchHost = new Grid { Children = { _search, searchHint } };
 
@@ -126,7 +129,7 @@ public sealed class AddAppsWindow : GlassWindow
         var add = new Button { Content = "Добавить", Style = (Style)Application.Current.Resources["AccentButton"], IsDefault = true };
         add.Click += (_, _) =>
         {
-            Selected.AddRange(_all.Where(a => _checked.Contains(a.Path)));
+            Selected.AddRange(_all.Where(a => _checked.Contains(Key(a))));
             DialogResult = true;
         };
         var bottom = new DockPanel();
@@ -147,10 +150,14 @@ public sealed class AddAppsWindow : GlassWindow
         Loaded += async (_, _) =>
         {
             _search.Focus();
-            _list.Children.Add(new TextBlock { Text = "Читаю меню «Пуск»…", Opacity = 0.6 });
-            _all = await Task.Run(StartMenu.Scan);
+            _list.Children.Add(new TextBlock { Text = _games ? "Ищу игры: Steam, Epic Games, Battle.net, меню «Пуск»…" : "Читаю меню «Пуск»…", Opacity = 0.6 });
+            _all = await Task.Run(_games ? GameScanner.Scan : StartMenu.Scan);
             // уже добавленные не показываем
-            _all = _all.Where(a => !App.Config.Launchpad.Any(x => string.Equals(x.Path, a.Path, StringComparison.OrdinalIgnoreCase))).ToList();
+            _all = _all.Where(a => !App.Config.Launchpad.Any(x =>
+                string.Equals(x.Path, a.Path, StringComparison.OrdinalIgnoreCase) && x.Args == a.Args)).ToList();
+            // найденные игры сразу отмечены — обычно нужны все
+            if (_games) foreach (AppItem a in _all) _checked.Add(Key(a));
+            UpdateCount();
             Render();
         };
         UpdateCount();
@@ -162,11 +169,11 @@ public sealed class AddAppsWindow : GlassWindow
         string q = _search.Text.Trim();
         foreach (AppItem a in _all.Where(a => q.Length == 0 || a.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)).Take(400))
         {
-            var img = new Image { Width = 28, Height = 28, Margin = new Thickness(6, 0, 10, 0) };
-            LoadIcon(img, a.Path);
+            var img = new Image { Width = 28, Height = 28, Margin = new Thickness(6, 0, 10, 0), Stretch = Stretch.UniformToFill };
+            LoadIcon(img, a);
             var check = new CheckBox
             {
-                IsChecked = _checked.Contains(a.Path),
+                IsChecked = _checked.Contains(Key(a)),
                 VerticalAlignment = VerticalAlignment.Center,
                 Style = (Style)Application.Current.Resources["GlassCheckBox"],
                 Content = new StackPanel
@@ -175,18 +182,21 @@ public sealed class AddAppsWindow : GlassWindow
                     Children = { img, new TextBlock { Text = a.Name, FontSize = 14, VerticalAlignment = VerticalAlignment.Center } },
                 },
             };
-            string path = a.Path;
-            check.Checked += (_, _) => { _checked.Add(path); UpdateCount(); };
-            check.Unchecked += (_, _) => { _checked.Remove(path); UpdateCount(); };
+            string key = Key(a);
+            check.Checked += (_, _) => { _checked.Add(key); UpdateCount(); };
+            check.Unchecked += (_, _) => { _checked.Remove(key); UpdateCount(); };
             _list.Children.Add(check);
         }
         if (_list.Children.Count == 0)
             _list.Children.Add(new TextBlock { Text = "Ничего не найдено. Можно выбрать файл вручную.", Opacity = 0.6 });
     }
 
+    private static string Key(AppItem a) => a.Path + "|" + a.Args;
+
     private void UpdateCount() => _count.Text = _checked.Count == 0 ? "" : $"Выбрано: {_checked.Count}";
 
-    private static async void LoadIcon(Image img, string path) => img.Source = await IconLoader.GetAsync(path, 64);
+    private static async void LoadIcon(Image img, AppItem a) =>
+        img.Source = ItemImages.HasCover(a) ? await ItemImages.CoverAsync(a) : await ItemImages.IconAsync(a, 64);
 
     private void Browse()
     {
@@ -199,7 +209,52 @@ public sealed class AddAppsWindow : GlassWindow
         if (dlg.ShowDialog(this) != true) return;
         foreach (string f in dlg.FileNames)
             Selected.Add(new AppItem { Path = f, Name = Launcher.DisplayName(f) });
-        Selected.AddRange(_all.Where(a => _checked.Contains(a.Path)));
+        Selected.AddRange(_all.Where(a => _checked.Contains(Key(a))));
         DialogResult = true;
+    }
+}
+
+/// <summary>Галерея виджетов для рабочего стола: нажмите «Добавить» — виджет появится в центре экрана.</summary>
+public sealed class WidgetGalleryWindow : GlassWindow
+{
+    public WidgetGalleryWindow() : base("Виджеты на рабочий стол", 520, 470)
+    {
+        var p = new StackPanel();
+        p.Children.Add(new TextBlock
+        {
+            Text = "Виджет появится в центре экрана, где сейчас курсор. Перетащите его мышью куда нужно, " +
+                   "в том числе на другой монитор. Правый клик по виджету: закрепить или убрать.",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.7,
+            Margin = new Thickness(0, 0, 0, 12),
+        });
+        var descriptions = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["clock"] = "Большие часы с секундами и датой",
+            ["calendar"] = "Календарь месяца с листанием",
+            ["weather"] = "Погода сейчас, по часам и на неделю",
+            ["music"] = "Что играет, обложка и управление",
+            ["system"] = "Процессор, память, видеокарта, сеть",
+        };
+        foreach ((string kind, string title) in DesktopWidgetWindow.Kinds)
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+            string k = kind;
+            var add = new Button { Content = "Добавить", Style = (Style)Application.Current.Resources["PillButton"] };
+            add.Click += (_, _) => App.AddDesktopWidget(k);
+            DockPanel.SetDock(add, Dock.Right);
+            row.Children.Add(add);
+            row.Children.Add(new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Children =
+                {
+                    new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold },
+                    new TextBlock { Text = descriptions[kind], FontSize = 12, Opacity = 0.6 },
+                },
+            });
+            p.Children.Add(row);
+        }
+        Body.Content = p;
     }
 }

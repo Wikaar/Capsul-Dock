@@ -51,18 +51,34 @@ public sealed class DockIcon : StackPanel
         if (item != null)
         {
             ToolTip = string.IsNullOrWhiteSpace(item.Name) ? Launcher.DisplayName(item.Path) : item.Name;
-            var img = new Image { Stretch = Stretch.Uniform };
-            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            _box.Child = img;
-            LoadIcon(img, item.Path);
+            if (ItemImages.HasCover(item))
+            {
+                // игра с обложкой — скруглённый квадрат с картинкой
+                var cover = new Border { CornerRadius = new CornerRadius(baseSize * 0.22), Background = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) };
+                _box.Child = cover;
+                LoadCover(cover, item);
+            }
+            else
+            {
+                var img = new Image { Stretch = Stretch.Uniform };
+                RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+                _box.Child = img;
+                LoadIcon(img, item);
+            }
         }
         ToolTipService.SetInitialShowDelay(this, 150);
         ToolTipService.SetBetweenShowDelay(this, 0);
     }
 
-    private static async void LoadIcon(Image img, string path)
+    private static async void LoadIcon(Image img, AppItem item)
     {
-        img.Source = await IconLoader.GetAsync(path);
+        img.Source = await ItemImages.IconAsync(item);
+    }
+
+    private static async void LoadCover(Border b, AppItem item)
+    {
+        ImageSource? cover = await ItemImages.CoverAsync(item);
+        if (cover != null) b.Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
     }
 
     /// <summary>Служебный значок Launchpad: плитка с сеткой цветных квадратов.</summary>

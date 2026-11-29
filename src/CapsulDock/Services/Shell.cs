@@ -213,6 +213,49 @@ internal static class ShellLink
     }
 }
 
+/// <summary>Картинка ярлыка: обложка игры (jpg/png) или значок программы.</summary>
+internal static class ItemImages
+{
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task<ImageSource?>> Covers = new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool HasCover(AppItem item) =>
+        item.Image != null && (item.Image.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
+                               || item.Image.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
+                               || item.Image.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Значок: из файла картинки-значка (exe игры) или из самого ярлыка.</summary>
+    public static Task<ImageSource?> IconAsync(AppItem item, int size = 256)
+    {
+        string source = item.Image != null && !HasCover(item) ? item.Image
+            : Launcher.IsUri(item.Path) && GameScanner.SteamPath() is { } steam ? Path.Combine(steam, "steam.exe")
+            : item.Path;
+        return IconLoader.GetAsync(source, size);
+    }
+
+    public static Task<ImageSource?> CoverAsync(AppItem item)
+    {
+        if (!HasCover(item) || !File.Exists(item.Image)) return Task.FromResult<ImageSource?>(null);
+        return Covers.GetOrAdd(item.Image!, path => Task.Run<ImageSource?>(() =>
+        {
+            try
+            {
+                var img = new BitmapImage();
+                img.BeginInit();
+                img.CacheOption = BitmapCacheOption.OnLoad;
+                img.UriSource = new Uri(path);
+                img.DecodePixelWidth = 300;
+                img.EndInit();
+                img.Freeze();
+                return img;
+            }
+            catch
+            {
+                return null;
+            }
+        }));
+    }
+}
+
 /// <summary>Запуск программ и переключение на уже открытые окна.</summary>
 internal static class Launcher
 {
@@ -223,11 +266,14 @@ internal static class Launcher
         return target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(target) : null;
     }
 
+    public static bool IsUri(string path) => path.Contains("://", StringComparison.Ordinal);
+
     private static bool IsExplorer(string? name) => string.Equals(name, "explorer", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Есть ли у программы открытые окна (точка под значком в доке).</summary>
     public static bool IsRunning(AppItem item)
     {
+        if (IsUri(item.Path) || !string.IsNullOrWhiteSpace(item.Args)) return false;
         string? name = ProcessName(item);
         if (name == null) return false;
         // explorer.exe всегда работает как оболочка Windows — смотрим, открыто ли окно Проводника
@@ -244,7 +290,9 @@ internal static class Launcher
     /// </summary>
     public static bool Activate(AppItem item, IntPtr previousForeground = default)
     {
-        string? name = ProcessName(item);
+        // ссылки (steam://…) и запуск с параметрами (игры Battle.net через клиент) — всегда запуск:
+        // иначе нажатие на игру просто переключило бы на окно лаунчера
+        string? name = string.IsNullOrWhiteSpace(item.Args) && !IsUri(item.Path) ? ProcessName(item) : null;
         if (name != null && !IsExplorer(name))
         {
             IntPtr window = MainWindowOf(name);
@@ -275,8 +323,11 @@ internal static class Launcher
         {
             var psi = new ProcessStartInfo(item.Path) { UseShellExecute = true };
             if (!string.IsNullOrWhiteSpace(item.Args)) psi.Arguments = item.Args;
-            string dir = Path.GetDirectoryName(ShellLink.Target(item.Path)) ?? "";
-            if (Directory.Exists(dir)) psi.WorkingDirectory = dir;
+            if (!IsUri(item.Path))
+            {
+                string dir = Path.GetDirectoryName(ShellLink.Target(item.Path)) ?? "";
+                if (Directory.Exists(dir)) psi.WorkingDirectory = dir;
+            }
             Process.Start(psi);
         }
         catch (Exception ex)

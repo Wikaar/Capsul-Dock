@@ -11,7 +11,7 @@ public sealed class SettingsWindow : GlassWindow
 {
     private DockConfig C => App.Config;
 
-    public SettingsWindow() : base("Настройки Capsul Dock", 460, 720)
+    public SettingsWindow() : base("Настройки Capsul Dock", 480, 780)
     {
         var p = new StackPanel();
 
@@ -37,7 +37,40 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Check("Погода", C.ShowWeather, v => { C.ShowWeather = v; ApplyDock(); }));
         p.Children.Add(Check("Музыка (что играет сейчас)", C.ShowMusic, v => { C.ShowMusic = v; ApplyDock(); }));
         p.Children.Add(Check("Система: процессор, память, видеокарта", C.ShowSystem, v => { C.ShowSystem = v; ApplyDock(); }));
-        p.Children.Add(Hint("Город для погоды выбирается в самом виджете погоды."));
+        p.Children.Add(Section("Погода"));
+        p.Children.Add(WeatherPanel.CitySearch());
+
+        p.Children.Add(Section("Виджеты на рабочем столе"));
+        p.Children.Add(Hint("Отдельные карточки на рабочем столе: часы, календарь, погода, музыка, система. " +
+                            "Лежат под окнами и не пропадают по Win+D."));
+        var gallery = new Button
+        {
+            Content = "Добавить виджет на рабочий стол…",
+            Style = (Style)Application.Current.Resources["PillButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        gallery.Click += (_, _) => App.ShowWidgetGallery();
+        p.Children.Add(gallery);
+
+        p.Children.Add(Section("Монитор для дока"));
+        string current = App.Dock.Monitor.Device;
+        foreach (MonitorInfo m in Monitors.All())
+        {
+            MonitorInfo target = m;
+            var rb = new RadioButton
+            {
+                Content = m.Title,
+                GroupName = "monitor",
+                IsChecked = m.Device == current,
+                Foreground = (Brush)Application.Current.Resources["TextBrush"],
+                Margin = new Thickness(0, 4, 0, 4),
+                Cursor = System.Windows.Input.Cursors.Hand,
+            };
+            rb.Checked += (_, _) => App.Dock.MoveToMonitor(target);
+            p.Children.Add(rb);
+        }
+        p.Children.Add(Hint("Док можно и просто перетащить за полку (пустое место между значками) на другой монитор."));
 
         p.Children.Add(Section("Поведение"));
         p.Children.Add(Check("Не перекрывать окна (развёрнутые окна заканчиваются над доком)", C.ReserveSpace, v =>
@@ -68,7 +101,8 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Section("Подсказки"));
         p.Children.Add(Hint("• Перетащите программу или ярлык из Проводника на док, чтобы закрепить.\n" +
                             "• Значок в доке можно перетащить: вбок — переставить, вверх — убрать.\n" +
-                            "• Launchpad: значок в доке, Ctrl+Alt+Пробел или клик по значку в трее.\n" +
+                            "• Launchpad: значок в доке, Ctrl+Alt+Пробел или клик по значку в трее. Tab — «Программы» ↔ «Игры».\n" +
+                            "• Игры Steam, Epic Games и Battle.net находятся сами: Launchpad → «Игры» → «Добавить».\n" +
                             "• Правый клик по доку — меню, по значку — действия с программой."));
 
         var version = typeof(App).Assembly.GetName().Version;
