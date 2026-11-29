@@ -151,7 +151,7 @@ public sealed class AddAppsWindow : GlassWindow
         {
             _search.Focus();
             _list.Children.Add(new TextBlock { Text = _games ? "Ищу игры: Steam, Epic Games, Battle.net, меню «Пуск»…" : "Читаю меню «Пуск»…", Opacity = 0.6 });
-            _all = await Task.Run(_games ? GameScanner.Scan : StartMenu.Scan);
+            _all = await Task.Run(() => _games ? GameScanner.Scan() : StartMenu.Scan());
             // уже добавленные не показываем
             _all = _all.Where(a => !App.Config.Launchpad.Any(x =>
                 string.Equals(x.Path, a.Path, StringComparison.OrdinalIgnoreCase) && x.Args == a.Args)).ToList();
