@@ -446,7 +446,8 @@ public partial class App : Application
         }
         MessageBox.Show(
             "Сейчас запущена сама Капсула (Wikar Dynamic Capsul).\n\n" +
-            "Капсула в доке включится сама, как только вы её закроете: значок Капсулы в трее → «Выход».",
+            "Капсула в доке включится сама, как только вы её закроете: значок Капсулы в трее → «Выход».\n\n" +
+            "Чтобы это окно не появлялось при входе в Windows, выключите автозапуск в настройках самой Капсулы.",
             "Capsul Dock", MessageBoxButton.OK, MessageBoxImage.Information);
         _capsulWait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _capsulWait.Tick += (_, _) =>
