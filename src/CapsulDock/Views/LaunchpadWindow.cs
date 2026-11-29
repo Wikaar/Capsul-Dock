@@ -126,6 +126,8 @@ public sealed class LaunchpadWindow : Window
             if (!_dialogOpen) CloseAnimated();
         };
         SizeChanged += (_, _) => Relayout();
+        // открыли на мониторе с другим масштабом — Windows пересчитала размер, растягиваем снова на весь экран
+        DpiChanged += (_, _) => Dispatcher.BeginInvoke(new Action(PlaceOnScreen), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
