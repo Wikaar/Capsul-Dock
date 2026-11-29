@@ -134,6 +134,12 @@ public static class App
         Settings = AppSettings.Load();
         Theme.Install(Resources);
         MigrateAiModel();
+        // Ctrl+Alt+Пробел в доке открывает Launchpad — панель Капсулы переезжает на Ctrl+Alt+C
+        if (string.Equals(Settings.Hotkey, "Ctrl+Alt+Space", StringComparison.OrdinalIgnoreCase))
+        {
+            Settings.Hotkey = "Ctrl+Alt+C";
+            Settings.Save();
+        }
         // ключ Groq переносим в отдельное поле слуха — чтобы смена «мозга» (Ollama, Gemini) не выключала Whisper
         if (Settings.GroqKey.Length == 0 && Settings.AiBaseUrl.Contains("groq.com", StringComparison.OrdinalIgnoreCase) && Settings.AiKey.Length > 0)
         {

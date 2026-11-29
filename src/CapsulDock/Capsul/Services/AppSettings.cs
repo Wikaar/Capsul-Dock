@@ -42,7 +42,7 @@ public sealed class AppSettings
     /// <summary>both — глаза и часы, eyes — только глаза, clock — только часы.</summary>
     public string PillMode { get; set; } = "both";
 
-    public string Hotkey { get; set; } = "Ctrl+Alt+Space";
+    public string Hotkey { get; set; } = "Ctrl+Alt+C"; // Ctrl+Alt+Пробел в доке — Launchpad
 
     /// <summary>Пилюля откреплена: её можно таскать мышью.</summary>
     public bool Unlocked { get; set; }

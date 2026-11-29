@@ -1261,7 +1261,7 @@
                             <Button DockPanel.Dock="Right" Style="{StaticResource SetButton}" Margin="6,0,0,0" Content="Применить" Click="ApplyHotkey_Click"/>
                             <TextBox x:Name="HotkeyBox" Style="{StaticResource SetBox}"/>
                         </DockPanel>
-                        <TextBlock x:Name="HotkeyStatus" Style="{StaticResource SetHint}" Margin="0,6,0,2" Text="Например: Ctrl+Alt+Space, Win+Shift+I, Alt+Q"/>
+                        <TextBlock x:Name="HotkeyStatus" Style="{StaticResource SetHint}" Margin="0,6,0,2" Text="Например: Ctrl+Alt+C, Win+Shift+I, Alt+Q (Ctrl+Alt+Пробел занят Launchpad дока)"/>
                             </StackPanel>
                         </Border>
                         <TextBlock Text="ОБНОВЛЕНИЯ" Style="{StaticResource SetGroup}" Margin="4,14,0,6"/>
