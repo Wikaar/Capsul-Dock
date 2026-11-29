@@ -18,8 +18,8 @@ namespace WikarIsland.Services;
 internal static class AutoStart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "WikarIsland";
-    private const string TaskName = "WikarIsland";
+    private const string ValueName = "CapsulDock";
+    private const string TaskName = "CapsulDock";
 
     public static void Apply(bool enabled, bool elevated)
     {
@@ -194,7 +194,7 @@ internal static class AutoStart
         string args;
         if (enabled)
         {
-            xmlFile = Path.Combine(Path.GetTempPath(), "WikarIsland-autostart.xml");
+            xmlFile = Path.Combine(Path.GetTempPath(), "CapsulDock-autostart.xml");
             File.WriteAllText(xmlFile, BuildXml(Environment.ProcessPath!), Encoding.Unicode); // schtasks ждёт UTF-16
             args = $"/Create /F /TN \"{TaskName}\" /XML \"{xmlFile}\"";
         }

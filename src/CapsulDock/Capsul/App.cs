@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Threading;
 using System.Windows;
 using WikarIsland.Services;
 using WikarIsland.Views;
@@ -8,7 +7,12 @@ using WF = System.Windows.Forms;
 
 namespace WikarIsland;
 
-public partial class App : Application
+/// <summary>
+/// Ядро Капсулы внутри Capsul Dock (бывший App.xaml.cs Капсулы, без VPN и zapret).
+/// Все сервисы — те же статические свойства App.*, что и в самой Капсуле, поэтому код Капсулы
+/// переносится сюда почти без правок. Окно приложения, трей и выход — у дока (CapsulDock.App).
+/// </summary>
+public static class App
 {
     public static AppSettings Settings { get; private set; } = null!;
     public static PillWindow Pill { get; private set; } = null!;
@@ -25,8 +29,6 @@ public partial class App : Application
     public static RecorderService Recorder { get; private set; } = null!;
     public static AudioRecorderService AudioRecorder { get; private set; } = null!;
     public static SystemMonitorService SystemMonitor { get; private set; } = null!;
-    public static VpnService Vpn { get; private set; } = null!;
-    public static ZapretService Zapret { get; private set; } = null!;
     public static UpdateService Updater { get; private set; } = null!;
     public static FocusTimerService FocusTimer { get; private set; } = null!;
     public static ReminderService Reminders { get; private set; } = null!;
@@ -40,74 +42,69 @@ public partial class App : Application
     public static TabletBridge? Tablet { get; private set; }
     public static GoogleService Google { get; private set; } = null!;
 
-    private static Mutex? _instanceMutex;
-    private static WF.NotifyIcon? _tray;
+    /// <summary>Ядро запущено (до этого окна Капсулы ещё не созданы).</summary>
+    public static bool Started { get; private set; }
 
-    protected override void OnStartup(StartupEventArgs e)
+    /// <summary>Выход из программы целиком — его выполняет док (вернуть панель задач, убрать трей и т. д.).</summary>
+    public static Action? QuitRequested { get; set; }
+
+    private static Application Current => Application.Current;
+    private static ResourceDictionary Resources => Application.Current.Resources;
+
+    /// <summary>Запуск ядра из дока. Ошибка не роняет док: пишется в лог Капсулы.</summary>
+    public static void Start()
     {
-        // проверка сборки в CI: WikarIsland.exe --selftest → selftest.txt и код выхода
-        if (Array.IndexOf(e.Args, "--selftest") >= 0)
-        {
-            Environment.Exit(SelfTest.Run(online: Array.IndexOf(e.Args, "--online") >= 0));
-            return;
-        }
-
-        // распакованная новая версия: заменить файлы острова и запустить его
-        if (UpdateService.TryApplyUpdate(e.Args))
-        {
-            Shutdown();
-            return;
-        }
-
-        // перезапуск (например, от администратора): ждём, пока старый экземпляр закроется
-        int waitIndex = Array.IndexOf(e.Args, "--wait-for");
-        if (waitIndex >= 0 && waitIndex + 1 < e.Args.Length && int.TryParse(e.Args[waitIndex + 1], out int oldPid))
-        {
-            try { System.Diagnostics.Process.GetProcessById(oldPid).WaitForExit(10000); }
-            catch { /* уже закрылся */ }
-        }
-
-        // второй экземпляр не запускаем
-        _instanceMutex = new Mutex(true, "WikarIsland.SingleInstance", out bool isFirst);
-        if (!isFirst)
-        {
-            Shutdown();
-            return;
-        }
-
-        // запасной режим для проблемных видеодрайверов: WikarIsland.exe --software
-        if (Array.IndexOf(e.Args, "--software") >= 0)
-            System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
-
-        base.OnStartup(e);
-        DispatcherUnhandledException += (_, args) =>
-        {
-            LogError(args.Exception);
-            args.Handled = true;
-        };
-        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
-        {
-            if (args.ExceptionObject is Exception ex)
-            {
-                LogError(ex);
-                ShowFatal(ex);
-            }
-        };
-        System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, args) =>
-        {
-            LogError(args.Exception);
-            args.SetObserved();
-        };
-
+        if (Started) return;
         try
         {
+            ImportFromCapsul();
             StartApp();
+            Started = true;
         }
         catch (Exception ex)
         {
-            LogError(ex);
-            ShowFatal(ex);
-            Shutdown();
+            LogError(new InvalidOperationException("Ядро Капсулы не запустилось", ex));
+        }
+    }
+
+    /// <summary>
+    /// Первый запуск: переносим настройки самой Капсулы (ключи ИИ, голос, город, заметки…),
+    /// чтобы не настраивать всё заново. Сама Капсула при этом не трогается.
+    /// </summary>
+    private static void ImportFromCapsul()
+    {
+        try
+        {
+            if (File.Exists(Path.Combine(AppSettings.DataDir, "settings.json"))) return;
+            string from = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WikarIsland");
+            if (!File.Exists(Path.Combine(from, "settings.json"))) return;
+            Directory.CreateDirectory(AppSettings.DataDir);
+            foreach (string file in Directory.GetFiles(from, "*.json"))
+                File.Copy(file, Path.Combine(AppSettings.DataDir, Path.GetFileName(file)), overwrite: false);
+
+            // входы в Яндекс Музыку, YouTube, ИИ-чаты — профиль WebView2 (если Капсула сейчас не держит его файлы)
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string webFrom = Path.Combine(local, "WikarIsland", "WebView2");
+            string webTo = Path.Combine(local, "CapsulDock", "WebView2");
+            if (Directory.Exists(webFrom) && !Directory.Exists(webTo)
+                && System.Diagnostics.Process.GetProcessesByName("WikarIsland").Length == 0)
+                CopyDir(webFrom, webTo);
+        }
+        catch (Exception ex)
+        {
+            LogError(new InvalidOperationException("Перенос настроек из Капсулы", ex));
+        }
+    }
+
+    private static void CopyDir(string from, string to)
+    {
+        foreach (string dir in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+            Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, dir)));
+        Directory.CreateDirectory(to);
+        foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+        {
+            try { File.Copy(file, Path.Combine(to, Path.GetRelativePath(from, file)), overwrite: true); }
+            catch { /* занятый файл (кэш) — без него */ }
         }
     }
 
@@ -127,26 +124,7 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Понятное окно вместо «Unknown Hard Error»: что упало и где лог.</summary>
-    private static void ShowFatal(Exception ex)
-    {
-        try
-        {
-            string log = System.IO.Path.Combine(AppSettings.DataDir, "error.log");
-            MessageBox.Show(
-                "Wikar Dynamic Capsul не смог запуститься.\n\n" +
-                $"{ex.GetType().Name}: {ex.Message}\n\n" +
-                $"Windows {Environment.OSVersion.Version}\n" +
-                $"Подробности записаны в:\n{log}",
-                "Wikar Dynamic Capsul — ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        catch
-        {
-            // даже окно показать не получилось
-        }
-    }
-
-    private void StartApp()
+    private static void StartApp()
     {
         // Windows 10 старше 1809 (сборка 17763) не умеет системные функции, на которых держится остров
         if (Environment.OSVersion.Version.Build < 17763)
@@ -163,12 +141,7 @@ public partial class App : Application
             Settings.Save();
         }
         System.Threading.Tasks.Task.Run(UpdateService.CleanupAfterUpdate);
-        // обновить путь, если exe переехал, и починить задачу автозапуска (в фоне: schtasks/COM — до пары секунд)
-        if (Settings.AutoStart)
-        {
-            bool elevated = Settings.AutoStartElevated;
-            System.Threading.Tasks.Task.Run(() => AutoStart.Ensure(elevated));
-        }
+        // автозапуск — у дока (CapsulDock.Services.AutoStart), здесь не трогаем
 
         Media = new MediaService();
         Music = new MusicHub();
@@ -182,8 +155,6 @@ public partial class App : Application
         Recorder = new RecorderService();
         AudioRecorder = new AudioRecorderService();
         SystemMonitor = new SystemMonitorService();
-        Vpn = new VpnService();
-        Zapret = new ZapretService();
         Updater = new UpdateService();
         FocusTimer = new FocusTimerService();
         Reminders = new ReminderService();
@@ -194,8 +165,6 @@ public partial class App : Application
         Assistant = new AssistantService();
         Batteries = new DeviceBatteryService();
         Google = new GoogleService();
-        ZapretService.MigrateSettings();
-        Safe("VPN", Vpn.RecoverAfterCrash);
 
         Panel = new PanelWindow();
         Pill = new PillWindow();
@@ -333,30 +302,6 @@ public partial class App : Application
 
         SystemMonitor.Updated += () => Panel.Dispatcher.BeginInvoke(() => Panel.UpdateSystem());
 
-        Vpn.StateChanged += () =>
-        {
-            Pill.UpdateVpn();
-            Panel.UpdateVpn();
-        };
-        Vpn.AdminRequired += () =>
-        {
-            MessageBoxResult answer = MessageBox.Show(
-                "Для режима TUN (весь трафик компьютера через VPN) острову нужны права администратора — без них Windows не даёт создать сетевой адаптер.\n\n" +
-                "Перезапустить Wikar Dynamic Capsul от администратора? VPN включится сам.\n\n" +
-                "Чтобы не спрашивать каждый раз: Настройки → Основные → «Запуск» → «С правами администратора».",
-                "Wikar Dynamic Capsul — VPN", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (answer == MessageBoxResult.Yes && VpnService.RestartForTun()) Quit();
-        };
-        Vpn.Connected += (exit, error) => Pill.ShowNotification(new NotificationItem
-        {
-            AppId = "vpn",
-            AppName = "VPN",
-            Title = exit != null ? $"VPN подключён · {exit.Country}" : "VPN не подключился",
-            Body = exit != null ? $"{Vpn.ServerName} · IP {exit.Ip}" : error ?? "",
-            Time = DateTime.Now,
-            Click = () => { },
-        });
-
         Safe("музыка", () => _ = Media.StartAsync());
         Safe("встроенная музыка", Music.Start);
         Music.Changed += () => Panel.UpdateMusic();
@@ -412,15 +357,7 @@ public partial class App : Application
         };
         Safe("Google", Google.Start);
 
-        Safe("трей", CreateTray);
-
-        Zapret.StateChanged += () => Pill.Dispatcher.BeginInvoke(() =>
-        {
-            Pill.UpdateZapret();
-            Panel.UpdateZapret();
-        });
-        if (Settings.ZapretAutoStart && Zapret.Installed && SystemMonitorService.IsAdmin)
-            Safe("zapret", () => Zapret.Start());
+        // трей — общий с доком (пункты Капсулы в меню дока)
 
         // проверка обновлений — через полминуты после запуска, раз в сутки
         var updateTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
@@ -430,7 +367,6 @@ public partial class App : Application
             await Updater.AutoCheckAsync();
         };
         updateTimer.Start();
-        Pill.UpdateZapret();
     }
 
     /// <summary>До события в Google Календаре 10 минут: карточка и (по желанию) голос.</summary>
@@ -495,30 +431,16 @@ public partial class App : Application
         _ => name,
     };
 
-    private static void CreateTray()
+    /// <summary>Пункты Капсулы для меню трея дока.</summary>
+    public static void AddTrayItems(WF.ContextMenuStrip menu)
     {
-        var menu = new WF.ContextMenuStrip();
-        menu.Items.Add("Открыть остров", null, (_, _) => Panel.Toggle(activate: true));
-        menu.Items.Add("Настройки", null, (_, _) => Panel.ShowTab("settings", activate: true));
+        menu.Items.Add("Открыть Капсулу", null, (_, _) => { if (Started) Panel.Toggle(activate: true); });
+        menu.Items.Add("Настройки Капсулы", null, (_, _) => { if (Started) Panel.ShowTab("settings", activate: true); });
         var dnd = new WF.ToolStripMenuItem("Не беспокоить") { CheckOnClick = true };
-        dnd.Click += (_, _) => SetDnd(dnd.Checked);
-        menu.Opening += (_, _) => dnd.Checked = Settings.DndManual;
+        dnd.Click += (_, _) => { if (Started) SetDnd(dnd.Checked); };
+        menu.Opening += (_, _) => dnd.Checked = Started && Settings.DndManual;
         menu.Items.Add(dnd);
-        menu.Items.Add("Вернуть пилюлю по центру", null, (_, _) => Pill.ResetPosition());
-        menu.Items.Add(new WF.ToolStripSeparator());
-        menu.Items.Add("Выход", null, (_, _) => Quit());
-
-        _tray = new WF.NotifyIcon
-        {
-            Icon = TrayIcon.Create(),
-            Text = "Wikar Dynamic Capsul",
-            Visible = true,
-            ContextMenuStrip = menu,
-        };
-        _tray.MouseClick += (_, a) =>
-        {
-            if (a.Button == WF.MouseButtons.Left) Panel.Toggle(activate: true);
-        };
+        menu.Items.Add("Вернуть капсулу по центру", null, (_, _) => { if (Started) Pill.ResetPosition(); });
     }
 
     /// <summary>До какого времени включён «Не беспокоить» из центра управления (null — без срока).</summary>
@@ -557,7 +479,7 @@ public partial class App : Application
 
     private static bool _skipSave;
 
-    /// <summary>Перезапуск острова; saveSettings=false — когда настройки только что подменили из копии.</summary>
+    /// <summary>Перезапуск дока; saveSettings=false — когда настройки только что подменили из копии.</summary>
     public static void Restart(bool saveSettings = true)
     {
         if (Environment.ProcessPath is not { } exe) return;
@@ -567,13 +489,22 @@ public partial class App : Application
         Quit();
     }
 
+    /// <summary>Выход из программы: Капсула просит — выходит весь док.</summary>
     public static void Quit()
     {
-        if (_tray != null)
+        if (QuitRequested != null) QuitRequested();
+        else
         {
-            _tray.Visible = false;
-            _tray.Dispose();
+            Shutdown();
+            Current.Shutdown();
         }
+    }
+
+    /// <summary>Остановить сервисы Капсулы (вызывает док при выходе).</summary>
+    public static void Shutdown()
+    {
+        if (!Started) return;
+        Started = false;
         if (!_skipSave)
         {
             Settings.Save();
@@ -588,9 +519,6 @@ public partial class App : Application
         Voice?.Dispose();
         Music?.Dispose();
         SystemMonitor?.Dispose();
-        Vpn?.Disconnect();
-        Zapret?.Stop();
-        Current.Shutdown();
     }
 
     /// <summary>Сервисы убирают старые модели: меняем их на актуальные, чтобы ИИ не отвечал 404.</summary>

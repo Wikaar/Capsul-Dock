@@ -126,7 +126,7 @@ public sealed class SettingsWindow : GlassWindow
         App.RebuildDocks();
     }
 
-    private static TextBlock Section(string text) => new() { Text = text.ToUpperInvariant(), Style = (Style)Application.Current.Resources["SectionTitle"] };
+    private static TextBlock Section(string text) => new() { Text = text.ToUpperInvariant(), Style = (Style)Application.Current.Resources["DockSectionTitle"] };
 
     private static TextBlock Hint(string text) => new()
     {

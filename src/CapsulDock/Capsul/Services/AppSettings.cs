@@ -63,15 +63,6 @@ public sealed class AppSettings
 
     public bool NotificationsEnabled { get; set; } = true;
 
-    // ---------- zapret ----------
-    public string? ZapretVersion { get; set; }
-
-    /// <summary>Папка текущей версии zapret (каждая версия — в своей папке, старую драйвер может держать).</summary>
-    public string? ZapretDir { get; set; }
-    public string? ZapretStrategy { get; set; }
-    public bool ZapretGameFilter { get; set; }  // старая галочка, переносится в ZapretGameMode
-
-    /// <summary>Игровой фильтр: disabled, all (TCP и UDP), tcp, udp.</summary>
     // оформление капсулы
     /// <summary>Визуализатор: spectrum (под настоящий звук), simple (анимация), off.</summary>
     public string Visualizer { get; set; } = "spectrum";
@@ -123,7 +114,6 @@ public sealed class AppSettings
     public string DndFrom { get; set; } = "23:00";
     public string DndTo { get; set; } = "08:00";
 
-    public bool ZapretShowInPill { get; set; } = true;
 
     // игры и загрузки в капсуле
     public bool GameHud { get; set; } = true;
@@ -292,26 +282,6 @@ public sealed class AppSettings
             System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(value.Trim()), null,
                 System.Security.Cryptography.DataProtectionScope.CurrentUser));
     }
-    public bool VpnShowInPill { get; set; } = true;
-
-    public string ZapretGameMode { get; set; } = "disabled";
-    public string ZapretGameTcp { get; set; } = "1024-65535";
-    public string ZapretGameUdp { get; set; } = "1024-65535";
-    public bool ZapretAutoStart { get; set; }
-
-    // ---------- VPN (VLESS через Xray) ----------
-    public List<VpnServer> VpnServers { get; set; } = new();
-    public int VpnActive { get; set; }
-
-    /// <summary>DNS для VPN: адреса через запятую или пробел (1.1.1.1, https://dns.google/dns-query …). Пусто — системный.</summary>
-    public string VpnDns { get; set; } = "";
-    public bool VpnProxyWasSet { get; set; }
-    public string VpnMode { get; set; } = "proxy";          // proxy — системный прокси, tun — весь трафик (sing-box)
-    public bool VpnResumeAfterRestart { get; set; }         // перезапустились от администратора ради TUN — подключиться сразу
-    public int VpnPrevProxyEnable { get; set; }
-    public string? VpnPrevProxyServer { get; set; }
-    public string? VpnPrevProxyOverride { get; set; }
-
     /// <summary>Программы, уведомления которых не показываем (AppUserModelId).</summary>
     public List<string> MutedNotificationApps { get; set; } = new();
 
@@ -320,7 +290,8 @@ public sealed class AppSettings
     public string LastTab { get; set; } = "home";
 
     public static string DataDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WikarIsland");
+        // Capsul Dock: свои настройки, отдельно от самой Капсулы (она может стоять рядом)
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CapsulDock", "Capsul");
 
     private static string FilePath => Path.Combine(DataDir, "settings.json");
 

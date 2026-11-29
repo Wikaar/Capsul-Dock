@@ -27,7 +27,7 @@ public static class WindowControl
     // своё и системное не трогаем
     private static readonly HashSet<string> Protected = new(StringComparer.OrdinalIgnoreCase)
     {
-        "WikarIsland", "dwm", "csrss", "winlogon", "LogonUI", "ShellExperienceHost", "StartMenuExperienceHost",
+        "CapsulDock", "WikarIsland", "dwm", "csrss", "winlogon", "LogonUI", "ShellExperienceHost", "StartMenuExperienceHost",
         "SearchHost", "SearchApp", "TextInputHost", "LockApp", "SystemSettingsBroker",
     };
 

@@ -1,8 +1,6 @@
-<Application x:Class="WikarIsland.App"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             ShutdownMode="OnExplicitShutdown">
-    <Application.Resources>
+<!-- Ресурсы Капсулы (бывший App.xaml Капсулы) — подключаются в App.xaml дока -->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
         <FontFamily x:Key="UiFont">Segoe UI Variable Text, Segoe UI</FontFamily>
         <SolidColorBrush x:Key="Accent" Color="{DynamicResource ThC_FF8EA2FF}"/>
@@ -93,5 +91,4 @@
             <Setter Property="TextWrapping" Value="Wrap"/>
         </Style>
 
-    </Application.Resources>
-</Application>
+</ResourceDictionary>

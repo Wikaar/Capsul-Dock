@@ -336,7 +336,7 @@ public sealed class DownloadService
     {
         _chromiumReadAt = now;
         var result = new Dictionary<string, (string, long, string, string)>(StringComparer.OrdinalIgnoreCase);
-        string temp = Path.Combine(Path.GetTempPath(), "WikarIsland");
+        string temp = Path.Combine(Path.GetTempPath(), "CapsulDock");
         Directory.CreateDirectory(temp);
 
         foreach (var (dir, name, exe) in ChromiumProfiles())

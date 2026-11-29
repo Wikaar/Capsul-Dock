@@ -16,13 +16,19 @@
     <RootNamespace>CapsulDock</RootNamespace>
     <Product>Capsul Dock</Product>
     <!-- новая версия здесь на main сама выпускает релиз (release.yml; уже выпущенная версия пропускается) -->
-    <Version>0.4.3</Version>
+    <Version>0.5.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <!-- github.com/cairoshell/ManagedShell (Apache-2.0): список окон, трей, скрытие панели задач Windows -->
     <PackageReference Include="ManagedShell" Version="0.0.372" />
+    <!-- ядро Капсулы (папка Capsul): встроенные ИИ и музыка, история, показатели ПК, офлайн-распознавание речи -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.*" />
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <PackageReference Include="Vosk" Version="0.3.38" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.*" />
   </ItemGroup>
 
 </Project>

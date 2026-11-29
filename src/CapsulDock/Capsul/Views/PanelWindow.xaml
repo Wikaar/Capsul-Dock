@@ -458,20 +458,6 @@
                 <Button x:Name="PopOutButton" Style="{StaticResource RoundIcon}" Width="30" Margin="1,0" FontSize="13"
                         Content="&#xE8A7;" ToolTip="Открыть в отдельном окне" Click="PopOut_Click"/>
                 <Border Width="1" Height="16" Background="{DynamicResource ThB_26FFFFFF}" Margin="5,0,6,0" VerticalAlignment="Center"/>
-                <RadioButton x:Name="TabVpn" Tag="vpn" Style="{StaticResource IconTab}" Checked="Tab_Checked" ToolTip="VPN">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xEA18;" FontFamily="{StaticResource Icons}" FontSize="14" VerticalAlignment="Center"/>
-                        <TextBlock Text="VPN" Margin="7,0,0,0" FontWeight="SemiBold"
-                                   Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}, Converter={StaticResource BoolToVis}}"/>
-                    </StackPanel>
-                </RadioButton>
-                <RadioButton x:Name="TabZapret" Tag="zapret" Style="{StaticResource IconTab}" Checked="Tab_Checked" ToolTip="zapret">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE945;" FontFamily="{StaticResource Icons}" FontSize="14" VerticalAlignment="Center"/>
-                        <TextBlock Text="zapret" Margin="7,0,0,0" FontWeight="SemiBold"
-                                   Visibility="{Binding IsChecked, RelativeSource={RelativeSource AncestorType=RadioButton}, Converter={StaticResource BoolToVis}}"/>
-                    </StackPanel>
-                </RadioButton>
                 <RadioButton x:Name="TabSettings" Tag="settings" Style="{StaticResource IconTab}" Checked="Tab_Checked" ToolTip="Настройки">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE713;" FontFamily="{StaticResource Icons}" FontSize="14" VerticalAlignment="Center"/>
@@ -480,7 +466,7 @@
                     </StackPanel>
                 </RadioButton>
             </StackPanel>
-            <!-- Остальные вкладки: если не влезают, обрезаются они, а VPN, zapret и настройки справа видны всегда -->
+            <!-- Остальные вкладки: если не влезают, обрезаются они, а настройки справа видны всегда -->
             <ScrollViewer x:Name="TabsScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
                           PreviewMouseWheel="TabsScroll_Wheel" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -828,20 +814,6 @@
                          TextChanged="NoteEditor_TextChanged"/>
             </Grid>
 
-            <!-- ===== zapret: дополнительные опции (как service.bat) ===== -->
-            <ScrollViewer x:Name="ZapretView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="16,0,16,16">
-                    <DockPanel Margin="0,0,0,6">
-                        <Button DockPanel.Dock="Left" Style="{StaticResource FlatButton}" Margin="0" Background="Transparent"
-                                Content="&#x2190;  Назад" Click="ZapretBack_Click"/>
-                        <TextBlock Text="zapret — дополнительно" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                   Foreground="{StaticResource TextMain}" FontSize="15" FontWeight="SemiBold" FontFamily="{StaticResource UiFont}"/>
-                    </DockPanel>
-                    <TextBlock x:Name="ZapretToolMessage" Style="{StaticResource Hint}" FontSize="13" Margin="0,0,0,6" TextWrapping="Wrap"/>
-                    <StackPanel x:Name="ZapretAdvanced"/>
-                </StackPanel>
-            </ScrollViewer>
-
             <!-- ===== Центр управления (в духе Atoll) ===== -->
             <ScrollViewer x:Name="ControlView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
                 <StackPanel Margin="14,2,14,14">
@@ -850,7 +822,7 @@
                     <Border Style="{StaticResource CcCard}" Padding="16,12,16,8">
                         <StackPanel>
                             <TextBlock Text="ПУНКТ УПРАВЛЕНИЯ" Style="{StaticResource CapsLabel}"/>
-                            <UniformGrid Columns="5" Margin="0,12,0,0">
+                            <UniformGrid Columns="3" Margin="0,12,0,0">
                                 <Button x:Name="WifiTile" Style="{StaticResource CircleToggle}" Click="WifiTile_Click">
                                     <StackPanel>
                                         <Border x:Name="WifiCircle" Style="{StaticResource Circle}">
@@ -867,24 +839,6 @@
                                         </Border>
                                         <TextBlock Text="Bluetooth" Style="{StaticResource CircleLabel}"/>
                                         <TextBlock x:Name="BluetoothState" Style="{StaticResource CircleState}"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="VpnTile" Style="{StaticResource CircleToggle}" Click="VpnTile_Click">
-                                    <StackPanel>
-                                        <Border x:Name="VpnCircle" Style="{StaticResource Circle}">
-                                            <TextBlock Text="&#xEA18;" Style="{StaticResource CircleIcon}"/>
-                                        </Border>
-                                        <TextBlock Text="VPN" Style="{StaticResource CircleLabel}"/>
-                                        <TextBlock x:Name="VpnState" Style="{StaticResource CircleState}"/>
-                                    </StackPanel>
-                                </Button>
-                                <Button x:Name="ZapretTile" Style="{StaticResource CircleToggle}" Click="ZapretTile_Click">
-                                    <StackPanel>
-                                        <Border x:Name="ZapretCircle" Style="{StaticResource Circle}">
-                                            <TextBlock Text="&#xE945;" Style="{StaticResource CircleIcon}"/>
-                                        </Border>
-                                        <TextBlock Text="zapret" Style="{StaticResource CircleLabel}"/>
-                                        <TextBlock x:Name="ZapretTileState" Style="{StaticResource CircleState}"/>
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="IconsTile" Style="{StaticResource CircleToggle}" Click="DesktopIcons_Click">
@@ -1022,128 +976,6 @@
                             <StackPanel x:Name="NotificationsList"/>
                         </StackPanel>
                     </Border>
-                </StackPanel>
-            </ScrollViewer>
-
-            <!-- ===== VPN ===== -->
-            <ScrollViewer x:Name="VpnView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="14,2,14,16">
-                    <Border Style="{StaticResource CcCard}">
-                        <DockPanel>
-                            <Button x:Name="VpnPowerButton" DockPanel.Dock="Right" Style="{StaticResource CircleToggle}" Click="VpnTile_Click" VerticalAlignment="Center">
-                                <Border x:Name="VpnPowerCircle" Style="{StaticResource Circle}" Width="44" Height="44" CornerRadius="22">
-                                    <TextBlock Text="&#xE7E8;" Style="{StaticResource CircleIcon}" FontSize="16"/>
-                                </Border>
-                            </Button>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="VPN (VLESS)" Foreground="{StaticResource TextMain}" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="VpnHeaderState" Foreground="{DynamicResource ThF_FF8A8A94}" FontSize="12.5" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CcCard}" Margin="0,10,0,0">
-                        <StackPanel>
-                            <TextBlock Text="РЕЖИМ" Style="{StaticResource CapsLabel}" Margin="0,0,0,8"/>
-                            <WrapPanel>
-                                <RadioButton x:Name="VpnModeProxy" Content="Системный прокси" GroupName="VpnMode" Style="{StaticResource SetRadio}" Click="VpnMode_Click"/>
-                                <RadioButton x:Name="VpnModeTun" Content="TUN — весь трафик" GroupName="VpnMode" Style="{StaticResource SetRadio}" Click="VpnMode_Click"/>
-                            </WrapPanel>
-                            <TextBlock x:Name="VpnModeHint" Style="{StaticResource Hint}" Margin="0,6,0,0" FontSize="11.5" TextWrapping="Wrap"/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CcCard}" Margin="0,10,0,0">
-                        <StackPanel>
-                            <TextBlock Text="СЕРВЕРЫ" Style="{StaticResource CapsLabel}" Margin="0,0,0,8"/>
-                            <StackPanel x:Name="VpnServersList"/>
-                            <TextBox x:Name="VpnLinkBox" Height="58" Padding="8,5" Margin="0,10,0,0" FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"
-                                     VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono, Consolas"
-                                     Background="{DynamicResource ThB_FF1F1F24}" Foreground="{DynamicResource ThF_FFF2F2F5}" BorderBrush="{DynamicResource ThB_33FFFFFF}" CaretBrush="{DynamicResource ThF_FFF2F2F5}"
-                                     ToolTip="Одна или несколько ссылок vless://, каждая с новой строки"/>
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <Button Style="{StaticResource FlatButton}" Margin="0" Content="Добавить" Click="VpnAdd_Click"/>
-                                <TextBlock x:Name="VpnAddStatus" Style="{StaticResource Hint}" Margin="10,0,0,0" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" FontSize="11.5"
-                                       Text="Ядро Xray (в режиме TUN — вместе с sing-box). Ссылки хранятся зашифрованными."/>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CcCard}" Margin="0,10,0,0">
-                        <StackPanel>
-                            <TextBlock Text="DNS" Style="{StaticResource CapsLabel}" Margin="0,0,0,8"/>
-                            <DockPanel>
-                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="Сохранить" Click="VpnDnsSave_Click"/>
-                                <TextBox x:Name="VpnDnsBox" Padding="8,5" FontSize="12.5" FontFamily="Cascadia Mono, Consolas"
-                                         Background="{DynamicResource ThB_FF1F1F24}" Foreground="{DynamicResource ThF_FFF2F2F5}" BorderBrush="{DynamicResource ThB_33FFFFFF}" CaretBrush="{DynamicResource ThF_FFF2F2F5}"
-                                         ToolTip="Через запятую: 1.1.1.1 или https://…/dns-query. Пусто — как в системе"/>
-                            </DockPanel>
-                            <WrapPanel Margin="0,10,0,0">
-                                <Button Style="{StaticResource Chip}" Margin="0,0,6,6" Content="Cloudflare" Tag="https://1.1.1.1/dns-query, 1.1.1.1" Click="VpnDnsPreset_Click"/>
-                                <Button Style="{StaticResource Chip}" Margin="0,0,6,6" Content="Google" Tag="https://dns.google/dns-query, 8.8.8.8" Click="VpnDnsPreset_Click"/>
-                                <Button Style="{StaticResource Chip}" Margin="0,0,6,6" Content="AdGuard" ToolTip="Без рекламы" Tag="https://dns.adguard-dns.com/dns-query, 94.140.14.14" Click="VpnDnsPreset_Click"/>
-                                <Button Style="{StaticResource Chip}" Margin="0,0,6,6" Content="Quad9" Tag="https://dns.quad9.net/dns-query, 9.9.9.9" Click="VpnDnsPreset_Click"/>
-                                <Button Style="{StaticResource Chip}" Margin="0,0,6,6" Content="Системный" Tag="" Click="VpnDnsPreset_Click"/>
-                            </WrapPanel>
-                            <TextBlock x:Name="VpnDnsStatus" Style="{StaticResource Hint}"/>
-                        </StackPanel>
-                    </Border>
-
-                    <CheckBox x:Name="VpnPillBox" Content="Кнопка VPN в капсуле (пока подключён — видна всегда)"
-                              Style="{StaticResource SettingsCheck}" FontSize="13" Margin="4,12,0,0" Click="VpnPill_Click"/>
-                </StackPanel>
-            </ScrollViewer>
-
-            <!-- ===== zapret ===== -->
-            <ScrollViewer x:Name="ZapretMainView" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="14,2,14,16">
-                    <Border Style="{StaticResource CcCard}">
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource CircleToggle}" Click="ZapretTile_Click" VerticalAlignment="Center">
-                                <Border x:Name="ZapretPowerCircle" Style="{StaticResource Circle}" Width="44" Height="44" CornerRadius="22">
-                                    <TextBlock Text="&#xE7E8;" Style="{StaticResource CircleIcon}" FontSize="16"/>
-                                </Border>
-                            </Button>
-                            <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="zapret" Foreground="{StaticResource TextMain}" FontSize="16" FontWeight="SemiBold"/>
-                                <TextBlock x:Name="ZapretStatusText" Foreground="{DynamicResource ThF_FF8A8A94}" FontSize="12.5" TextWrapping="Wrap" Margin="0,2,0,0"/>
-                            </StackPanel>
-                        </DockPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CcCard}" Margin="0,10,0,0">
-                        <StackPanel>
-                            <TextBlock Text="СТРАТЕГИЯ" Style="{StaticResource CapsLabel}" Margin="0,0,0,8"/>
-                            <WrapPanel x:Name="ZapretStrategies"/>
-                            <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="-6,2,0,-4" Click="ZapretFind_Click"
-                                    ToolTip="Перебрать стратегии и найти ту, при которой работают Discord и YouTube">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="&#xE721;" FontFamily="{StaticResource Icons}" FontSize="12" VerticalAlignment="Center" Margin="0,0,7,0"/>
-                                    <TextBlock Text="Подобрать автоматически" VerticalAlignment="Center"/>
-                                </StackPanel>
-                            </Button>
-                        </StackPanel>
-                    </Border>
-
-                    <Border Style="{StaticResource CcCard}" Margin="0,10,0,0">
-                        <StackPanel>
-                            <TextBlock Text="УСТАНОВКА" Style="{StaticResource CapsLabel}" Margin="0,0,0,8"/>
-                            <WrapPanel>
-                                <Button x:Name="ZapretInstallButton" Style="{StaticResource FlatButton}" Margin="0,0,6,6" Click="ZapretInstall_Click"/>
-                                <Button Style="{StaticResource FlatButton}" Margin="0,0,6,6" Content="Дополнительно…" Click="ZapretAdvanced_Click"/>
-                                <Button Style="{StaticResource FlatButton}" Margin="0,0,6,6" Content="Папка" Click="ZapretFolder_Click"/>
-                                <Button x:Name="ZapretRemoveButton" Style="{StaticResource FlatButton}" Margin="0,0,6,6" Content="Удалить" Click="ZapretRemove_Click"/>
-                            </WrapPanel>
-                            <TextBlock Style="{StaticResource Hint}" Margin="0,4,0,0" FontSize="11.5"
-                                       Text="Обход замедления Discord и YouTube через DPI (Flowseal/zapret-discord-youtube). Нужны права администратора; если антивирус ругается на WinDivert, добавь папку в исключения."/>
-                        </StackPanel>
-                    </Border>
-
-                    <CheckBox x:Name="ZapretAutoBox" Content="Включать при запуске острова" Style="{StaticResource SettingsCheck}"
-                              FontSize="13" Margin="4,12,0,0" Click="ZapretOptions_Click"/>
-                    <CheckBox x:Name="ZapretPillBox" Content="Кнопка zapret в капсуле (пока работает — видна всегда)" Style="{StaticResource SettingsCheck}"
-                              FontSize="13" Margin="4,4,0,0" Click="ZapretOptions_Click"/>
                 </StackPanel>
             </ScrollViewer>
 
@@ -1405,11 +1237,12 @@
                         <TextBlock Text="ЗАПУСК" Style="{StaticResource SetGroup}" Margin="4,14,0,6"/>
                         <Border Style="{StaticResource SetCard}">
                             <StackPanel>
-                        <CheckBox x:Name="AutoStartBox" Content="Запускать вместе с Windows" Style="{StaticResource SetCheck}" Click="Setting_Changed"/>
-                        <CheckBox x:Name="AutoStartAdminBox" Style="{StaticResource SetCheck}" Click="Setting_Changed">
+                        <!-- Capsul Dock: автозапуск настраивается в самом доке -->
+                        <CheckBox x:Name="AutoStartBox" Visibility="Collapsed" Content="Запускать вместе с Windows" Style="{StaticResource SetCheck}" Click="Setting_Changed"/>
+                        <CheckBox x:Name="AutoStartAdminBox" Visibility="Collapsed" Style="{StaticResource SetCheck}" Click="Setting_Changed">
                             <StackPanel>
                                 <TextBlock Text="С правами администратора" TextWrapping="Wrap"/>
-                                <TextBlock Text="Нужно для температуры процессора и VPN в режиме TUN" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                                <TextBlock Text="Нужно для температуры процессора и видеокарты" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
                         </CheckBox>
                         <CheckBox x:Name="OpenOnHoverBox" Style="{StaticResource SetCheck}" Click="Setting_Changed">
@@ -1577,7 +1410,7 @@
                             <TextBlock Text="КАПСУЛКА" Style="{StaticResource SetGroup}"/>
                             <ToggleButton x:Name="Help2" Style="{StaticResource HelpToggle}"/>
                         </StackPanel>
-                        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" Text="Скажи «Капсулка, …» (или Капсуль, Капсула, Капс): открой браузер, включи на ютубе…, открой диспетчер задач, микшер громкости, сделай дискорд потише, запусти Valheim, запусти World of Warcraft, громкость 30, следующий трек, включи VPN, таймер на 10 минут, напомни через час…, какая погода, освободи память, закрой всё кроме Discord, выключи компьютер. Всё остальное — разговор с ИИ. Клик по капсуле — замолчать."
+                        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" Text="Скажи «Капсулка, …» (или Капсуль, Капсула, Капс): открой браузер, включи на ютубе…, открой диспетчер задач, микшер громкости, сделай дискорд потише, запусти Valheim, запусти World of Warcraft, громкость 30, следующий трек, таймер на 10 минут, напомни через час…, какая погода, освободи память, закрой всё кроме Discord, выключи компьютер. Всё остальное — разговор с ИИ. Клик по капсуле — замолчать."
                                    Visibility="{Binding IsChecked, ElementName=Help2, Converter={StaticResource BoolToVis}}"/>
                         <Border Style="{StaticResource SetCard}">
                             <StackPanel>
@@ -1802,7 +1635,7 @@
                             <TextBlock Text="БЫСТРАЯ СТРОКА" Style="{StaticResource SetGroup}"/>
                             <ToggleButton x:Name="Help7" Style="{StaticResource HelpToggle}"/>
                         </StackPanel>
-                        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" Text="Открывается под капсулой: «таймер 10 мин», «напомни в 18:30 …», «выключи через час», «скрин», «vpn», «переведи …». Всё остальное — вопрос к ИИ."
+                        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" Text="Открывается под капсулой: «таймер 10 мин», «напомни в 18:30 …», «выключи через час», «скрин», «переведи …». Всё остальное — вопрос к ИИ."
                                    Visibility="{Binding IsChecked, ElementName=Help7, Converter={StaticResource BoolToVis}}"/>
                         <Border Style="{StaticResource SetCard}">
                             <StackPanel>
@@ -2001,7 +1834,7 @@
                             <TextBlock Text="РЕЗЕРВНАЯ КОПИЯ" Style="{StaticResource SetGroup}"/>
                             <ToggleButton x:Name="Help9" Style="{StaticResource HelpToggle}"/>
                         </StackPanel>
-                        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" Text="Все настройки, заметки, ярлыки и VPN-серверы в одном файле — для переустановки Windows или чтобы перенести остров на другой компьютер."
+                        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" Text="Все настройки, заметки и ярлыки Капсулы в доке — в одном файле, для переустановки Windows или переноса на другой компьютер. Подходит и копия из самой Капсулы."
                                    Visibility="{Binding IsChecked, ElementName=Help9, Converter={StaticResource BoolToVis}}"/>
                         <Border Style="{StaticResource SetCard}">
                             <StackPanel>

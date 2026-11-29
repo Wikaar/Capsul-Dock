@@ -42,6 +42,21 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        // распакованная новая версия: заменить файлы дока и запустить его
+        if (WikarIsland.Services.UpdateService.TryApplyUpdate(e.Args))
+        {
+            Shutdown();
+            return;
+        }
+
+        // перезапуск (из настроек Капсулы, от администратора): ждём, пока старый экземпляр закроется
+        int waitIndex = Array.IndexOf(e.Args, "--wait-for");
+        if (waitIndex >= 0 && waitIndex + 1 < e.Args.Length && int.TryParse(e.Args[waitIndex + 1], out int oldPid))
+        {
+            try { System.Diagnostics.Process.GetProcessById(oldPid).WaitForExit(10000); }
+            catch { /* уже закрылся */ }
+        }
+
         _instance = new Mutex(true, "CapsulDock.SingleInstance", out bool first);
         if (!first)
         {
@@ -96,6 +111,7 @@ public partial class App : Application
         AutoStart.Apply(Config.AutoStart);
         CreateTray();
         ListenForSecondInstance();
+        StartCapsul();
 
         // подключили или отключили монитор — панели появляются и исчезают сами
         DisplayDebounce.Tick += (_, _) =>
@@ -375,6 +391,8 @@ public partial class App : Application
         menu.Items.Add("Launchpad", null, (_, _) => ToggleLaunchpad());
         menu.Items.Add("Настройки", null, (_, _) => ShowSettings());
         menu.Items.Add(new WF.ToolStripSeparator());
+        WikarIsland.App.AddTrayItems(menu);
+        menu.Items.Add(new WF.ToolStripSeparator());
         menu.Items.Add("Выход", null, (_, _) => Quit());
         _tray = new WF.NotifyIcon
         {
@@ -391,6 +409,7 @@ public partial class App : Application
 
     public static void Quit()
     {
+        try { WikarIsland.App.Shutdown(); } catch (Exception ex) { Log.Error(ex); }
         RestoreTaskbar();
         foreach (DockWindow d in Docks) d.ReleaseAppBar();
         if (_tray != null)
@@ -407,6 +426,50 @@ public partial class App : Application
     {
         RestoreTaskbar();
         base.OnExit(e);
+    }
+
+    // ---------- ядро Капсулы ----------
+
+    private static DispatcherTimer? _capsulWait;
+
+    /// <summary>
+    /// Запуск Капсулы внутри дока. Если рядом работает сама Капсула (WikarIsland.exe) — ждём, пока её закроют:
+    /// две капсулы сразу — это две пилюли, два микрофона на «Капсулку» и общие горячие клавиши.
+    /// </summary>
+    private static void StartCapsul()
+    {
+        WikarIsland.App.QuitRequested = Quit;
+        if (!CapsulRunning())
+        {
+            WikarIsland.App.Start();
+            return;
+        }
+        MessageBox.Show(
+            "Сейчас запущена сама Капсула (Wikar Dynamic Capsul).\n\n" +
+            "Капсула в доке включится сама, как только вы её закроете: значок Капсулы в трее → «Выход».",
+            "Capsul Dock", MessageBoxButton.OK, MessageBoxImage.Information);
+        _capsulWait = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+        _capsulWait.Tick += (_, _) =>
+        {
+            if (CapsulRunning()) return;
+            _capsulWait.Stop();
+            WikarIsland.App.Start();
+        };
+        _capsulWait.Start();
+    }
+
+    private static bool CapsulRunning()
+    {
+        try
+        {
+            System.Diagnostics.Process[] list = System.Diagnostics.Process.GetProcessesByName("WikarIsland");
+            foreach (System.Diagnostics.Process p in list) p.Dispose();
+            return list.Length > 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     // ---------- второй экземпляр ----------

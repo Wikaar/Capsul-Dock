@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace WikarIsland.Services;
 
 /// <summary>
-/// Быстрая строка: «таймер 5 мин», «напомни в 18:30 позвонить», «выключи через час», «скрин», «vpn», «переведи …».
+/// Быстрая строка: «таймер 5 мин», «напомни в 18:30 позвонить», «выключи через час», «скрин», «переведи …».
 /// Всё, что не похоже на команду, уходит вопросом в ИИ-чат.
 /// </summary>
 public static class CommandService
@@ -23,7 +23,7 @@ public static class CommandService
         ("скрин / скрин весь", "скриншот области или экрана"),
         ("заметка купить молоко", "новая заметка"),
         ("громкость 30", "громкость системы"),
-        ("vpn · zapret · не беспокоить", "включить / выключить"),
+        ("не беспокоить", "включить / выключить"),
         ("открой discord", "ярлык или программа"),
         ("переведи hello world", "DeepL"),
         ("найди погода в Берлине", "поиск в браузере"),
@@ -104,18 +104,6 @@ public static class CommandService
         }
 
         // --- переключатели ---
-        if ((m = Regex.Match(lower, @"^(vpn|впн)(\s+(вкл|выкл|on|off))?$")).Success)
-        {
-            bool? want = OnOff(m.Groups[3].Value);
-            if (want == null || want != App.Vpn.IsConnected) _ = App.Vpn.ToggleAsync();
-            return null;
-        }
-        if ((m = Regex.Match(lower, @"^(zapret|запрет)(\s+(вкл|выкл|on|off))?$")).Success)
-        {
-            bool? want = OnOff(m.Groups[3].Value);
-            if (want == null || want != App.Zapret.IsRunning) _ = App.Zapret.ToggleAsync();
-            return null;
-        }
         if ((m = Regex.Match(lower, @"^(не беспокоить|dnd)(\s+(вкл|выкл|on|off))?$")).Success)
         {
             bool? want = OnOff(m.Groups[3].Value);

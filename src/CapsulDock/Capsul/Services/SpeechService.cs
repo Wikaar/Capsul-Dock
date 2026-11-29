@@ -442,7 +442,7 @@ public sealed class SpeechService
 
     private async Task PlayAsync(byte[] mp3, CancellationToken token)
     {
-        string dir = Path.Combine(Path.GetTempPath(), "WikarIsland");
+        string dir = Path.Combine(Path.GetTempPath(), "CapsulDock");
         Directory.CreateDirectory(dir);
         // чередуем два файла: MediaPlayer может ещё держать предыдущий
         string file = Path.Combine(dir, $"voice{_fileIndex++ % 2}.mp3");

@@ -123,7 +123,7 @@ public partial class PanelWindow : Window
         _environment ??= CoreWebView2Environment.CreateAsync(
             browserExecutableFolder: null,
             userDataFolder: Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WikarIsland", "WebView2"),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CapsulDock", "WebView2"),
             // YouTube Music во встроенном плеере играет в невидимой странице — без «клика» пользователя
             // расширения — для блокировщика рекламы во встроенном YouTube (AdBlock)
             options: new CoreWebView2EnvironmentOptions
@@ -196,7 +196,7 @@ public partial class PanelWindow : Window
             if (!NativeMethods.ForegroundIsOurs()) _previousForeground = NativeMethods.GetForegroundWindow();
             if (TabHome.IsChecked != true && TabWeather.IsChecked != true && TabSettings.IsChecked != true
                 && TabClipboard.IsChecked != true && TabCenter.IsChecked != true && TabSystem.IsChecked != true
-                && TabVpn.IsChecked != true && TabZapret.IsChecked != true && !_views.ContainsKey(_current))
+                && !_views.ContainsKey(_current))
                 SelectTab(App.Settings.LastTab);
 
             ApplyTabSize(_current);
@@ -431,7 +431,7 @@ public partial class PanelWindow : Window
 
     private void SelectTab(string key)
     {
-        if (key is not ("home" or "control" or "system" or "weather" or "clipboard" or "music" or "settings" or "vpn" or "zapret") && !AiUrls.ContainsKey(key)) key = "home";
+        if (key is not ("home" or "control" or "system" or "weather" or "clipboard" or "music" or "settings") && !AiUrls.ContainsKey(key)) key = "home";
         _current = key;
 
         RadioButton tab = key switch
@@ -447,8 +447,6 @@ public partial class PanelWindow : Window
             "deepseek" => TabDeepSeek,
             "deepl" => TabDeepL,
             "settings" => TabSettings,
-            "vpn" => TabVpn,
-            "zapret" => TabZapret,
             _ => TabHome,
         };
         if (tab.IsChecked != true) tab.IsChecked = true; // вызовет Tab_Checked ещё раз, это безопасно
@@ -462,8 +460,6 @@ public partial class PanelWindow : Window
         MusicView.Visibility = key == "music" ? Visibility.Visible : Visibility.Collapsed;
         ControlView.Visibility = key == "control" ? Visibility.Visible : Visibility.Collapsed;
         SystemView.Visibility = key == "system" ? Visibility.Visible : Visibility.Collapsed;
-        VpnView.Visibility = key == "vpn" ? Visibility.Visible : Visibility.Collapsed;
-        ZapretMainView.Visibility = key == "zapret" ? Visibility.Visible : Visibility.Collapsed;
         if (key is "system" or "control")
         {
             App.SystemMonitor.Start();
@@ -473,7 +469,6 @@ public partial class PanelWindow : Window
         else App.SystemMonitor.Stop();
         TimerView.Visibility = Visibility.Collapsed;
         NotesView.Visibility = Visibility.Collapsed;
-        ZapretView.Visibility = Visibility.Collapsed;
         FocusView.Visibility = Visibility.Collapsed;
         if (_currentNote != null) SaveCurrentNote();
         SettingsView.Visibility = key == "settings" ? Visibility.Visible : Visibility.Collapsed;
@@ -490,9 +485,7 @@ public partial class PanelWindow : Window
         if (key == "home") { UpdateHomeClock(); RefreshSound(); UpdateSteam(); UpdateTimer(); UpdateAgenda(); }
         if (key == "clipboard") UpdateClipboard();
         if (key == "music") UpdateMusicView();
-        if (key == "control") { _ = RefreshControlAsync(); UpdateVpn(); UpdateZapret(); UpdateDnd(); UpdateTimer(); UpdateNotifications(); }
-        if (key == "vpn") { VpnDnsBox.Text = App.Settings.VpnDns; VpnAddStatus.Text = ""; UpdateVpn(); }
-        if (key == "zapret") UpdateZapret();
+        if (key == "control") { _ = RefreshControlAsync(); UpdateDnd(); UpdateTimer(); UpdateNotifications(); }
         if (key == "home") { BuildLauncher(); UpdateWeather(); UpdateNotesTile(); UpdateFocusTile(); }
 
         if (IsVisible && !_closing)
@@ -1338,7 +1331,6 @@ public partial class PanelWindow : Window
         AutoUpdateBox.IsChecked = s.AutoUpdateCheck;
         UpdateUpdater();
         UpdateLogStatus();
-        UpdateZapret();
         BuildEyeStyles();
         BuildNotificationApps();
         WeatherCityText.Text = s.WeatherCity != null ? $"Сейчас: {s.WeatherCity}" : "Город не выбран";
@@ -2341,312 +2333,7 @@ public partial class PanelWindow : Window
     private static Color BatteryColor(double p) =>
         p <= 10 ? Theme.Rgb(0xFF, 0x5A, 0x52) : p <= 20 ? Theme.Rgb(0xFF, 0xB0, 0x40) : Theme.Rgb(0x6E, 0xE0, 0x9A);
 
-    // ---------- VPN ----------
-
-    public void UpdateVpn()
-    {
-        VpnService vpn = App.Vpn;
-        VpnCircle.Background = vpn.IsConnected ? TileOn : TileOff;
-        VpnPowerCircle.Background = vpn.IsConnected ? TileOn : TileOff;
-        VpnState.Text = vpn.IsBusy ? "подключаю…"
-            : vpn.IsConnected ? (vpn.Exit != null ? vpn.Exit.Country : "вкл.")
-            : App.Settings.VpnServers.Count == 0 ? "нет серверов" : "выкл.";
-        VpnTile.ToolTip = vpn.IsConnected ? $"{vpn.ServerName} · IP {vpn.Exit?.Ip}" : vpn.ActiveServer?.Name;
-        VpnHeaderState.Text = vpn.IsBusy ? "Подключаю…"
-            : vpn.IsConnected ? $"Подключён{(vpn.IsTun ? " (TUN)" : "")} · {vpn.ServerName}" + (vpn.Exit != null ? $" · {vpn.Exit.Country}, IP {vpn.Exit.Ip}" : "")
-            : App.Settings.VpnServers.Count == 0 ? "Добавь ссылку vless:// ниже" : "Выключен";
-        if (_current == "vpn")
-        {
-            BuildVpnServers();
-            VpnPillBox.IsChecked = App.Settings.VpnShowInPill;
-            bool tun = VpnService.TunSelected;
-            VpnModeProxy.IsChecked = !tun;
-            VpnModeTun.IsChecked = tun;
-            VpnModeHint.Text = tun
-                ? "Весь трафик компьютера через VPN: любые программы и игры, голос в Discord (UDP), DNS. Локальная сеть — напрямую. " +
-                  (SystemMonitorService.IsAdmin ? "Права администратора есть." : "Нужны права администратора — при включении остров предложит перезапуститься.") +
-                  " TUN в v2rayN на это время выключи."
-                : "Через VPN идут браузеры и программы, которые берут прокси Windows (и вкладки острова). Игры, голос Discord и приложения Store — напрямую.";
-        }
-    }
-
-    private async void VpnMode_Click(object sender, RoutedEventArgs e)
-    {
-        await App.Vpn.SetModeAsync(VpnModeTun.IsChecked == true ? "tun" : "proxy");
-        UpdateVpn();
-    }
-
-    private async void VpnTile_Click(object sender, RoutedEventArgs e)
-    {
-        if (App.Settings.VpnServers.Count == 0)
-        {
-            SelectTab("vpn");
-            return;
-        }
-        await App.Vpn.ToggleAsync();
-    }
-
-    private void VpnAdd_Click(object sender, RoutedEventArgs e)
-    {
-        int added = 0;
-        var errors = new List<string>();
-        foreach (string raw in VpnLinkBox.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            try
-            {
-                VlessLink link = VlessLink.Parse(raw);
-                App.Settings.VpnServers.Add(new VpnServer { Name = link.Name, Link = raw });
-                added++;
-            }
-            catch (Exception ex)
-            {
-                errors.Add(ex.Message);
-            }
-        }
-        App.Settings.Save();
-        VpnLinkBox.Text = "";
-        VpnAddStatus.Text = added > 0
-            ? $"Добавлено: {added}" + (errors.Count > 0 ? $", не распознано: {errors.Count}" : "")
-            : errors.Count > 0 ? errors[0] : "Вставь ссылку vless://";
-        BuildVpnServers();
-        App.Pill.UpdateVpn();
-        UpdateVpn();
-    }
-
-    private void BuildVpnServers()
-    {
-        VpnServersList.Children.Clear();
-        List<VpnServer> list = App.Settings.VpnServers;
-        for (int i = 0; i < list.Count; i++)
-        {
-            int index = i;
-            VpnServer server = list[i];
-            bool active = i == Math.Clamp(App.Settings.VpnActive, 0, list.Count - 1);
-
-            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
-            var del = IconButton("\uE74D", "Удалить сервер");
-            del.Click += (_, _) =>
-            {
-                if (active && App.Vpn.IsConnected) App.Vpn.Disconnect();
-                list.RemoveAt(index);
-                App.Settings.VpnActive = Math.Clamp(App.Settings.VpnActive, 0, Math.Max(0, list.Count - 1));
-                App.Settings.Save();
-                BuildVpnServers();
-                App.Pill.UpdateVpn();
-                UpdateVpn();
-            };
-            DockPanel.SetDock(del, Dock.Right);
-            row.Children.Add(del);
-
-            var radio = new RadioButton
-            {
-                Content = server.Name + (active && App.Vpn.IsConnected ? "  — подключён" : ""),
-                GroupName = "VpnServer",
-                IsChecked = active,
-                Style = (Style)FindResource("SettingsRadio"),
-                VerticalAlignment = VerticalAlignment.Center,
-            };
-            radio.GroupName = "VpnServer";
-            radio.Checked += async (_, _) =>
-            {
-                if (App.Settings.VpnActive == index) return;
-                App.Settings.VpnActive = index;
-                App.Settings.Save();
-                if (App.Vpn.IsConnected)
-                {
-                    // переключаемся на выбранный сервер
-                    App.Vpn.Disconnect();
-                    await App.Vpn.ConnectAsync();
-                }
-                App.Pill.UpdateVpn();
-            };
-            row.Children.Add(radio);
-            VpnServersList.Children.Add(row);
-        }
-        if (list.Count == 0)
-            VpnServersList.Children.Add(Text("Серверов пока нет.", 13, dim: true));
-        if (!VpnService.XrayAvailable)
-            VpnServersList.Children.Add(Text("⚠ Рядом с программой нет папки xray — скачай свежую сборку целиком.", 12.5, dim: true, top: 6));
-    }
-
-    private async void VpnDnsSave_Click(object sender, RoutedEventArgs e) => await SaveDnsAsync(VpnDnsBox.Text);
-
-    private async void VpnDnsPreset_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is not Button { Tag: string dns }) return;
-        VpnDnsBox.Text = dns;
-        await SaveDnsAsync(dns);
-    }
-
-    private async Task SaveDnsAsync(string text)
-    {
-        List<string> servers = VpnService.ParseDns(text);
-        App.Settings.VpnDns = string.Join(", ", servers);
-        App.Settings.Save();
-        VpnDnsBox.Text = App.Settings.VpnDns;
-        VpnDnsStatus.Text = servers.Count == 0 ? "DNS: как в системе" : $"DNS сохранён: {servers.Count} серв.";
-        if (App.Vpn.IsConnected)
-        {
-            VpnDnsStatus.Text += " — переподключаю VPN…";
-            await App.Vpn.ReconnectIfConnectedAsync();
-            VpnDnsStatus.Text = $"DNS применён ({(servers.Count == 0 ? "системный" : string.Join(", ", servers))})";
-        }
-    }
-
-    // ---------- zapret ----------
-
-    public void UpdateZapret()
-    {
-        ZapretService z = App.Zapret;
-        ZapretCircle.Background = z.IsRunning ? TileOn : TileOff;
-        ZapretPowerCircle.Background = z.IsRunning ? TileOn : TileOff;
-        ZapretTileState.Text = z.IsBusy ? "запускаю…"
-            : z.IsRunning ? ZapretService.ShortName(App.Settings.ZapretStrategy ?? "general")
-            : z.Installed ? "выкл." : "не скачан";
-        ZapretTile.ToolTip = z.Status;
-
-        if (_current != "zapret") return;
-        ZapretInstallButton.Content = z.Installed ? $"Обновить ({App.Settings.ZapretVersion ?? "?"})" : "Скачать zapret";
-        ZapretInstallButton.IsEnabled = !z.IsBusy;
-        ZapretStatusText.Text = z.Status.Length > 0 ? z.Status
-            : z.IsRunning ? $"Работает · {ZapretService.ShortName(App.Settings.ZapretStrategy ?? "general")}"
-            : z.Installed ? (SystemMonitorService.IsAdmin ? "Готов к работе" : "Скачан. Для запуска нужны права администратора")
-            : "Ещё не скачан — нажми «Скачать zapret» (или просто включи кнопкой в пилюле)";
-        ZapretAutoBox.IsChecked = App.Settings.ZapretAutoStart;
-        ZapretPillBox.IsChecked = App.Settings.ZapretShowInPill;
-        ZapretRemoveButton.Visibility = z.Installed ? Visibility.Visible : Visibility.Collapsed;
-
-        ZapretStrategies.Children.Clear();
-        foreach (string strategy in z.Strategies())
-        {
-            bool selected = strategy == (App.Settings.ZapretStrategy ?? "general");
-            var b = new Button
-            {
-                Content = ZapretService.ShortName(strategy),
-                ToolTip = strategy + ".bat",
-                Style = (Style)FindResource("Chip"),
-                Margin = new Thickness(0, 0, 6, 6),
-            };
-            if (selected)
-            {
-                b.Background = TileOn;
-                b.Foreground = Brushes.White;
-                b.BorderBrush = TileOn;
-            }
-            b.Click += (_, _) =>
-            {
-                App.Settings.ZapretStrategy = strategy;
-                App.Settings.Save();
-                if (z.IsRunning)
-                {
-                    z.Stop();
-                    z.Start();
-                }
-                UpdateZapret();
-            };
-            ZapretStrategies.Children.Add(b);
-        }
-    }
-
-    private async void ZapretInstall_Click(object sender, RoutedEventArgs e)
-    {
-        await App.Zapret.InstallOrUpdateAsync();
-        UpdateZapret();
-        App.Pill.UpdateZapret();
-    }
-
-    private async void ZapretFind_Click(object sender, RoutedEventArgs e)
-    {
-        await App.Zapret.FindWorkingStrategyAsync();
-        UpdateZapret();
-    }
-
-    private void ZapretFolder_Click(object sender, RoutedEventArgs e)
-    {
-        System.IO.Directory.CreateDirectory(ZapretService.Root);
-        ShellHelper.Open(ZapretService.Root);
-    }
-
-    private void ZapretOptions_Click(object sender, RoutedEventArgs e)
-    {
-        App.Settings.ZapretAutoStart = ZapretAutoBox.IsChecked == true;
-        App.Settings.ZapretShowInPill = ZapretPillBox.IsChecked == true;
-        App.Settings.Save();
-        App.Pill.UpdateZapret();
-    }
-
-    private async void ZapretTile_Click(object sender, RoutedEventArgs e)
-    {
-        bool wanted = !App.Zapret.IsRunning;
-        await App.Zapret.ToggleAsync();
-        if (wanted && !App.Zapret.IsRunning) App.Pill.ShowZapretProblem();
-    }
-
-    // ---------- zapret: дополнительно (опции service.bat) ----------
-
-    private void VpnPill_Click(object sender, RoutedEventArgs e)
-    {
-        App.Settings.VpnShowInPill = VpnPillBox.IsChecked == true;
-        App.Settings.Save();
-        App.Pill.UpdateVpn();
-    }
-
-    private async void ZapretRemove_Click(object sender, RoutedEventArgs e)
-    {
-        if (MessageBox.Show("Остановить zapret, удалить его службы и все скачанные файлы?\nПотом его можно скачать заново.",
-                "Удалить zapret", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-        string result = await Task.Run(App.Zapret.Uninstall);
-        UpdateZapret();
-        App.Pill.UpdateZapret();
-        ZapretStatusText.Text = result;
-    }
-
-    private void ZapretAdvanced_Click(object sender, RoutedEventArgs e)
-    {
-        ZapretMainView.Visibility = Visibility.Collapsed;
-        ZapretView.Visibility = Visibility.Visible;
-        ZapretToolMessage.Text = "";
-        BuildZapretAdvanced();
-    }
-
-    private void ZapretBack_Click(object sender, RoutedEventArgs e)
-    {
-        ZapretView.Visibility = Visibility.Collapsed;
-        ZapretMainView.Visibility = Visibility.Visible;
-        UpdateZapret();
-    }
-
-    /// <summary>Выполнить действие zapret в фоне и показать итог.</summary>
-    private async void ZapretAction(Func<string> action, bool rebuild = true)
-    {
-        ZapretToolMessage.Text = "Выполняю…";
-        try
-        {
-            ZapretToolMessage.Text = await Task.Run(action);
-        }
-        catch (Exception ex)
-        {
-            App.LogError(ex);
-            ZapretToolMessage.Text = "Ошибка: " + ex.Message;
-        }
-        if (rebuild) BuildZapretAdvanced();
-        App.Pill.UpdateZapret();
-    }
-
-    private async void ZapretActionAsync(Func<Task<string>> action)
-    {
-        ZapretToolMessage.Text = "Выполняю…";
-        try
-        {
-            ZapretToolMessage.Text = await action();
-        }
-        catch (Exception ex)
-        {
-            App.LogError(ex);
-            ZapretToolMessage.Text = "Ошибка: " + ex.Message;
-        }
-        BuildZapretAdvanced();
-    }
+    // ---------- общие мелочи (были в разделе zapret) ----------
 
     private Button SmallButton(string text, Action click, bool accent = false)
     {
@@ -2663,211 +2350,6 @@ public partial class PanelWindow : Window
         return b;
     }
 
-    private void BuildZapretAdvanced()
-    {
-        ZapretAdvanced.Children.Clear();
-        ZapretService z = App.Zapret;
-
-        if (!z.Installed)
-        {
-            ZapretAdvanced.Children.Add(Card(Text("zapret ещё не скачан — вернись назад и нажми «Скачать zapret».", 13.5, dim: true)));
-            return;
-        }
-        if (!SystemMonitorService.IsAdmin)
-        {
-            var warn = new StackPanel();
-            warn.Children.Add(Text("Большинство опций меняют системные настройки — нужны права администратора.", 13, dim: true));
-            var wrap = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-            wrap.Children.Add(SmallButton("Перезапустить от администратора", () => { if (SystemMonitorService.RestartAsAdmin()) App.Quit(); }, accent: true));
-            warn.Children.Add(wrap);
-            ZapretAdvanced.Children.Add(Card(warn));
-        }
-
-        // статус и служба
-        var service = new StackPanel();
-        service.Children.Add(CardHeader("\uE9D9", "Статус и служба Windows"));
-        foreach (string line in ZapretTools.StatusLines()) service.Children.Add(Text(line, 13, dim: true, top: 2));
-        service.Children.Add(Text("Служба запускает выбранную стратегию вместе с Windows — работает даже без острова.", 12.5, dim: true, top: 8));
-        var svcButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        string strategy = App.Settings.ZapretStrategy ?? "general";
-        svcButtons.Children.Add(SmallButton($"Установить службу ({ZapretService.ShortName(strategy)})", () => ZapretAction(() => ZapretTools.InstallService(strategy)), accent: true));
-        svcButtons.Children.Add(SmallButton("Удалить службы", () => ZapretAction(ZapretTools.RemoveServices)));
-        svcButtons.Children.Add(SmallButton("Обновить статус", BuildZapretAdvanced));
-        service.Children.Add(svcButtons);
-        ZapretAdvanced.Children.Add(Card(service));
-
-        // игровой фильтр
-        var game = new StackPanel();
-        game.Children.Add(CardHeader("\uE7FC", "Игровой фильтр"));
-        game.Children.Add(Text("Обход для игр и других сервисов на портах выше 1023.", 12.5, dim: true));
-        var modes = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        foreach ((string mode, string title) in new[] { ("disabled", "Выключен"), ("all", "TCP и UDP"), ("tcp", "Только TCP"), ("udp", "Только UDP") })
-        {
-            var rb = new RadioButton
-            {
-                Content = title, GroupName = "ZapretGameMode", IsChecked = App.Settings.ZapretGameMode == mode,
-                Style = (Style)FindResource("SettingsRadio"), FontSize = 13,
-            };
-            rb.GroupName = "ZapretGameMode";
-            rb.Checked += (_, _) =>
-            {
-                if (App.Settings.ZapretGameMode == mode) return;
-                App.Settings.ZapretGameMode = mode;
-                App.Settings.Save();
-                RestartZapretIfRunning("Игровой фильтр: " + title);
-            };
-            modes.Children.Add(rb);
-        }
-        game.Children.Add(modes);
-        var ports = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        TextBox tcpBox = PortBox(App.Settings.ZapretGameTcp);
-        TextBox udpBox = PortBox(App.Settings.ZapretGameUdp);
-        ports.Children.Add(Text("TCP:", 13, dim: true));
-        ports.Children.Add(tcpBox);
-        ports.Children.Add(Text("UDP:", 13, dim: true));
-        ports.Children.Add(udpBox);
-        ports.Children.Add(SmallButton("Сохранить порты", () =>
-        {
-            string? tcp = ZapretTools.ValidateRange(tcpBox.Text);
-            string? udp = ZapretTools.ValidateRange(udpBox.Text);
-            if (tcp == null || udp == null)
-            {
-                ZapretToolMessage.Text = "Неверные порты. Пример: 1024-65535 или 1024-1934,1936-65535";
-                return;
-            }
-            App.Settings.ZapretGameTcp = tcp;
-            App.Settings.ZapretGameUdp = udp;
-            App.Settings.Save();
-            RestartZapretIfRunning("Порты сохранены");
-        }));
-        game.Children.Add(ports);
-        ZapretAdvanced.Children.Add(Card(game));
-
-        // IPSet
-        var ipset = new StackPanel();
-        ipset.Children.Add(CardHeader("\uE968", "IPSet фильтр"));
-        ipset.Children.Add(Text("loaded — обход для IP из списка, none — ни для каких IP, any — для любых IP. Полезно для проверки, если какой-то сайт без zapret работает, а с ним — нет.", 12.5, dim: true));
-        string current = ZapretTools.IpsetMode();
-        var ipModes = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
-        foreach ((string mode, string title) in new[] { ("loaded", "loaded (по списку)"), ("none", "none"), ("any", "any") })
-        {
-            var rb = new RadioButton
-            {
-                Content = title, IsChecked = current == mode, Style = (Style)FindResource("SettingsRadio"), FontSize = 13,
-            };
-            rb.GroupName = "ZapretIpset";
-            rb.Checked += (_, _) =>
-            {
-                if (ZapretTools.IpsetMode() == mode) return;
-                try { ZapretToolMessage.Text = ZapretTools.SetIpsetMode(mode); }
-                catch (Exception ex) { ZapretToolMessage.Text = "Ошибка: " + ex.Message; }
-                RestartZapretIfRunning(null);
-            };
-            ipModes.Children.Add(rb);
-        }
-        ipset.Children.Add(ipModes);
-        var ipButtons = new WrapPanel();
-        ipButtons.Children.Add(SmallButton("Обновить список IPSet", () => ZapretActionAsync(ZapretTools.UpdateIpsetAsync)));
-        ipset.Children.Add(ipButtons);
-        ZapretAdvanced.Children.Add(Card(ipset));
-
-        // фейки
-        var fakes = new StackPanel();
-        fakes.Children.Add(CardHeader("\uE8AB", "Подмена фейков"));
-        fakes.Children.Add(Text("Какой фейковый пакет отправлять для Discord UDP и для игрового UDP. Если голос в Discord не подключается — попробуй другой.", 12.5, dim: true));
-        List<string> names = ZapretTools.FakeNames();
-        foreach ((bool discord, string title) in new[] { (true, "Discord UDP"), (false, "Игровой UDP") })
-        {
-            string? cur = ZapretTools.CurrentFake(discord);
-            var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var label = Text($"{title}:", 13);
-            label.Width = 110;
-            row.Children.Add(label);
-            var combo = new ComboBox { MinWidth = 260, FontSize = 12.5 };
-            foreach (string n in names) combo.Items.Add(n);
-            combo.SelectedItem = cur;
-            combo.SelectionChanged += (_, _) =>
-            {
-                if (combo.SelectedItem is string chosen && chosen != cur)
-                {
-                    ZapretToolMessage.Text = ZapretTools.ReplaceFake(discord, chosen);
-                    RestartZapretIfRunning(null);
-                }
-            };
-            row.Children.Add(combo);
-            fakes.Children.Add(row);
-        }
-        ZapretAdvanced.Children.Add(Card(fakes));
-
-        // hosts и Discord
-        var extra = new StackPanel();
-        extra.Children.Add(CardHeader("\uE774", "hosts и Discord"));
-        extra.Children.Add(Text("hosts чинит веб-версию Telegram и голосовые чаты Discord. Остров дописывает свой блок в конец файла и сохраняет копию hosts.wikar-backup.", 12.5, dim: true));
-        var extraButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        extraButtons.Children.Add(SmallButton("Проверить и обновить hosts", () => ZapretActionAsync(ZapretTools.UpdateHostsAsync)));
-        extraButtons.Children.Add(SmallButton("Убрать записи из hosts", () => ZapretAction(ZapretTools.RemoveHostsBlock)));
-        extraButtons.Children.Add(SmallButton("Очистить кэш Discord", () => ZapretAction(ZapretTools.ClearDiscordCache)));
-        extra.Children.Add(extraButtons);
-        ZapretAdvanced.Children.Add(Card(extra));
-
-        // обновления
-        var upd = new StackPanel();
-        upd.Children.Add(CardHeader("\uE895", "Обновления"));
-        upd.Children.Add(Text($"Установлена версия: {App.Settings.ZapretVersion ?? "?"}", 13, dim: true));
-        var updButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        updButtons.Children.Add(SmallButton("Проверить обновления", () => ZapretActionAsync(async () =>
-        {
-            string? latest = await ZapretTools.LatestVersionAsync();
-            string installed = (App.Settings.ZapretVersion ?? "").TrimStart('v', 'V');
-            if (latest == null) return "Не удалось узнать последнюю версию";
-            return latest == installed ? $"Установлена последняя версия ({latest})" : $"Доступна версия {latest} — нажми «Обновить» на прошлом экране";
-        })));
-        upd.Children.Add(updButtons);
-        ZapretAdvanced.Children.Add(Card(upd));
-
-        // диагностика
-        var diag = new StackPanel();
-        diag.Children.Add(CardHeader("\uE9F9", "Диагностика"));
-        diag.Children.Add(Text("Те же проверки, что «Run Diagnostics»: службы, конфликтующие программы, прокси, DNS, драйвер.", 12.5, dim: true));
-        var diagResults = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var runDiag = SmallButton("Запустить диагностику", () => { }, accent: true);
-        runDiag.Click += async (_, _) =>
-        {
-            diagResults.Children.Clear();
-            diagResults.Children.Add(Text("Проверяю…", 13, dim: true));
-            List<DiagItem> items = await Task.Run(ZapretTools.Diagnose);
-            diagResults.Children.Clear();
-            foreach (DiagItem item in items.OrderBy(i => i.Level == DiagLevel.Ok ? 2 : i.Level == DiagLevel.Warning ? 1 : 0))
-            {
-                var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-                var mark = new TextBlock
-                {
-                    Text = item.Level == DiagLevel.Ok ? "\uE73E" : item.Level == DiagLevel.Warning ? "\uE7BA" : "\uE711",
-                    FontFamily = (FontFamily)FindResource("Icons"), FontSize = 12, Width = 22, VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(0, 2, 0, 0),
-                    Foreground = new SolidColorBrush(item.Level == DiagLevel.Ok ? Theme.Rgb(0x6E, 0xE0, 0x9A)
-                        : item.Level == DiagLevel.Warning ? Theme.Rgb(0xF5, 0xC8, 0x5A) : Theme.Rgb(0xFF, 0x5A, 0x52)),
-                };
-                row.Children.Add(mark);
-                if (item.Fix != null && item.FixTitle != null)
-                {
-                    Func<string> fix = item.Fix;
-                    var fixButton = SmallButton(item.FixTitle, () => ZapretAction(fix));
-                    fixButton.Margin = new Thickness(8, 0, 0, 0);
-                    DockPanel.SetDock(fixButton, Dock.Right);
-                    row.Children.Add(fixButton);
-                }
-                row.Children.Add(Text(item.Text, 13, dim: item.Level == DiagLevel.Ok));
-                diagResults.Children.Add(row);
-            }
-        };
-        var diagButtons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        diagButtons.Children.Add(runDiag);
-        diag.Children.Add(diagButtons);
-        diag.Children.Add(diagResults);
-        ZapretAdvanced.Children.Add(Card(diag));
-    }
-
     private static TextBox PortBox(string value) => new()
     {
         Text = value,
@@ -2881,20 +2363,6 @@ public partial class PanelWindow : Window
         CaretBrush = Theme.Brush(Colors.White),
         FontFamily = new FontFamily("Cascadia Mono, Consolas"),
     };
-
-    private void RestartZapretIfRunning(string? message)
-    {
-        if (App.Zapret.IsRunning)
-        {
-            App.Zapret.Stop();
-            App.Zapret.Start();
-            if (message != null) ZapretToolMessage.Text = message + " · zapret перезапущен";
-        }
-        else if (message != null)
-        {
-            ZapretToolMessage.Text = message;
-        }
-    }
 
     // ---------- голосовой помощник ----------
 
@@ -3260,7 +2728,7 @@ public partial class PanelWindow : Window
     {
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            FileName = $"WikarIsland-backup-{DateTime.Now:yyyy-MM-dd}.zip",
+            FileName = $"CapsulDock-backup-{DateTime.Now:yyyy-MM-dd}.zip",
             Filter = "Резервная копия (*.zip)|*.zip",
         };
         if (dialog.ShowDialog() != true) return;

@@ -195,7 +195,6 @@ public partial class PillWindow : Window
         Pill.Cursor = s.Unlocked ? Cursors.SizeAll : Cursors.Arrow;
 
         UpdateWeather();
-        if (App.Vpn != null) UpdateVpn();
         UpdateContent();
     }
 
@@ -348,9 +347,6 @@ public partial class PillWindow : Window
         DownloadPart.Visibility = steam ? Visibility.Visible : Visibility.Collapsed;
         GamePart.Visibility = game ? Visibility.Visible : Visibility.Collapsed;
         IdlePart.Visibility = !timer && !voice && !recording && !card && !volume && !game && !music && !steam ? Visibility.Visible : Visibility.Collapsed;
-        VpnChip.Visibility = chips && App.Settings.VpnServers.Count > 0
-                             && (App.Settings.VpnShowInPill || App.Vpn?.IsConnected == true)
-            ? Visibility.Visible : Visibility.Collapsed;
         FocusChip.Visibility = chips && App.FocusTimer?.Active == true
             ? Visibility.Visible : Visibility.Collapsed;
         CalendarEvent? nextEvent = App.Settings.GoogleInPill ? App.Google?.NextForPill() : null;
@@ -359,10 +355,6 @@ public partial class PillWindow : Window
             ? Visibility.Visible : Visibility.Collapsed;
         DndIcon.Visibility = !timer && !voice && !recording && !card && !volume && FocusService.Active
             ? Visibility.Visible : Visibility.Collapsed;
-        ZapretChip.Visibility = chips && App.Zapret?.Installed == true
-                                && (App.Settings.ZapretShowInPill || App.Zapret.IsRunning)
-            ? Visibility.Visible : Visibility.Collapsed;
-
         if (timer)
             TimerTitle.Text = $"{PowerTimerService.ActionName(App.PowerTimer!.Action)} через {Math.Ceiling(App.PowerTimer.Remaining.TotalSeconds):0} с";
 
@@ -755,65 +747,6 @@ public partial class PillWindow : Window
                                + (snap?.Gpu != null ? $"\n{snap.Gpu.Name}" : "");
         }
         UpdateContent();
-    }
-
-    public void UpdateVpn()
-    {
-        VpnService vpn = App.Vpn;
-        Color color = vpn.IsBusy ? Theme.Rgb(0xF5, 0xC8, 0x5A)
-            : vpn.IsConnected ? Theme.Rgb(0x6E, 0xE0, 0x9A)
-            : Theme.FgRgb(0x8A, 0x8A, 0x94);
-        var brush = new SolidColorBrush(color);
-        VpnIcon.Foreground = brush;
-        VpnText.Foreground = brush;
-        VpnIcon.Text = vpn.IsConnected ? "\uEA18" : "\uEA18";
-        VpnText.Text = vpn.IsBusy ? "…" : vpn.IsConnected ? (vpn.Exit?.CountryCode is { Length: > 0 } cc ? cc : "VPN") : "VPN";
-        VpnChip.Background = new SolidColorBrush(vpn.IsConnected ? Theme.Argb(0x30, 0x6E, 0xE0, 0x9A) : Theme.Argb(0x1E, 0xFF, 0xFF, 0xFF));
-        VpnChip.ToolTip = vpn.IsConnected
-            ? $"VPN включён: {vpn.ServerName}{(vpn.Exit != null ? $" · {vpn.Exit.Country}, {vpn.Exit.Ip}" : "")}\nНажми, чтобы отключить"
-            : $"VPN выключен{(vpn.ActiveServer != null ? $" · {vpn.ActiveServer.Name}" : "")}\nНажми, чтобы подключить";
-        UpdateContent();
-    }
-
-    public void UpdateZapret()
-    {
-        ZapretService z = App.Zapret;
-        Color color = z.IsBusy ? Theme.Rgb(0xF5, 0xC8, 0x5A)
-            : z.IsRunning ? Theme.Rgb(0x7C, 0x9C, 0xFF)
-            : Theme.FgRgb(0x8A, 0x8A, 0x94);
-        var brush = new SolidColorBrush(color);
-        ZapretIcon.Foreground = brush;
-        ZapretText.Foreground = brush;
-        ZapretText.Text = z.IsBusy ? "…" : "zapret";
-        ZapretChip.Background = new SolidColorBrush(z.IsRunning ? Theme.Argb(0x30, 0x7C, 0x9C, 0xFF) : Theme.Argb(0x1E, 0xFF, 0xFF, 0xFF));
-        ZapretChip.ToolTip = (z.IsRunning ? "zapret работает" : "zapret выключен") +
-                             (z.Status.Length > 0 ? $"\n{z.Status}" : "") + "\nНажми, чтобы " + (z.IsRunning ? "выключить" : "включить");
-        UpdateContent();
-    }
-
-    private async void ZapretChip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true;
-        bool wanted = !App.Zapret.IsRunning;
-        await App.Zapret.ToggleAsync();
-        if (wanted && !App.Zapret.IsRunning) ShowZapretProblem();
-    }
-
-    /// <summary>Не включился — показываем причину карточкой (нет прав, антивирус и т. п.).</summary>
-    public void ShowZapretProblem() => ShowNotification(new NotificationItem
-    {
-        AppId = "zapret",
-        AppName = "zapret",
-        Title = "zapret не включился",
-        Body = App.Zapret.Status,
-        Time = DateTime.Now,
-        Click = () => App.Panel.ShowTab("zapret", activate: true),
-    });
-
-    private void VpnChip_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        e.Handled = true; // не открываем панель
-        _ = App.Vpn.ToggleAsync();
     }
 
     public void UpdateRecording()

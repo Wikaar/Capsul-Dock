@@ -11,17 +11,17 @@ using System.Threading.Tasks;
 
 namespace WikarIsland.Services;
 
-/// <summary>Обновление острова из GitHub Releases: проверка, скачивание, замена файлов и перезапуск.</summary>
+/// <summary>Обновление Capsul Dock из GitHub Releases (репозиторий дока, не Капсулы): проверка, скачивание, замена файлов и перезапуск.</summary>
 public sealed class UpdateService
 {
-    private const string Api = "https://api.github.com/repos/Wikaar/Wikar-Dynamic-Capsul/releases/latest";
+    private const string Api = "https://api.github.com/repos/Wikaar/Capsul-Dock/releases/latest";
 
     private static readonly HttpClient Http = CreateClient();
 
     private static HttpClient CreateClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "WikarIsland");
+        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "CapsulDock");
         http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/vnd.github+json");
         return http;
     }
@@ -117,8 +117,8 @@ public sealed class UpdateService
 
             progress.Report("Распаковываю…");
             await Task.Run(() => ZipFile.ExtractToDirectory(zip, extract, overwriteFiles: true));
-            if (!File.Exists(Path.Combine(extract, "WikarIsland.exe")))
-                throw new InvalidOperationException("В архиве нет WikarIsland.exe");
+            if (!File.Exists(Path.Combine(extract, "CapsulDock.exe")))
+                throw new InvalidOperationException("В архиве нет CapsulDock.exe");
 
             string target = AppContext.BaseDirectory.TrimEnd('\\');
             if (!CanWrite(target) && !SystemMonitorService.IsAdmin)
@@ -127,7 +127,7 @@ public sealed class UpdateService
             // Новая версия сама заменяет старую: ждёт, пока этот процесс закроется, копирует свои файлы
             // в папку острова и запускает её. Никаких скриптов — их антивирусы принимают за загрузчики вирусов.
             progress.Report("Перезапускаю…");
-            Process.Start(new ProcessStartInfo(Path.Combine(extract, "WikarIsland.exe"),
+            Process.Start(new ProcessStartInfo(Path.Combine(extract, "CapsulDock.exe"),
                 $"--apply-update \"{target}\" --update-from {Environment.ProcessId}")
             {
                 UseShellExecute = false,
@@ -142,7 +142,7 @@ public sealed class UpdateService
         }
     }
 
-    private static string WorkDir => Path.Combine(Path.GetTempPath(), "WikarIslandUpdate");
+    private static string WorkDir => Path.Combine(Path.GetTempPath(), "CapsulDockUpdate");
 
     /// <summary>
     /// Запуск с --apply-update: это распакованная новая версия. Ждём закрытия старой, копируем файлы,
@@ -170,23 +170,6 @@ public sealed class UpdateService
                 catch
                 {
                     // уже закрылся
-                }
-            }
-
-            // ядро VPN из папки острова держит свои файлы — закрываем
-            foreach (Process x in Process.GetProcessesByName("xray"))
-            {
-                using (x)
-                {
-                    try
-                    {
-                        string? path = x.MainModule?.FileName;
-                        if (path == null || path.StartsWith(target, StringComparison.OrdinalIgnoreCase)) x.Kill();
-                    }
-                    catch
-                    {
-                        // нет доступа — не наш
-                    }
                 }
             }
 
@@ -235,7 +218,7 @@ public sealed class UpdateService
 
         try
         {
-            Process.Start(new ProcessStartInfo(Path.Combine(target, "WikarIsland.exe")) { UseShellExecute = true, WorkingDirectory = target });
+            Process.Start(new ProcessStartInfo(Path.Combine(target, "CapsulDock.exe")) { UseShellExecute = true, WorkingDirectory = target });
         }
         catch (Exception ex)
         {

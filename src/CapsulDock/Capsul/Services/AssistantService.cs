@@ -25,7 +25,7 @@ public sealed record AssistantReply(string Text, bool ExpectReply = false, bool 
 public sealed record AiPreset(string Key, string Name, string BaseUrl, string Model, string KeyUrl);
 
 /// <summary>
-/// Мозг Капсулки. Сначала быстрые команды прямо на компьютере (громкость, музыка, VPN, таймеры, запуск игр,
+/// Мозг Капсулки. Сначала быстрые команды прямо на компьютере (громкость, музыка, таймеры, запуск игр,
 /// поиск), остальное — ИИ через OpenAI-совместимый API (Groq, Gemini, OpenRouter, Ollama…) с инструментами,
 /// чтобы ИИ тоже мог управлять ПК. Опасное (выключение, перезагрузка) — только после «да».
 /// </summary>
@@ -280,32 +280,11 @@ public sealed class AssistantService
             App.SetDndFor(m.Groups[2].Value.StartsWith("час") ? TimeSpan.FromHours(n) : TimeSpan.FromMinutes(n));
             return new AssistantReply("Не беспокою.", Silent: true);
         }
-        // режим VPN: TUN (весь трафик) или системный прокси
-        if ((m = Regex.Match(t, @"^(?:включи|подключи|переключи(?:сь)?\s+на|поставь|режим)\s+(?:(?:vpn|впн)\s+)?(?:в\s+режиме\s+|через\s+)?(tun|тун|тан|весь трафик|туннель|системный прокси|прокси)(?:\s+(?:vpn|впн|режим))?$")).Success
-            && (m.Groups[1].Value.Contains("прокси") || Regex.IsMatch(t, @"\b(tun|тун|тан|весь трафик|туннель)\b")))
+        if ((m = Regex.Match(t, @"^(включи|выключи|отключи)\s+(не беспокоить|режим не беспокоить)")).Success)
         {
-            if (App.Settings.VpnServers.Count == 0) return new AssistantReply("Серверов VPN нет. Добавьте ссылку на вкладке VPN.");
-            bool tunMode = !m.Groups[1].Value.Contains("прокси");
-            _ = SwitchVpnModeAsync(tunMode);
-            return new AssistantReply(tunMode ? "Включаю VPN для всего трафика." : "VPN через системный прокси.", Silent: true);
-        }
-        if ((m = Regex.Match(t, @"^(включи|выключи|отключи|подключи)\s+(vpn|впн|ви пи эн|в п н|запрет|zapret|не беспокоить|режим не беспокоить)")).Success)
-        {
-            bool on = m.Groups[1].Value is "включи" or "подключи";
-            string what = m.Groups[2].Value;
-            if (what.Contains("беспоко"))
-            {
-                App.SetDnd(on);
-                return new AssistantReply(on ? "Не беспокою." : "Режим «не беспокоить» выключен.", Silent: true);
-            }
-            if (what.Contains("запрет") || what == "zapret")
-            {
-                if (on != App.Zapret.IsRunning) _ = App.Zapret.ToggleAsync();
-                return new AssistantReply(on ? "Включаю запрет." : "Запрет выключен.", Silent: true);
-            }
-            if (App.Settings.VpnServers.Count == 0) return new AssistantReply("Серверов VPN нет. Добавьте ссылку на вкладке VPN.");
-            if (on != App.Vpn.IsConnected) _ = App.Vpn.ToggleAsync();
-            return new AssistantReply(on ? "Подключаю VPN." : "VPN отключён.", Silent: true);
+            bool on = m.Groups[1].Value is "включи";
+            App.SetDnd(on);
+            return new AssistantReply(on ? "Не беспокою." : "Режим «не беспокоить» выключен.", Silent: true);
         }
         if (Regex.IsMatch(t, @"(сделай )?(скрин|скриншот)"))
         {
@@ -335,7 +314,7 @@ public sealed class AssistantService
             App.Notes.Save();
             return new AssistantReply("Записал.", Silent: true);
         }
-        if ((m = Regex.Match(t, @"^(открой|покажи)\s+(центр управления|настройки острова|настройки|заметки|буфер обмена|погоду|систему|впн|vpn|запрет)$")).Success)
+        if ((m = Regex.Match(t, @"^(открой|покажи)\s+(центр управления|настройки острова|настройки|заметки|буфер обмена|погоду|систему)$")).Success)
         {
             string tab = m.Groups[2].Value switch
             {
@@ -344,8 +323,6 @@ public sealed class AssistantService
                 "буфер обмена" => "clipboard",
                 "погоду" => "weather",
                 "систему" => "system",
-                "впн" or "vpn" => "vpn",
-                "запрет" => "zapret",
                 _ => "settings",
             };
             App.Panel.ShowTab(tab, activate: true);
@@ -634,13 +611,6 @@ public sealed class AssistantService
         App.LogVoice($"  громкость программы «{app}» → {done ?? "нет такой программы со звуком"}");
         if (done == null) return new AssistantReply($"Не вижу «{app}» среди программ со звуком, сэр.", Silent: true);
         return new AssistantReply(App.Settings.VoiceAcknowledge ? done : "", Silent: true);
-    }
-
-    /// <summary>Сменить режим VPN и подключиться (если ещё не подключён).</summary>
-    private static async Task SwitchVpnModeAsync(bool tun)
-    {
-        await App.Vpn.SetModeAsync(tun ? "tun" : "proxy");
-        if (!App.Vpn.IsConnected && !App.Vpn.IsBusy) await App.Vpn.ConnectAsync();
     }
 
     /// <summary>«сделай чуть потише», «давай погромче» — это общая громкость, а не программа.</summary>
@@ -1371,8 +1341,7 @@ public sealed class AssistantService
             Fn("toggle", "Включить или выключить функцию острова.",
                 new JsonObject
                 {
-                    ["feature"] = Enum("Что", "vpn", "zapret", "dnd"), ["on"] = Bool("Включить?"),
-                    ["vpn_mode"] = Enum("Для vpn: tun — весь трафик компьютера (игры, Discord), proxy — только браузеры и программы с прокси; пусто — как сейчас", "tun", "proxy"),
+                    ["feature"] = Enum("Что", "dnd"), ["on"] = Bool("Включить?"),
                 }, "feature", "on"),
             Fn("timer", "Таймер обратного отсчёта в капсуле.",
                 new JsonObject { ["minutes"] = Num("Минут"), ["label"] = Str("Подпись") }, "minutes"),
@@ -1529,16 +1498,7 @@ public sealed class AssistantService
                 switch (S("feature"))
                 {
                     case "dnd": App.SetDnd(on); break;
-                    case "zapret": if (on != App.Zapret.IsRunning) _ = App.Zapret.ToggleAsync(); break;
-                    default:
-                        if (App.Settings.VpnServers.Count == 0) return "VPN не настроен: нет серверов";
-                        if (on && S("vpn_mode") is "tun" or "proxy")
-                        {
-                            _ = SwitchVpnModeAsync(S("vpn_mode") == "tun");
-                            return S("vpn_mode") == "tun" ? "Включаю VPN для всего трафика (TUN)" : "Включаю VPN через системный прокси";
-                        }
-                        if (on != App.Vpn.IsConnected) _ = App.Vpn.ToggleAsync();
-                        break;
+                    default: return "Такой функции нет";
                 }
                 return on ? "Включено" : "Выключено";
             }
