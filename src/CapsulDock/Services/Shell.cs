@@ -1,0 +1,379 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace CapsulDock.Services;
+
+/// <summary>
+/// Большие значки программ (до 256×256) — как в Проводнике в режиме «Огромные значки».
+/// Загружаются в отдельном STA-потоке (оболочке Windows нужен STA) и кэшируются.
+/// </summary>
+internal static class IconLoader
+{
+    [ComImport, Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(SIZE size, int flags, out IntPtr phbm);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SIZE { public int cx, cy; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAP
+    {
+        public int bmType, bmWidth, bmHeight, bmWidthBytes;
+        public ushort bmPlanes, bmBitsPixel;
+        public IntPtr bmBits;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BITMAPINFOHEADER
+    {
+        public int biSize, biWidth, biHeight;
+        public ushort biPlanes, biBitCount;
+        public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+    private static extern void SHCreateItemFromParsingName(string path, IntPtr pbc,
+        [MarshalAs(UnmanagedType.LPStruct)] Guid riid, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory item);
+
+    [DllImport("gdi32.dll")] private static extern int GetObject(IntPtr h, int size, ref BITMAP bmp);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr h);
+    [DllImport("gdi32.dll")] private static extern int GetDIBits(IntPtr hdc, IntPtr hbm, uint start, uint lines, byte[] bits, ref BITMAPINFOHEADER bi, uint usage);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hdc);
+
+    private const int SIIGBF_BIGGERSIZEOK = 0x1, SIIGBF_ICONONLY = 0x4;
+
+    private static readonly ConcurrentDictionary<string, Task<ImageSource?>> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly BlockingCollection<(string path, int size, TaskCompletionSource<ImageSource?> tcs)> Queue = new();
+
+    static IconLoader()
+    {
+        var t = new Thread(Worker) { IsBackground = true, Name = "IconLoader" };
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+    }
+
+    public static Task<ImageSource?> GetAsync(string path, int size = 256)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return Task.FromResult<ImageSource?>(null);
+        return Cache.GetOrAdd(path + "|" + size, _ =>
+        {
+            var tcs = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Queue.Add((path, size, tcs));
+            return tcs.Task;
+        });
+    }
+
+    public static void Forget(string path)
+    {
+        foreach (string key in Cache.Keys.Where(k => k.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase)).ToList())
+            Cache.TryRemove(key, out _);
+    }
+
+    private static void Worker()
+    {
+        foreach (var (path, size, tcs) in Queue.GetConsumingEnumerable())
+        {
+            ImageSource? img = null;
+            try { img = Load(path, size); }
+            catch (Exception ex) { Log.Write($"icon {path}: {ex.Message}"); }
+            tcs.TrySetResult(img);
+        }
+    }
+
+    private static ImageSource? Load(string path, int size)
+    {
+        SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out IShellItemImageFactory factory);
+        try
+        {
+            int hr = factory.GetImage(new SIZE { cx = size, cy = size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out IntPtr hbm);
+            if (hr != 0 || hbm == IntPtr.Zero) return null;
+            try { return FromHBitmap(hbm); }
+            finally { DeleteObject(hbm); }
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    /// <summary>HBITMAP с альфа-каналом → BitmapSource (Imaging.CreateBitmapSourceFromHBitmap теряет прозрачность).</summary>
+    private static BitmapSource? FromHBitmap(IntPtr hbm)
+    {
+        var bmp = new BITMAP();
+        if (GetObject(hbm, Marshal.SizeOf<BITMAP>(), ref bmp) == 0) return null;
+        int w = bmp.bmWidth, h = Math.Abs(bmp.bmHeight);
+        var bi = new BITMAPINFOHEADER
+        {
+            biSize = Marshal.SizeOf<BITMAPINFOHEADER>(),
+            biWidth = w,
+            biHeight = -h, // сверху вниз
+            biPlanes = 1,
+            biBitCount = 32,
+        };
+        byte[] px = new byte[w * h * 4];
+        IntPtr dc = GetDC(IntPtr.Zero);
+        try
+        {
+            if (GetDIBits(dc, hbm, 0, (uint)h, px, ref bi, 0) == 0) return null;
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, dc);
+        }
+
+        // старые значки без альфа-канала: прозрачность 0 у всех точек — делаем непрозрачными
+        bool anyAlpha = false;
+        for (int i = 3; i < px.Length; i += 4) if (px[i] != 0) { anyAlpha = true; break; }
+        if (!anyAlpha) for (int i = 3; i < px.Length; i += 4) px[i] = 255;
+
+        BitmapSource src = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, px, w * 4);
+        src.Freeze();
+        return src;
+    }
+}
+
+/// <summary>Чтение ярлыков .lnk: куда они указывают.</summary>
+internal static class ShellLink
+{
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
+    private class CShellLink { }
+
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder file, int max, IntPtr fd, uint flags);
+        void GetIDList(out IntPtr ppidl);
+        void SetIDList(IntPtr pidl);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder name, int max);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string name);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder dir, int max);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string dir);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder args, int max);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string args);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int cmd);
+        void SetShowCmd(int cmd);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path, int max, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr hwnd, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+    }
+
+    [ComImport, Guid("0000010b-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IPersistFile
+    {
+        void GetClassID(out Guid id);
+        [PreserveSig] int IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string file, uint mode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string file, bool remember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string file);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string file);
+    }
+
+    private static readonly ConcurrentDictionary<string, string> Cache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Путь, на который указывает ярлык; для обычного файла — сам путь.</summary>
+    public static string Target(string path)
+    {
+        if (!path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return path;
+        return Cache.GetOrAdd(path, p =>
+        {
+            try
+            {
+                var link = (IShellLinkW)new CShellLink();
+                ((IPersistFile)link).Load(p, 0);
+                var sb = new StringBuilder(1024);
+                link.GetPath(sb, sb.Capacity, IntPtr.Zero, 0);
+                Marshal.ReleaseComObject(link);
+                return sb.Length > 0 ? Environment.ExpandEnvironmentVariables(sb.ToString()) : p;
+            }
+            catch
+            {
+                return p;
+            }
+        });
+    }
+}
+
+/// <summary>Запуск программ и переключение на уже открытые окна.</summary>
+internal static class Launcher
+{
+    /// <summary>Имя процесса (без .exe) программы, на которую указывает ярлык, или null.</summary>
+    public static string? ProcessName(AppItem item)
+    {
+        string target = ShellLink.Target(item.Path);
+        return target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(target) : null;
+    }
+
+    private static bool IsExplorer(string? name) => string.Equals(name, "explorer", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Есть ли у программы открытые окна (точка под значком в доке).</summary>
+    public static bool IsRunning(AppItem item)
+    {
+        string? name = ProcessName(item);
+        if (name == null) return false;
+        // explorer.exe всегда работает как оболочка Windows — смотрим, открыто ли окно Проводника
+        if (IsExplorer(name)) return Native.FindWindow("CabinetWClass", null) != IntPtr.Zero;
+        Process[] ps = Process.GetProcessesByName(name);
+        bool any = ps.Length > 0;
+        foreach (Process p in ps) p.Dispose();
+        return any;
+    }
+
+    /// <summary>
+    /// Нажатие на значок: программа открыта — переключиться на её окно (а если оно уже впереди — свернуть),
+    /// иначе — запустить. Возвращает true, если программа запускается (для анимации «прыжка»).
+    /// </summary>
+    public static bool Activate(AppItem item)
+    {
+        string? name = ProcessName(item);
+        if (name != null && !IsExplorer(name))
+        {
+            IntPtr window = MainWindowOf(name);
+            if (window != IntPtr.Zero)
+            {
+                IntPtr fg = Native.GetForegroundWindow();
+                if (fg == window && !Native.IsIconic(window))
+                {
+                    Native.ShowWindow(window, Native.SW_MINIMIZE);
+                }
+                else
+                {
+                    Native.ShowWindow(window, Native.IsIconic(window) ? Native.SW_RESTORE : Native.SW_SHOW);
+                    Native.SetForegroundWindow(window);
+                }
+                return false;
+            }
+        }
+        Launch(item);
+        return true;
+    }
+
+    public static void Launch(AppItem item)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(item.Path) { UseShellExecute = true };
+            if (!string.IsNullOrWhiteSpace(item.Args)) psi.Arguments = item.Args;
+            string dir = Path.GetDirectoryName(ShellLink.Target(item.Path)) ?? "";
+            if (Directory.Exists(dir)) psi.WorkingDirectory = dir;
+            Process.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            MessageBox.Show($"Не удалось открыть:\n{item.Path}\n\n{ex.Message}", "Capsul Dock",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    public static void ShowInExplorer(string path)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+
+    /// <summary>Видимое главное окно процесса с таким именем.</summary>
+    private static IntPtr MainWindowOf(string processName)
+    {
+        var pids = new HashSet<uint>();
+        foreach (Process p in Process.GetProcessesByName(processName))
+        {
+            pids.Add((uint)p.Id);
+            p.Dispose();
+        }
+        if (pids.Count == 0) return IntPtr.Zero;
+
+        IntPtr found = IntPtr.Zero;
+        Native.EnumWindows((h, _) =>
+        {
+            if (!Native.IsWindowVisible(h) && !Native.IsIconic(h)) return true;
+            if (Native.GetWindow(h, 4 /* GW_OWNER */) != IntPtr.Zero) return true;
+            Native.GetWindowThreadProcessId(h, out uint pid);
+            if (!pids.Contains(pid)) return true;
+            if ((Native.GetWindowLong(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0) return true;
+            if (!Native.GetWindowRect(h, out Native.RECT r) || r.Width < 50 || r.Height < 50)
+            {
+                if (!Native.IsIconic(h)) return true;
+            }
+            found = h;
+            return false; // окна перечисляются сверху вниз — первое подходящее самое верхнее
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>Имя для подписи: название ярлыка или описание программы.</summary>
+    public static string DisplayName(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) return new DirectoryInfo(path).Name;
+            if (path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                string? desc = FileVersionInfo.GetVersionInfo(path).FileDescription;
+                if (!string.IsNullOrWhiteSpace(desc) && desc.Length <= 40) return desc.Trim();
+            }
+        }
+        catch
+        {
+            // ниже — имя файла
+        }
+        return Path.GetFileNameWithoutExtension(path);
+    }
+}
+
+/// <summary>Программы из меню «Пуск» — для быстрого добавления в Launchpad.</summary>
+internal static class StartMenu
+{
+    public static List<AppItem> Scan()
+    {
+        var result = new Dictionary<string, AppItem>(StringComparer.OrdinalIgnoreCase);
+        string[] roots =
+        {
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu),
+            Environment.GetFolderPath(Environment.SpecialFolder.StartMenu),
+        };
+        foreach (string root in roots)
+        {
+            string programs = Path.Combine(root, "Programs");
+            if (!Directory.Exists(programs)) continue;
+            IEnumerable<string> files;
+            try { files = Directory.EnumerateFiles(programs, "*.lnk", SearchOption.AllDirectories).ToList(); }
+            catch { continue; }
+            foreach (string f in files)
+            {
+                string name = Path.GetFileNameWithoutExtension(f);
+                // справка, удаление, readme — не программы
+                string lower = name.ToLowerInvariant();
+                if (lower.Contains("uninstall") || lower.Contains("удал") || lower.Contains("readme") || lower.Contains("help")
+                    || lower.Contains("справк") || lower.Contains("documentation")) continue;
+                result.TryAdd(name, new AppItem { Path = f, Name = name });
+            }
+        }
+        return result.Values.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+}

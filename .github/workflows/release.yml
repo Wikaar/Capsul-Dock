@@ -1,0 +1,66 @@
+name: Release
+
+# Новая версия: поменять <Version> в CapsulDock.csproj на main — соберёт и опубликует релиз.
+on:
+  push:
+    tags: ['v*']
+    branches: [main]
+    paths: ['src/CapsulDock/CapsulDock.csproj']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Версия, например v0.2.0'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      skip: ${{ steps.v.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then tag="${{ inputs.version }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then tag="${{ github.ref_name }}"
+          else tag="v$(grep -oP '(?<=<Version>)[^<]+' src/CapsulDock/CapsulDock.csproj)"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          # такая версия уже выпущена — не выпускаем повторно
+          if gh release view "$tag" -R "${{ github.repository }}" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+          echo "Версия: $tag"
+
+  release:
+    needs: version
+    if: needs.version.outputs.skip != 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        run: dotnet publish src/CapsulDock/CapsulDock.csproj -c Release -r win-x64 --self-contained true -o publish
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath "CapsulDock-${{ needs.version.outputs.tag }}-win-x64.zip"
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=".github/release-notes/${{ needs.version.outputs.tag }}.md"
+          if [ -f "$notes" ]; then n="--notes-file $notes"; else n="--generate-notes"; fi
+          gh release create "${{ needs.version.outputs.tag }}" "CapsulDock-${{ needs.version.outputs.tag }}-win-x64.zip" \
+            --title "Capsul Dock ${{ needs.version.outputs.tag }}" --target "${{ github.sha }}" $n --latest

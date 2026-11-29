@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace CapsulDock.Services;
+
+/// <summary>Ярлык программы: в доке или в Launchpad.</summary>
+public sealed class AppItem
+{
+    /// <summary>Путь к .exe, .lnk, папке или любому файлу.</summary>
+    public string Path { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Аргументы запуска (необязательно).</summary>
+    public string Args { get; set; } = "";
+}
+
+/// <summary>Все настройки дока. Хранятся в %AppData%\CapsulDock\config.json.</summary>
+public sealed class DockConfig
+{
+    public List<AppItem> Pinned { get; set; } = new();
+    public List<AppItem> Launchpad { get; set; } = new();
+
+    public double IconSize { get; set; } = 52;
+    public bool Magnify { get; set; } = true;
+    public double MagnifyScale { get; set; } = 1.6;
+
+    public bool ShowClock { get; set; } = true;
+    public bool ShowWeather { get; set; } = true;
+    public bool ShowMusic { get; set; } = true;
+    public bool ShowSystem { get; set; } = true;
+
+    public string? WeatherCity { get; set; }
+    public double? WeatherLat { get; set; }
+    public double? WeatherLon { get; set; }
+
+    /// <summary>Резервировать место у нижнего края: развёрнутые окна не заходят под док.</summary>
+    public bool ReserveSpace { get; set; } = true;
+    /// <summary>Включать автоскрытие панели задач Windows, пока работает док.</summary>
+    public bool HideTaskbar { get; set; }
+    /// <summary>Прятать док, когда на экране полноэкранная игра или видео.</summary>
+    public bool HideInFullscreen { get; set; } = true;
+    public bool AutoStart { get; set; }
+
+    public bool FirstRunDone { get; set; }
+
+    // ---------- загрузка и сохранение ----------
+
+    [JsonIgnore]
+    public static string Folder { get; } = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CapsulDock");
+
+    private static string FilePath => System.IO.Path.Combine(Folder, "config.json");
+
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+
+    public static DockConfig Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<DockConfig>(File.ReadAllText(FilePath), Json) ?? new DockConfig();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+            // повреждённый файл сохраняем рядом, чтобы не потерять ярлыки окончательно
+            try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
+        }
+        return new DockConfig();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
+            File.Move(tmp, FilePath, true);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+}
+
+internal static class Log
+{
+    private static readonly object Gate = new();
+
+    public static void Error(Exception ex) => Write("ERROR " + ex);
+
+    public static void Write(string text)
+    {
+        try
+        {
+            lock (Gate)
+            {
+                Directory.CreateDirectory(DockConfig.Folder);
+                string path = System.IO.Path.Combine(DockConfig.Folder, "log.txt");
+                if (File.Exists(path) && new FileInfo(path).Length > 1_000_000) File.Delete(path);
+                File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}");
+            }
+        }
+        catch
+        {
+            // журнал не важнее работы дока
+        }
+    }
+}
