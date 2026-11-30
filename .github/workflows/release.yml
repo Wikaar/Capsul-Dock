@@ -51,6 +51,56 @@ jobs:
       - name: Publish
         run: dotnet publish src/CapsulDock/CapsulDock.csproj -c Release -r win-x64 --self-contained true -o publish
 
+      - name: Add ad blocker (uBlock Origin Lite, optional)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh release list -R uBlockOrigin/uBOL-home --limit 20 --json tagName -q '.[].tagName'
+          foreach ($t in $tags) {
+            gh release download $t -R uBlockOrigin/uBOL-home --pattern "*chromium*.zip" --output ubol.zip --clobber 2>$null
+            if (Test-Path ubol.zip) { Write-Host "uBOL $t"; break }
+          }
+          if (-not (Test-Path ubol.zip)) { throw "uBOL chromium package not found" }
+          Expand-Archive ubol.zip -DestinationPath publish/adblock -Force
+          Get-ChildItem -Recurse publish/adblock -Filter manifest.json
+
+      - name: Add HeadsetControl (headset battery, optional)
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # github.com/Sapd/HeadsetControl (GPL-3.0) — консольная программа рядом с островом, остров только читает её вывод.
+          # Берём только готовый консольный exe (headsetcontrol-windows-x86_64.exe), а не архив: в нём может быть установщик.
+          New-Item -ItemType Directory -Force -Path publish/headsetcontrol | Out-Null
+          $tags = gh release list -R Sapd/HeadsetControl --limit 10 --exclude-pre-releases --json tagName -q '.[].tagName'
+          foreach ($t in $tags) {
+            gh release download $t -R Sapd/HeadsetControl --pattern "headsetcontrol-windows-x86_64.exe" --output publish/headsetcontrol/headsetcontrol.exe --clobber 2>$null
+            if (Test-Path publish/headsetcontrol/headsetcontrol.exe) { Write-Host "HeadsetControl $t"; break }
+          }
+          if (-not (Test-Path publish/headsetcontrol/headsetcontrol.exe)) { throw "headsetcontrol-windows-x86_64.exe not found" }
+          # проверка: настоящий консольный HeadsetControl отвечает на --help и сразу выходит
+          $p = Start-Process publish/headsetcontrol/headsetcontrol.exe -ArgumentList "--help" -NoNewWindow -PassThru -RedirectStandardOutput hsc-help.txt
+          if (-not $p.WaitForExit(10000)) { $p.Kill(); Remove-Item -Recurse -Force publish/headsetcontrol; throw "headsetcontrol.exe is not a console tool" }
+          Get-Content hsc-help.txt -TotalCount 5
+
+      - name: Add Vosk model (voice assistant)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" -OutFile vosk.zip
+          Expand-Archive vosk.zip -DestinationPath vosk-tmp -Force
+          New-Item -ItemType Directory -Force -Path publish/vosk | Out-Null
+          Move-Item vosk-tmp/vosk-model-small-ru-0.22 publish/vosk/model
+          Get-ChildItem publish/vosk/model
+
+      - name: Check voice model is in the package
+        shell: pwsh
+        run: |
+          # без папки vosk\model Капсула в Доке не слышит микрофон
+          if (-not (Test-Path publish/vosk/model/am/final.mdl)) { throw "Vosk model missing in publish/vosk/model" }
+
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path publish/* -DestinationPath "CapsulDock-${{ needs.version.outputs.tag }}-win-x64.zip"
