@@ -1300,6 +1300,7 @@ public partial class PanelWindow : Window
         DownloadCardBox.IsChecked = s.DownloadFinishedCard;
         LoadVoiceSettings();
         LoadGoogleSettings();
+        NeuralCoreAudioBox.IsChecked = s.NeuralCoreAudio;
         VideoInIslandBox.IsChecked = s.VideoInIsland;
         VideoMiniBox.IsChecked = s.VideoStartMini;
         VideoAdBlockBox.IsChecked = s.VideoAdBlock;

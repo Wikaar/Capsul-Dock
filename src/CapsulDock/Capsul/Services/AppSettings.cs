@@ -157,6 +157,7 @@ public sealed class AppSettings
     public bool MusicYoutubeUsed { get; set; }
 
     // видео YouTube
+    public bool NeuralCoreAudio { get; set; } = true;   // окно Neural Core пульсирует в такт голосу Капсулки (анализ звука — только пока окно открыто)
     public bool VideoInIsland { get; set; } = true;   // «включи на ютубе …» — во встроенном плеере, а не в браузере
     public bool VideoStartMini { get; set; }          // новое видео сразу мини-плеером в углу
     public bool VideoAdBlock { get; set; } = true;    // блокировщик рекламы во встроенном браузере

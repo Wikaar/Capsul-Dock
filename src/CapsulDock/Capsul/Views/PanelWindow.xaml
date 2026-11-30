@@ -1424,6 +1424,25 @@
                             </StackPanel>
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="4,14,0,6">
+                            <TextBlock Text="NEURAL CORE — JARVIS" Style="{StaticResource SetGroup}"/>
+                            <ToggleButton x:Name="HelpCore" Style="{StaticResource HelpToggle}"/>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" TextWrapping="Wrap" Text="Отдельное окно с живым ядром Капсулки: в покое оно медленно дышит, когда слушает, думает и говорит — меняется, а во время ответа пульсирует в такт её голосу (Edge, Fish Audio, голос Windows и Gemini Live; микрофон и другие звуки ПК не учитываются). Открыть: здесь, правым кликом по капсуле или «Капсулка, покажи ядро». Закрыть: Esc или «Капсулка, закрой ядро». Звук разбирается только пока окно открыто."
+                                   Visibility="{Binding IsChecked, ElementName=HelpCore, Converter={StaticResource BoolToVis}}"/>
+                        <Border Style="{StaticResource SetCard}">
+                            <StackPanel>
+                        <CheckBox x:Name="NeuralCoreAudioBox" Style="{StaticResource SetCheck}" Click="NeuralCore_Changed">
+                            <StackPanel>
+                                <TextBlock Text="Пульсировать в такт голосу Капсулки" TextWrapping="Wrap"/>
+                                <TextBlock Text="Выключите, если нужно меньше движения: ядро останется живым, но без реакции на звук" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Style="{StaticResource SetButton}" Content="Открыть Neural Core" Click="NeuralCoreOpen_Click"/>
+                        </WrapPanel>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Margin="4,14,0,6">
                             <TextBlock Text="ВИДЕО YOUTUBE" Style="{StaticResource SetGroup}"/>
                             <ToggleButton x:Name="HelpVideo" Style="{StaticResource HelpToggle}"/>
                         </StackPanel>
