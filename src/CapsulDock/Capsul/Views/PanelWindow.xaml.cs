@@ -2373,6 +2373,11 @@ public partial class PanelWindow : Window
         VoiceFollowUpBox.IsChecked = s.VoiceFollowUp;
         VoiceAckBox.IsChecked = s.VoiceAcknowledge;
         VoiceGreetBox.IsChecked = s.VoiceGreet;
+        DuckMusicBox.IsChecked = s.DuckMusic;
+        DuckOthersBox.IsChecked = s.DuckOtherApps;
+        DuckLevelSlider.Value = s.DuckLevel;
+        DuckLevelText.Text = DuckLevelLabel(s.DuckLevel);
+        DuckOptions.IsEnabled = s.DuckMusic;
         VoiceHotkeyBox.Text = s.VoiceHotkey;
 
         FillVoicePicker(VoicePickButton, VoicePopup, VoicesPanel, SpeechService.Voices, s.VoiceName, id =>
@@ -2452,6 +2457,10 @@ public partial class PanelWindow : Window
         bool greet = VoiceGreetBox.IsChecked == true;
         if (greet && !s.VoiceGreet) App.Speech.PrecacheButler();
         s.VoiceGreet = greet;
+        s.DuckMusic = DuckMusicBox.IsChecked == true;
+        s.DuckOtherApps = DuckOthersBox.IsChecked == true;
+        DuckOptions.IsEnabled = s.DuckMusic;
+        if (!s.DuckMusic) App.Ducker.ReleaseNow();
         if (enable != s.VoiceEnabled)
         {
             s.VoiceEnabled = enable;
@@ -2461,6 +2470,17 @@ public partial class PanelWindow : Window
         }
         s.Save();
         UpdateVoiceStatus();
+    }
+
+    private static string DuckLevelLabel(double level) => level <= 0.001 ? "тишина" : $"{Math.Round(level * 100)}%";
+
+    private void DuckLevel_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (DuckLevelText == null) return;
+        DuckLevelText.Text = DuckLevelLabel(e.NewValue);
+        if (_loadingSettings || !IsLoaded) return;
+        App.Settings.DuckLevel = Math.Round(e.NewValue, 2);
+        App.Settings.Save();
     }
 
     private void VoiceHotkey_Click(object sender, RoutedEventArgs e)
