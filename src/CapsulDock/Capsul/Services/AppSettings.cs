@@ -129,6 +129,7 @@ public sealed class AppSettings
     public double VoiceVolume { get; set; } = 0.9;
     public bool VoiceFollowUp { get; set; } = true;
     public bool VoiceAcknowledge { get; set; } = true; // короткое «Есть, сэр» после команд без ответа
+    public bool VoiceGreet { get; set; } = true;       // на одно имя «Капсулка» — сразу «Слушаю, сэр» (из кэша) вместо звонка
 
     // Gemini Live — живой голосовой разговор вместо «распознать → ИИ → озвучить»
     public bool LiveEnabled { get; set; }
@@ -144,6 +145,7 @@ public sealed class AppSettings
     public string FishKeyProtected { get; set; } = "";
     public string FishVoiceId { get; set; } = "";
     public string FishModel { get; set; } = "s2.1-pro-free";
+    public string FishLatency { get; set; } = "balanced"; // normal — качество, balanced — быстрее, low — быстрее всего
     public string SettingsSection { get; set; } = "general"; // последний открытый раздел настроек
 
     // встроенная музыка: Яндекс Музыка, YouTube Music, Spotify
