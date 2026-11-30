@@ -172,10 +172,13 @@ public sealed class NeuralCoreControl : FrameworkElement, IDisposable
             new Point(cx, cy), baseRadius * 1.55, baseRadius * 1.55);
 
         double coreR = baseRadius * (0.105 + speech * 0.035);
-        dc.DrawEllipse(new RadialGradientBrush(
-            Color.FromArgb(245, 220, 250, 255),
-            Color.FromArgb(150, 42, 174, 255),
-            Color.FromArgb(0, 0, 70, 180)), null,
+        // WPF has no 3-colour RadialGradientBrush constructor: the same three colours as evenly spaced stops (compile fix only).
+        dc.DrawEllipse(new RadialGradientBrush(new GradientStopCollection
+        {
+            new GradientStop(Color.FromArgb(245, 220, 250, 255), 0.0),
+            new GradientStop(Color.FromArgb(150, 42, 174, 255), 0.5),
+            new GradientStop(Color.FromArgb(0, 0, 70, 180), 1.0),
+        }), null,
             new Point(cx, cy), coreR * 2.6, coreR * 2.6);
         dc.DrawEllipse(new SolidColorBrush(Color.FromArgb(230, 160, 238, 255)), null,
             new Point(cx, cy), coreR * 0.34, coreR * 0.34);
