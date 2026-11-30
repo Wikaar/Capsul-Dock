@@ -524,6 +524,7 @@ public static class App
         Spectrum.Dispose();
         Game?.Dispose();
         Tablet?.Dispose();
+        Views.NeuralCoreWindow.CloseIfOpen();
         Speech?.Stop();
         Ducker?.ReleaseNow(); // музыка не должна остаться тихой после выхода
         Voice?.Dispose();

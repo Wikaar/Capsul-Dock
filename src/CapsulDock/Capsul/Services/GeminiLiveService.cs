@@ -132,7 +132,8 @@ public sealed class GeminiLiveService : IDisposable
         {
             // по умолчанию 48 кГц стерео
         }
-        ISampleProvider sp = new VolumeSampleProvider(_play.ToSampleProvider())
+        // Neural Core: голос модели перехватывается здесь, до громкости и пересэмплирования (только копия, пока ядро открыто)
+        ISampleProvider sp = new VolumeSampleProvider(new AssistantAudioMeter.Tap(_play.ToSampleProvider()))
         {
             Volume = (float)Math.Clamp(App.Settings.VoiceVolume, 0.1, 1.0),
         };

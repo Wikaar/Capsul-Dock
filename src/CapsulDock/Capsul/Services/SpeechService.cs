@@ -48,6 +48,7 @@ public sealed class SpeechService
     private TaskCompletionSource<bool>? _playing;
     private CancellationTokenSource? _cts;
     private int _fileIndex;
+    private object? _meterClip; // фраза, которую сейчас разбирает Neural Core (null — ядро закрыто)
 
     public bool IsSpeaking { get; private set; }
     public string? LastError { get; private set; }
@@ -57,10 +58,12 @@ public sealed class SpeechService
     public SpeechService()
     {
         _player.MediaEnded += (_, _) => _playing?.TrySetResult(true);
+        _player.MediaOpened += (_, _) => AssistantAudioMeter.ClipStarted(_meterClip); // точный момент начала звука
         _player.MediaFailed += (_, e) =>
         {
             LastError = e.ErrorException?.Message;
             _playing?.TrySetResult(false);
+            AssistantAudioMeter.ReportError();
         };
     }
 
@@ -350,6 +353,8 @@ public sealed class SpeechService
             // плеер уже закрыт
         }
         _playing?.TrySetResult(false);
+        AssistantAudioMeter.ClipEnded(_meterClip);
+        _meterClip = null;
         if (IsSpeaking) SetSpeaking(false);
     }
 
@@ -518,19 +523,45 @@ public sealed class SpeechService
 
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _playing = done;
+        // Neural Core: копия тех же байтов разбирается в фоне, проигрывание её не ждёт (ядро закрыто — null, ничего не делается)
+        object? clip = AssistantAudioMeter.BeginClip(mp3);
+        _meterClip = clip;
         _player.Open(new Uri(file));
         _player.Volume = Math.Clamp(App.Settings.VoiceVolume, 0.1, 1.0);
         _player.Play();
-        using (token.Register(() => done.TrySetResult(false)))
+        AssistantAudioMeter.ClipStarted(clip);
+        try
         {
-            // страховка: если MediaEnded не пришёл, отпускаем через длину фразы с запасом
-            Task safety = Task.Delay(TimeSpan.FromSeconds(5 + mp3.Length / 6000.0), CancellationToken.None);
-            await Task.WhenAny(done.Task, safety);
+            using (token.Register(() => done.TrySetResult(false)))
+            {
+                // страховка: если MediaEnded не пришёл, отпускаем через длину фразы с запасом
+                Task safety = Task.Delay(TimeSpan.FromSeconds(5 + mp3.Length / 6000.0), CancellationToken.None);
+                await Task.WhenAny(done.Task, safety);
+            }
+        }
+        finally
+        {
+            AssistantAudioMeter.ClipEnded(clip);
+            if (ReferenceEquals(_meterClip, clip)) _meterClip = null;
         }
         _player.Close();
     }
 
     // ---------- запасной голос Windows ----------
+
+    /// <summary>Все байты потока WinRT (wav синтезатора) — для разбора в Neural Core.</summary>
+    private static async Task<byte[]> ReadAllAsync(Windows.Storage.Streams.IRandomAccessStream stream)
+    {
+        using (stream)
+        {
+            uint size = (uint)Math.Min(stream.Size, 64UL * 1024 * 1024);
+            using var reader = new Windows.Storage.Streams.DataReader(stream.GetInputStreamAt(0));
+            uint loaded = await reader.LoadAsync(size);
+            var bytes = new byte[loaded];
+            reader.ReadBytes(bytes);
+            return bytes;
+        }
+    }
 
     private static async Task SpeakWindowsAsync(string text, CancellationToken token)
     {
@@ -547,19 +578,34 @@ public sealed class SpeechService
             if (voice == null) return; // русского голоса в Windows нет — ответ всё равно виден в капсуле
             synth.Voice = voice;
             using var stream = await synth.SynthesizeTextToStreamAsync(text);
+            // Neural Core: wav синтезатора читаем через отдельную копию потока, плеер её не видит
+            object? clip = AssistantAudioMeter.BeginClip(() => ReadAllAsync(stream.CloneStream()));
             using var player = new Windows.Media.Playback.MediaPlayer();
             var done = new TaskCompletionSource<bool>();
             player.MediaEnded += (_, _) => done.TrySetResult(true);
-            player.MediaFailed += (_, _) => done.TrySetResult(false);
+            player.MediaFailed += (_, _) =>
+            {
+                done.TrySetResult(false);
+                AssistantAudioMeter.ReportError();
+            };
             player.Source = Windows.Media.Core.MediaSource.CreateFromStream(stream, stream.ContentType);
             player.Play();
-            using (token.Register(() => done.TrySetResult(false)))
-                await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(3 + text.Length / 8.0)));
+            AssistantAudioMeter.ClipStarted(clip);
+            try
+            {
+                using (token.Register(() => done.TrySetResult(false)))
+                    await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(3 + text.Length / 8.0)));
+            }
+            finally
+            {
+                AssistantAudioMeter.ClipEnded(clip);
+            }
             player.Pause();
         }
         catch (Exception ex)
         {
             App.LogError(ex);
+            AssistantAudioMeter.ReportError();
         }
     }
 }

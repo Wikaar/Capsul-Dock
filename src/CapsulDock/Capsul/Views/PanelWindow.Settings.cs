@@ -47,6 +47,17 @@ public partial class PanelWindow
         SettingsScroll.ScrollToTop();
     }
 
+    // ---------- Neural Core ----------
+
+    private void NeuralCore_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        App.Settings.NeuralCoreAudio = NeuralCoreAudioBox.IsChecked == true;
+        App.Settings.Save();
+    }
+
+    private void NeuralCoreOpen_Click(object sender, RoutedEventArgs e) => NeuralCoreWindow.Open();
+
     // ---------- видео YouTube ----------
 
     private async void Video_Changed(object sender, RoutedEventArgs e)

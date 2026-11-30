@@ -682,6 +682,7 @@ public sealed partial class VoiceService : IDisposable
     {
         if (!ReferenceEquals(_live, live) || _liveFallingBack) return;
         _liveFallingBack = true;
+        AssistantAudioMeter.ReportError(); // Neural Core ненадолго показывает сбой
         bool quota = message.Contains("quota", StringComparison.OrdinalIgnoreCase) || message.Contains("billing", StringComparison.OrdinalIgnoreCase)
                      || message.Contains("exhausted", StringComparison.OrdinalIgnoreCase);
         // нет квоты — это не на минуту: не мучаем пользователя каждые 10 минут

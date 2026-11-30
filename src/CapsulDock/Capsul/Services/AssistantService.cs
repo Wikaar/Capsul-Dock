@@ -374,6 +374,17 @@ public sealed partial class AssistantService
             App.Notes.Save();
             return new AssistantReply("Записал.", Silent: true);
         }
+        // окно JARVIS Neural Core
+        if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|джарвиса|джарвис|jarvis|neural core)$")).Success)
+        {
+            bool open = m.Groups[1].Value is "открой" or "покажи" or "включи";
+            System.Windows.Application.Current.Dispatcher.Invoke(() =>
+            {
+                if (open) Views.NeuralCoreWindow.Open();
+                else Views.NeuralCoreWindow.CloseIfOpen();
+            });
+            return new AssistantReply(open ? "Ядро на экране, сэр." : "", Silent: !open);
+        }
         if ((m = Regex.Match(t, @"^(открой|покажи)\s+(центр управления|настройки острова|настройки|заметки|буфер обмена|погоду|систему)$")).Success)
         {
             string tab = m.Groups[2].Value switch
