@@ -6,7 +6,7 @@ using System.Windows.Media;
 namespace WikarIsland.Controls;
 
 /// <summary>
-/// Native WPF procedural renderer for the JARVIS Neural Core.
+/// Native WPF procedural renderer for the Capsul Neural Core.
 /// No bitmap, GIF, external 3D engine, WebView, or network dependency.
 /// Add this file to the existing WPF project and host it as a FrameworkElement.
 /// </summary>

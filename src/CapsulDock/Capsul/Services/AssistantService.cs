@@ -374,8 +374,8 @@ public sealed partial class AssistantService
             App.Notes.Save();
             return new AssistantReply("Записал.", Silent: true);
         }
-        // окно JARVIS Neural Core
-        if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|джарвиса|джарвис|jarvis|neural core)$")).Success)
+        // окно Neural Core Капсуля
+        if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|капсуля|капсуль|neural core)$")).Success)
         {
             bool open = m.Groups[1].Value is "открой" or "покажи" or "включи";
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
