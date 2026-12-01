@@ -1300,6 +1300,12 @@ public partial class PanelWindow : Window
         BatteryVoiceBox.IsEnabled = s.BatteryEnabled;
         DownloadsBox.IsChecked = s.DownloadsInPill;
         DownloadCardBox.IsChecked = s.DownloadFinishedCard;
+        WatchClaudeBox.IsChecked = s.WatchClaude;
+        WatchClaudeCpuBox.IsChecked = s.WatchClaudeCpu;
+        WatchDownloadsBox.IsChecked = s.WatchDownloads;
+        NewsBriefBox.IsChecked = s.NewsBrief;
+        NewsTimeBox.Text = s.NewsBriefTime;
+        NewsTopicsBox.Text = s.NewsTopics;
         LoadVoiceSettings();
         LoadGoogleSettings();
         NeuralCoreAudioBox.IsChecked = s.NeuralCoreAudio;
@@ -1377,6 +1383,14 @@ public partial class PanelWindow : Window
         BatteryVoiceBox.IsEnabled = battery;
         s.DownloadsInPill = DownloadsBox.IsChecked == true;
         s.DownloadFinishedCard = DownloadCardBox.IsChecked == true;
+        s.WatchClaude = WatchClaudeBox.IsChecked == true;
+        s.WatchClaudeCpu = WatchClaudeCpuBox.IsChecked == true;
+        s.WatchDownloads = WatchDownloadsBox.IsChecked == true;
+        s.NewsBrief = NewsBriefBox.IsChecked == true;
+        if (TimeSpan.TryParse(NewsTimeBox.Text.Trim(), out TimeSpan briefAt) && briefAt < TimeSpan.FromDays(1))
+            s.NewsBriefTime = briefAt.ToString(@"hh\:mm");
+        NewsTimeBox.Text = s.NewsBriefTime;
+        s.NewsTopics = NewsTopicsBox.Text.Trim();
         if (!s.GameHud) App.Game.End();
 
         s.Save();
