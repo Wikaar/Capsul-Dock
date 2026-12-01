@@ -207,7 +207,7 @@ public sealed class DockWindow : Window
     }
 
     /// <summary>Глаза Капсулы в этой панели.</summary>
-    public DockEyes? Eyes => _eyesTile;
+    internal DockEyes? Eyes => _eyesTile;
 
     public bool IsPrimary => _monitor.Primary;
 
