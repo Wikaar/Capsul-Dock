@@ -12,7 +12,7 @@ namespace WikarIsland.Services;
 
 /// <summary>Расход одного ответа Claude: токены (вход без кэша, выход, чтение и запись кэша) и заголовки лимитов.</summary>
 public sealed record ClaudeCallUsage(string Model, long Input, long Output, long CacheRead, long CacheWrite5m, long CacheWrite1h,
-    IReadOnlyDictionary<string, string> RateLimits);
+    IReadOnlyDictionary<string, string> RateLimits, int WebSearches = 0);
 
 /// <summary>
 /// Claude через родной Messages API (а не OpenAI-совместимый слой): только так работает кэш промпта
@@ -53,12 +53,13 @@ public sealed partial class AssistantService
         else if (usage["cache_creation_input_tokens"] != null) w5 = Num(usage["cache_creation_input_tokens"]);
     }
 
-    private static void ReportUsage(string model, long input, long output, long read, long w5, long w1, Dictionary<string, string> limits)
+    private static void ReportUsage(string model, long input, long output, long read, long w5, long w1, Dictionary<string, string> limits,
+        int searches = 0)
     {
-        if (input + output + read + w5 + w1 == 0) return;
+        if (input + output + read + w5 + w1 + searches == 0) return;
         try
         {
-            ClaudeUsage?.Invoke(new ClaudeCallUsage(model, input, output, read, w5, w1, limits));
+            ClaudeUsage?.Invoke(new ClaudeCallUsage(model, input, output, read, w5, w1, limits, searches));
         }
         catch (Exception ex)
         {

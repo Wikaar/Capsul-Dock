@@ -133,7 +133,7 @@ public static class ClaudeUsage
         var s = new ClaudeStats
         {
             Input = u.Input, Output = u.Output, CacheRead = u.CacheRead, CacheWrite = u.CacheWrite5m + u.CacheWrite1h,
-            Cost = Cost(u.Model, u.Input, u.Output, u.CacheRead, u.CacheWrite5m, u.CacheWrite1h), Calls = 1,
+            Cost = Cost(u.Model, u.Input, u.Output, u.CacheRead, u.CacheWrite5m, u.CacheWrite1h) + u.WebSearches * 0.01, Calls = 1, // поиск — $0.01 за запрос
         };
         bool warn, first;
         double remaining;
