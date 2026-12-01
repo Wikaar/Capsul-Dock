@@ -113,10 +113,20 @@ public sealed class NeuralCoreWindow : Window
         {
             if (e.ClickCount == 2)
             {
+                _clickTimer.Stop(); // двойной щелчок — развернуть, а не прервать
                 ToggleMaximize();
                 return;
             }
-            if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+            if (e.ButtonState != MouseButtonState.Pressed) return;
+            double left = Left, top = Top;
+            DragMove(); // держит до отпускания кнопки
+            // окно не сдвинули — это нажатие на ядро: прерываем разговор (если второго щелчка не будет)
+            if (Math.Abs(Left - left) < 2 && Math.Abs(Top - top) < 2) _clickTimer.Start();
+        };
+        _clickTimer.Tick += (_, _) =>
+        {
+            _clickTimer.Stop();
+            InterruptVoice();
         };
 
         var minimize = new MenuItem { Header = "Свернуть" };
@@ -132,6 +142,18 @@ public sealed class NeuralCoreWindow : Window
         menu.Items.Add(close);
         menu.Opened += (_, _) => maximize.Header = WindowState == WindowState.Maximized ? "Восстановить" : "Развернуть";
         ContextMenu = menu;
+    }
+
+    /// <summary>Одиночный щелчок ждёт, не будет ли второго (двойной — развернуть окно).</summary>
+    private readonly System.Windows.Threading.DispatcherTimer _clickTimer =
+        new() { Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime) };
+
+    /// <summary>Нажатие на ядро: Капсулка замолкает и перестаёт слушать — снова ждёт слово «Капсулка».</summary>
+    private static void InterruptVoice()
+    {
+        if (App.Voice.State is VoiceState.Off or VoiceState.Waiting) return;
+        App.LogVoice("Ядро: прервано нажатием");
+        App.Voice.Cancel();
     }
 
     private void ToggleMaximize() =>
