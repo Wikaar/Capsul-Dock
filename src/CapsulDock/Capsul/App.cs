@@ -46,6 +46,18 @@ public static class App
     /// <summary>Ядро запущено (до этого окна Капсулы ещё не созданы).</summary>
     public static bool Started { get; private set; }
 
+    /// <summary>
+    /// Капсула внутри Capsul Dock без своей пилюли сверху экрана: её место — глаза в доке. Пилюля остаётся только
+    /// карточкой событий над глазами (уведомления, таймер, запись, громкость, смена трека, загрузки), голос — в окне ядра.
+    /// </summary>
+    public static bool DockMode { get; set; }
+
+    /// <summary>Где в доке глаза (DIP, координаты экрана): от них открывается панель и над ними всплывает карточка.</summary>
+    public static Func<Rect?>? DockAnchor { get; set; }
+
+    /// <summary>Поменялись настройки капсулы (стиль глаз и т. п.) — док обновляет свои глаза.</summary>
+    public static Action? EyesChanged { get; set; }
+
     /// <summary>Выход из программы целиком — его выполняет док (вернуть панель задач, убрать трей и т. д.).</summary>
     public static Action? QuitRequested { get; set; }
 
@@ -337,6 +349,12 @@ public static class App
         {
             Pill.UpdateVoice();
             Panel.UpdateVoiceStatus();
+            // в доке Капсулка отвечает в окне ядра: открываем его на «Капсулка», не забирая фокус, и не закрываем
+            if (DockMode && Settings.NeuralCoreAutoOpen && Voice.State == VoiceState.Listening)
+                Pill.Dispatcher.BeginInvoke(() =>
+                {
+                    if (!NeuralCoreWindow.IsOpen) NeuralCoreWindow.Open(activate: false);
+                });
         };
         if (Settings.VoiceEnabled) AppIndex.BuildInBackground(); // чтобы первая «запусти …» не ждала сканирования
         Safe("приглушение музыки", Ducker.Start);

@@ -436,9 +436,39 @@ public partial class App : Application
     /// Запуск Капсулы внутри дока. Если рядом работает сама Капсула (WikarIsland.exe) — ждём, пока её закроют:
     /// две капсулы сразу — это две пилюли, два микрофона на «Капсулку» и общие горячие клавиши.
     /// </summary>
+    /// <summary>Глаза, по которым кликнули последними: панель Капсулы и карточки событий — у них.</summary>
+    internal static DockEyes? LastEyes { get; set; }
+
+    internal static void EyesClicked(DockEyes eyes)
+    {
+        LastEyes = eyes;
+        if (!WikarIsland.App.Started) return; // ждём, пока закроют саму Капсулу
+        WikarIsland.App.Panel.TogglePill();
+    }
+
+    /// <summary>Глаза для панели и карточки: последние нажатые, иначе на основном мониторе, иначе любые.</summary>
+    private static Rect? EyesAnchor()
+    {
+        DockWindow? dock = Docks.FirstOrDefault(d => LastEyes != null && ReferenceEquals(d.Eyes, LastEyes) && d.IsVisible);
+        Rect? r = dock?.EyesAnchor();
+        if (r != null) return r;
+        foreach (DockWindow d in Docks.OrderByDescending(d => d.IsPrimary))
+        {
+            if (d.IsVisible && d.EyesAnchor() is Rect rect) return rect;
+        }
+        return null;
+    }
+
     private static void StartCapsul()
     {
         WikarIsland.App.QuitRequested = Quit;
+        // своей пилюли сверху экрана у Капсулы в доке нет: её место — глаза в доке, голос — в окне ядра
+        WikarIsland.App.DockMode = true;
+        WikarIsland.App.DockAnchor = EyesAnchor;
+        WikarIsland.App.EyesChanged = () =>
+        {
+            foreach (DockWindow d in Docks) d.Eyes?.ApplyStyle();
+        };
         if (!CapsulRunning())
         {
             WikarIsland.App.Start();

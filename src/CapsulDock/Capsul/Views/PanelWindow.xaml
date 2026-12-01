@@ -1450,6 +1450,17 @@
                                 <TextBlock Text="Выключите, если нужно меньше движения: ядро останется живым, но без реакции на звук" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                             </StackPanel>
                         </CheckBox>
+                        <CheckBox x:Name="NeuralCoreAutoOpenBox" Style="{StaticResource SetCheck}" Click="NeuralCore_Changed" Margin="0,6,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Открывать ядро на «Капсулка»" TextWrapping="Wrap"/>
+                                <TextBlock Text="Окно появляется само, не забирая фокус, и остаётся открытым. Текст запроса и ответа не показывается — только ядро" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                            </StackPanel>
+                        </CheckBox>
+                        <TextBlock Text="Пока Капсулка отвечает, за ядром:" Margin="0,10,0,4" Foreground="{DynamicResource ThF_FF8C8C97}" FontSize="12"/>
+                        <RadioButton x:Name="CoreFxRain" Content="зелёный дождь Матрицы" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
+                        <RadioButton x:Name="CoreFxRainCore" Content="дождь в цвете ядра" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
+                        <RadioButton x:Name="CoreFxRing" Content="кольца символов вокруг ядра" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
+                        <RadioButton x:Name="CoreFxOff" Content="ничего — только ядро" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
                         <WrapPanel Margin="0,6,0,0">
                             <Button Style="{StaticResource SetButton}" Content="Открыть Neural Core" Click="NeuralCoreOpen_Click"/>
                         </WrapPanel>
