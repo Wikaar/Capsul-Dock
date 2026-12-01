@@ -94,6 +94,7 @@ public partial class App : Application
         Config = DockConfig.Load();
         if (!Config.FirstRunDone) FirstRun();
         Migrate();
+        ClaudeUsage.Init();
 
         Weather = new WeatherService();
         Media = new MediaService();
@@ -112,6 +113,8 @@ public partial class App : Application
         CreateTray();
         ListenForSecondInstance();
         StartCapsul();
+        // Claude выбран мозгом, но ещё не отвечал — плитка расхода появляется сразу, а не после первого ответа
+        if (Config.ShowClaudeUsage && ClaudeUsage.Total.Calls == 0 && ClaudeUsage.InUse) RebuildDocks();
 
         // подключили или отключили монитор — панели появляются и исчезают сами
         DisplayDebounce.Tick += (_, _) =>

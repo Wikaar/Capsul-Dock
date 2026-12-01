@@ -39,6 +39,10 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Check("Раскладка, сеть и громкость", C.ShowStatus, v => { C.ShowStatus = v; ApplyDock(); }));
         p.Children.Add(Check("Музыка (что играет сейчас)", C.ShowMusic, v => { C.ShowMusic = v; ApplyDock(); }));
 
+        p.Children.Add(Section("Расход Claude API"));
+        p.Children.Add(Check("Плитка расхода Claude в доке (когда Claude — мозг Капсулы)", C.ShowClaudeUsage, v => { C.ShowClaudeUsage = v; ApplyDock(); }));
+        p.Children.Add(ClaudeSettings());
+
         p.Children.Add(Section("Панель на мониторах"));
         List<MonitorInfo> monitors = Monitors.All();
         foreach (MonitorInfo m in monitors)
@@ -118,6 +122,105 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Hint($"Capsul Dock {version?.ToString(3)} · github.com/Wikaar/Capsul-Dock"));
 
         Body.Content = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    /// <summary>Пополнение, порог голосового предупреждения, Admin-ключ для сверки.</summary>
+    private static FrameworkElement ClaudeSettings()
+    {
+        var box = new StackPanel();
+        var status = Hint("");
+
+        TextBox Field(string value) => new()
+        {
+            Text = value, Width = 120, HorizontalAlignment = HorizontalAlignment.Left,
+            Style = (Style)Application.Current.Resources["GlassTextBox"],
+        };
+        static bool Money(string text, out double v) =>
+            double.TryParse(text.Replace(',', '.').Replace("$", "").Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out v) && v >= 0;
+
+        var topUp = Field(App.Config.ClaudeTopUp > 0 ? App.Config.ClaudeTopUp.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "");
+        var saveTopUp = ActionButton("Пополнил — считать заново");
+        saveTopUp.Click += (_, _) =>
+        {
+            if (!Money(topUp.Text, out double v)) { status.Text = "Сумма — число, например 10 или 10.50."; return; }
+            ClaudeUsage.SetTopUp(v);
+            status.Text = v > 0 ? $"Остаток считаю от ${v:0.00} с этой минуты." : "Остаток не считаю.";
+        };
+        box.Children.Add(Row("Сумма пополнения, $", topUp, saveTopUp));
+
+        var warn = Field(App.Config.ClaudeWarnBelow.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+        var saveWarn = ActionButton("Сохранить");
+        saveWarn.Click += (_, _) =>
+        {
+            if (!Money(warn.Text, out double v)) { status.Text = "Порог — число, например 1."; return; }
+            App.Config.ClaudeWarnBelow = v;
+            App.Config.Save();
+            ClaudeUsage.ThresholdChanged();
+            status.Text = $"Капсула скажет, когда останется меньше ${v:0.00}.";
+        };
+        box.Children.Add(Row("Предупредить ниже, $", warn, saveWarn));
+
+        box.Children.Add(Hint("Остаток — оценка: сумма пополнения минус расход, посчитанный Доком по ценам моделей. " +
+                              "Расход с других программ и с этого же ключа вне Дока сюда не попадает."));
+
+        var admin = new PasswordBox
+        {
+            Password = App.Config.ClaudeAdminKey, Width = 220, HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(6, 4, 6, 4),
+        };
+        var keyName = Field(App.Config.ClaudeKeyName);
+        var saveAdmin = ActionButton("Сохранить и сверить");
+        saveAdmin.Click += async (_, _) =>
+        {
+            App.Config.ClaudeAdminKey = admin.Password;
+            App.Config.ClaudeKeyName = keyName.Text.Trim().Length > 0 ? keyName.Text.Trim() : "Capsul";
+            App.Config.Save();
+            status.Text = "Сверяю…";
+            status.Text = await ClaudeUsage.SyncAsync();
+        };
+        box.Children.Add(Row("Admin-ключ (необяз.)", admin, null));
+        box.Children.Add(Row("Имя ключа Капсулы", keyName, saveAdmin));
+        box.Children.Add(Hint("Admin-ключ (sk-ant-admin01-…) создаётся в консоли Anthropic → Admin keys. Раз в день Док берёт " +
+                              "из отчёта Anthropic расход ключа с этим именем за месяц и поправляет свой счёт. Без него всё считается локально."));
+
+        var reset = ActionButton("Обнулить счётчики токенов");
+        reset.HorizontalAlignment = HorizontalAlignment.Left;
+        reset.Margin = new Thickness(0, 8, 0, 0);
+        reset.Click += (_, _) =>
+        {
+            ClaudeUsage.ResetCounters();
+            status.Text = "Счётчики за день, месяц и всего обнулены (остаток не тронут).";
+        };
+        box.Children.Add(reset);
+        box.Children.Add(status);
+        return box;
+    }
+
+    private static Button ActionButton(string text) => new()
+    {
+        Content = text,
+        Style = (Style)Application.Current.Resources["PillButton"],
+        Margin = new Thickness(8, 0, 0, 0),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    private static FrameworkElement Row(string title, FrameworkElement field, FrameworkElement? action)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
+        var name = new TextBlock { Text = title, Width = 150, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        DockPanel.SetDock(name, Dock.Left);
+        row.Children.Add(name);
+        if (action != null)
+        {
+            DockPanel.SetDock(action, Dock.Right);
+            row.Children.Add(action);
+        }
+        field.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(field);
+        row.LastChildFill = false;
+        DockPanel.SetDock(field, Dock.Left);
+        return row;
     }
 
     private static void ApplyDock()

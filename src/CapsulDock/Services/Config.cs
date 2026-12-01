@@ -87,6 +87,40 @@ public sealed class DockConfig
 
     public bool FirstRunDone { get; set; }
 
+    // ---------- расход Claude API ----------
+
+    /// <summary>Плитка расхода Claude справа в доке.</summary>
+    public bool ShowClaudeUsage { get; set; } = true;
+    /// <summary>Сколько положили на баланс Anthropic, $ (0 — остаток не считаем).</summary>
+    public double ClaudeTopUp { get; set; }
+    /// <summary>Голосом предупредить, когда остаток ниже, $.</summary>
+    public double ClaudeWarnBelow { get; set; } = 1;
+    /// <summary>Admin-ключ (sk-ant-admin01-…) для ежедневной сверки, зашифрован DPAPI.</summary>
+    public string ClaudeAdminKeyProtected { get; set; } = "";
+    /// <summary>Имя API-ключа Капсулы в консоли Anthropic — по нему сверка.</summary>
+    public string ClaudeKeyName { get; set; } = "Capsul";
+
+    [JsonIgnore]
+    public string ClaudeAdminKey
+    {
+        get
+        {
+            if (ClaudeAdminKeyProtected.Length == 0) return "";
+            try
+            {
+                return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
+                    Convert.FromBase64String(ClaudeAdminKeyProtected), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
+            }
+            catch
+            {
+                return "";
+            }
+        }
+        set => ClaudeAdminKeyProtected = string.IsNullOrWhiteSpace(value) ? "" : Convert.ToBase64String(
+            System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(value.Trim()), null,
+                System.Security.Cryptography.DataProtectionScope.CurrentUser));
+    }
+
     // ---------- загрузка и сохранение ----------
 
     [JsonIgnore]
