@@ -486,3 +486,181 @@ public sealed class StatusWidget : WidgetTile
         catch (Exception ex) { Log.Error(ex); }
     }
 }
+
+// =====================================================================================
+// Расход Claude API
+// =====================================================================================
+
+/// <summary>
+/// «Claude · сегодня $0.12 · месяц $1.80» и строка «осталось ≈ $8.20» с полоской остатка.
+/// По нажатию — подробности: токены по периодам, последний ответ, лимиты в минуту, сверка.
+/// </summary>
+public sealed class ClaudeUsageWidget : WidgetTile
+{
+    private readonly TextBlock _top;
+    private readonly TextBlock _bottom;
+    private readonly Border _bar;
+    private readonly Border _barFill;
+
+    public ClaudeUsageWidget(double baseSize) : base(baseSize, 4.8)
+    {
+        _top = Text("", baseSize * 0.2, weight: FontWeights.SemiBold);
+        _bottom = Text("", baseSize * 0.19, sub: true);
+        _top.TextTrimming = _bottom.TextTrimming = TextTrimming.CharacterEllipsis;
+        _barFill = new Border { CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Background = Res<Brush>("AccentBrush") };
+        _bar = new Border
+        {
+            Height = Math.Max(3, baseSize * 0.06),
+            CornerRadius = new CornerRadius(2),
+            Background = Res<Brush>("TileHoverBrush"),
+            Margin = new Thickness(0, baseSize * 0.06, 0, 0),
+            Child = _barFill,
+        };
+        _bar.SizeChanged += (_, _) => Update();
+        Child = new StackPanel
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(baseSize * 0.18, 0, baseSize * 0.18, 0),
+            Children = { _top, _bottom, _bar },
+        };
+        ClaudeUsage.Changed += Update;
+        Update();
+    }
+
+    public override void Detach()
+    {
+        base.Detach();
+        ClaudeUsage.Changed -= Update;
+    }
+
+    private void Update()
+    {
+        ClaudeStats today = ClaudeUsage.Today, month = ClaudeUsage.Month;
+        _top.Text = $"Claude · сегодня {ClaudeUsage.Money(today.Cost)} · месяц {ClaudeUsage.Money(month.Cost)}";
+        double? left = ClaudeUsage.Remaining;
+        double topUp = App.Config.ClaudeTopUp;
+        if (left is double l && topUp > 0)
+        {
+            _bottom.Text = $"осталось ≈ {ClaudeUsage.Money(Math.Max(0, l))} из {ClaudeUsage.Money(topUp)}";
+            double share = Math.Clamp(l / topUp, 0, 1);
+            _bar.Visibility = Visibility.Visible;
+            _barFill.Width = _bar.ActualWidth * share;
+            _barFill.Background = l < App.Config.ClaudeWarnBelow ? new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C)) : Res<Brush>("AccentBrush");
+        }
+        else
+        {
+            _bottom.Text = "сумма пополнения не указана — настройки";
+            _bar.Visibility = Visibility.Collapsed;
+        }
+        ClaudeLastCall? last = ClaudeUsage.Last;
+        ToolTip = last == null ? "Расход Claude API" : $"Последний ответ: {last.Model}, {ClaudeUsage.TokenLine(last.Stats)}, {ClaudeUsage.Money(last.Stats.Cost)}";
+    }
+
+    protected override UIElement BuildPopup()
+    {
+        var p = new StackPanel { Width = 340 };
+        p.Children.Add(Text("Расход Claude API", 15, weight: FontWeights.SemiBold));
+
+        double? left = ClaudeUsage.Remaining;
+        if (left is double l)
+            p.Children.Add(Line($"Осталось ≈ {ClaudeUsage.Money(Math.Max(0, l))} из {ClaudeUsage.Money(App.Config.ClaudeTopUp)}"
+                                + $" · предупрежу ниже {ClaudeUsage.Money(App.Config.ClaudeWarnBelow)}", true));
+
+        AddPeriod(p, "Сегодня", ClaudeUsage.Today);
+        AddPeriod(p, "Месяц", ClaudeUsage.Month);
+        AddPeriod(p, "Всего", ClaudeUsage.Total);
+
+        ClaudeLastCall? last = ClaudeUsage.Last;
+        p.Children.Add(Header("Последний ответ"));
+        p.Children.Add(last == null
+            ? Line("Ещё не было", true)
+            : Line($"{last.Model} · {last.At:HH:mm:ss} · {ClaudeUsage.Money(last.Stats.Cost)}\n{ClaudeUsage.TokenLine(last.Stats)}"
+                   + $" (кэш: чтение {ClaudeUsage.Tokens(last.Stats.CacheRead)}, запись {ClaudeUsage.Tokens(last.Stats.CacheWrite)})", true));
+
+        p.Children.Add(Header("Лимиты в минуту"));
+        p.Children.Add(Line(RateLimitText(), true));
+
+        var (at, error, serverMonth, configured) = ClaudeUsage.SyncState;
+        p.Children.Add(Header("Сверка с Anthropic"));
+        p.Children.Add(Line(!configured ? "Без Admin-ключа — считаю только локально."
+            : error != null ? $"Не удалась ({at:dd.MM HH:mm}): {error}"
+            : at == null ? "Ещё не было — раз в день."
+            : $"{at:dd.MM HH:mm}: по ключу «{App.Config.ClaudeKeyName}» за месяц до вчера {ClaudeUsage.Money(serverMonth)}", true));
+
+        var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+        if (configured)
+        {
+            Button sync = Pill("Сверить сейчас", () => { });
+            sync.Click += async (_, _) =>
+            {
+                sync.Content = "Сверяю…";
+                sync.IsEnabled = false;
+                await ClaudeUsage.SyncAsync();
+                if (IsPopupOpen) OpenPopup(); // перерисовать с новыми цифрами
+            };
+            buttons.Children.Add(sync);
+        }
+        buttons.Children.Add(Pill("Настройки…", () => App.ShowSettings(), close: true));
+        buttons.Children.Add(Pill("Консоль Anthropic", () => Shell("https://platform.claude.com/settings/billing"), close: true));
+        p.Children.Add(buttons);
+        return p;
+    }
+
+    private static void AddPeriod(Panel p, string title, ClaudeStats s)
+    {
+        p.Children.Add(Header($"{title} · {ClaudeUsage.Money(s.Cost)} · ответов {s.Calls}"));
+        p.Children.Add(Line(ClaudeUsage.TokenLine(s), true));
+    }
+
+    private static TextBlock Header(string text)
+    {
+        var t = Text(text, 13, weight: FontWeights.SemiBold);
+        t.Margin = new Thickness(0, 10, 0, 0);
+        return t;
+    }
+
+    private static TextBlock Line(string text, bool sub)
+    {
+        var t = Text(text, 12.5, sub);
+        t.TextWrapping = TextWrapping.Wrap;
+        t.Margin = new Thickness(0, 2, 0, 0);
+        return t;
+    }
+
+    /// <summary>Остатки из заголовков anthropic-ratelimit-*: запросы, входные и выходные токены, время сброса.</summary>
+    private static string RateLimitText()
+    {
+        var h = ClaudeUsage.RateLimits;
+        if (h.Count == 0) return "Появятся после первого ответа Claude.";
+        string Row(string name, string key, bool tokens)
+        {
+            if (!h.TryGetValue(key + "-remaining", out string? rem)) return "";
+            h.TryGetValue(key + "-limit", out string? lim);
+            string Fmt(string? v) => tokens && long.TryParse(v, out long n) ? ClaudeUsage.Tokens(n) : v ?? "?";
+            string reset = h.TryGetValue(key + "-reset", out string? r) && DateTime.TryParse(r, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime t)
+                ? " · сброс " + t.ToLocalTime().ToString("HH:mm:ss") : "";
+            return $"{name}: {Fmt(rem)} из {Fmt(lim)}{reset}\n";
+        }
+        string text = Row("Запросы", "requests", false) + Row("Вход", "input-tokens", true) + Row("Выход", "output-tokens", true);
+        if (text.Length == 0) text = Row("Токены", "tokens", true);
+        string age = ClaudeUsage.RateLimitsAt is DateTime at ? $"(на {at:HH:mm:ss})" : "";
+        return (text.TrimEnd() + "\n" + age).Trim();
+    }
+
+    private Button Pill(string text, Action click, bool close = false)
+    {
+        var b = new Button { Content = text, Style = Res<Style>("PillButton"), Margin = new Thickness(0, 0, 6, 6) };
+        b.Click += (_, _) =>
+        {
+            if (close) ClosePopup();
+            click();
+        };
+        return b;
+    }
+
+    private static void Shell(string what)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(what) { UseShellExecute = true }); }
+        catch (Exception ex) { Log.Error(ex); }
+    }
+}

@@ -200,6 +200,7 @@ public sealed class DockWindow : Window
             first = false;
         }
         if (App.Config.ShowStatus) AddWidget(new StatusWidget(Base, this), separatorBefore: first);
+        if (App.Config.ShowClaudeUsage && ClaudeUsage.InUse) AddWidget(new ClaudeUsageWidget(Base), separatorBefore: true);
 
         Height = Base * Math.Max(1, MaxScale) + DotArea + Pad * 2 + BottomGap + 12;
         if (_hwnd != IntPtr.Zero) Reposition();
