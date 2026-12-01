@@ -1014,7 +1014,7 @@ public partial class PillWindow : Window
         var center = new MenuItem { Header = "Вернуть по центру сверху" };
         center.Click += (_, _) => ResetPosition();
 
-        var core = new MenuItem { Header = "Neural Core (JARVIS)" };
+        var core = new MenuItem { Header = "Neural Core (Капсуль)" };
         core.Click += (_, _) => NeuralCoreWindow.Toggle();
 
         var settings = new MenuItem { Header = "Настройки" };
@@ -1033,7 +1033,7 @@ public partial class PillWindow : Window
         menu.Opened += (_, _) =>
         {
             lockItem.Header = App.Settings.Unlocked ? "Закрепить здесь" : "Открепить и переместить";
-            core.Header = NeuralCoreWindow.IsOpen ? "Закрыть Neural Core" : "Neural Core (JARVIS)";
+            core.Header = NeuralCoreWindow.IsOpen ? "Закрыть Neural Core" : "Neural Core (Капсуль)";
         };
 
         Pill.ContextMenu = menu;

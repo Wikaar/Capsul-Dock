@@ -1424,7 +1424,7 @@
                             </StackPanel>
                         </Border>
                         <StackPanel Orientation="Horizontal" Margin="4,14,0,6">
-                            <TextBlock Text="NEURAL CORE — JARVIS" Style="{StaticResource SetGroup}"/>
+                            <TextBlock Text="NEURAL CORE — КАПСУЛЬ" Style="{StaticResource SetGroup}"/>
                             <ToggleButton x:Name="HelpCore" Style="{StaticResource HelpToggle}"/>
                         </StackPanel>
                         <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" TextWrapping="Wrap" Text="Отдельное окно с живым ядром Капсулки: в покое оно медленно дышит, когда слушает, думает и говорит — меняется, а во время ответа пульсирует в такт её голосу (Edge, Fish Audio, голос Windows и Gemini Live; микрофон и другие звуки ПК не учитываются). Открыть: здесь, правым кликом по капсуле или «Капсулка, покажи ядро». Закрыть: Esc или «Капсулка, закрой ядро». Звук разбирается только пока окно открыто."

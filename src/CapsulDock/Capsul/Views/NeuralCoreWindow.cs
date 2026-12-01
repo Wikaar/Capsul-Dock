@@ -5,14 +5,17 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shell;
 using WikarIsland.Controls;
 using WikarIsland.Services;
 
 namespace WikarIsland.Views;
 
 /// <summary>
-/// Окно JARVIS Neural Core: присланный визуализатор (<see cref="NeuralCoreControl"/>) крупно по центру на почти чёрном фоне.
+/// Окно Neural Core Капсуля: присланный визуализатор (<see cref="NeuralCoreControl"/>) крупно по центру на почти чёрном фоне.
 /// Фаза берётся из состояния голосового помощника, пульс — из настоящего звука Капсулки (<see cref="AssistantAudioMeter"/>).
+/// Без системной шапки: окно двигается перетаскиванием за любое место, размер меняется за края,
+/// двойной клик разворачивает, правый клик — меню (свернуть, развернуть, закрыть), Esc закрывает.
 /// Окно одно; закрытие отписывает всё и освобождает визуализатор, следующее открытие создаёт его заново.
 /// </summary>
 public sealed class NeuralCoreWindow : Window
@@ -21,6 +24,7 @@ public sealed class NeuralCoreWindow : Window
 
     private readonly NeuralCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock _status;
+    private readonly Grid _root;
     private bool _attached;
     private DateTime _errorUntil = DateTime.MinValue;
     private NeuralCoreState _shown = (NeuralCoreState)(-1);
@@ -51,7 +55,7 @@ public sealed class NeuralCoreWindow : Window
 
     private NeuralCoreWindow()
     {
-        Title = "JARVIS — Neural Core";
+        Title = "Капсуль — Neural Core";
         Width = 640;
         Height = 660;
         MinWidth = 280;
@@ -59,6 +63,20 @@ public sealed class NeuralCoreWindow : Window
         Background = new SolidColorBrush(Color.FromRgb(4, 6, 10)); // почти чёрный
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         UseLayoutRounding = true;
+
+        // без верхней шапки Windows: рамку убираем, а края оставляем для изменения размера
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.CanResize;
+        WindowChrome.SetWindowChrome(this, new WindowChrome
+        {
+            CaptionHeight = 0,
+            ResizeBorderThickness = new Thickness(6),
+            GlassFrameThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(0),
+            UseAeroCaptionButtons = false,
+        });
+        BorderThickness = new Thickness(1);
+        BorderBrush = new SolidColorBrush(Color.FromRgb(22, 30, 40)); // тонкий контур, чтобы окно не терялось на тёмном фоне
 
         _status = new TextBlock
         {
@@ -70,7 +88,8 @@ public sealed class NeuralCoreWindow : Window
             IsHitTestVisible = false,
         };
         TextOptions.SetTextFormattingMode(_status, TextFormattingMode.Display);
-        Content = new Grid { Children = { _core, _status } };
+        _root = new Grid { Children = { _core, _status } };
+        Content = _root;
 
         Loaded += OnLoaded;
         StateChanged += OnStateChanged;
@@ -80,9 +99,31 @@ public sealed class NeuralCoreWindow : Window
         };
         MouseLeftButtonDown += (_, e) =>
         {
+            if (e.ClickCount == 2)
+            {
+                ToggleMaximize();
+                return;
+            }
             if (e.ButtonState == MouseButtonState.Pressed) DragMove();
         };
+
+        var minimize = new MenuItem { Header = "Свернуть" };
+        minimize.Click += (_, _) => WindowState = WindowState.Minimized;
+        var maximize = new MenuItem();
+        maximize.Click += (_, _) => ToggleMaximize();
+        var close = new MenuItem { Header = "Закрыть", InputGestureText = "Esc" };
+        close.Click += (_, _) => Close();
+        var menu = new ContextMenu();
+        menu.Items.Add(minimize);
+        menu.Items.Add(maximize);
+        menu.Items.Add(new Separator());
+        menu.Items.Add(close);
+        menu.Opened += (_, _) => maximize.Header = WindowState == WindowState.Maximized ? "Восстановить" : "Развернуть";
+        ContextMenu = menu;
     }
+
+    private void ToggleMaximize() =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -130,8 +171,12 @@ public sealed class NeuralCoreWindow : Window
     }
 
     /// <summary>Свёрнутое окно не рисуем: визуализатор сам пропускает кадры, когда он не виден.</summary>
-    private void OnStateChanged(object? sender, EventArgs e) =>
+    private void OnStateChanged(object? sender, EventArgs e)
+    {
         _core.Visibility = WindowState == WindowState.Minimized ? Visibility.Hidden : Visibility.Visible;
+        // окно без рамки при развороте выходит за край экрана на толщину рамки — компенсируем отступом
+        _root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+    }
 
     private void OnRendering(object? sender, EventArgs e)
     {
@@ -169,7 +214,7 @@ public sealed class NeuralCoreWindow : Window
         if (state == _shown) return;
         _shown = state;
         _core.SetState(state);
-        _status.Text = "JARVIS · " + state switch
+        _status.Text = "КАПСУЛЬ · " + state switch
         {
             NeuralCoreState.Listening => "СЛУШАЮ",
             NeuralCoreState.Thinking => "ДУМАЮ",
