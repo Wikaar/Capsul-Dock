@@ -23,6 +23,7 @@ public sealed class NeuralCoreWindow : Window
     private static NeuralCoreWindow? _instance;
 
     private readonly NeuralCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly MatrixOverlay _matrix = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock _status;
     private readonly Grid _root;
     private bool _attached;
@@ -31,18 +32,27 @@ public sealed class NeuralCoreWindow : Window
 
     public static bool IsOpen => _instance != null;
 
-    /// <summary>Открыть ядро (или вывести уже открытое на передний план).</summary>
-    public static void Open()
+    /// <summary>
+    /// Открыть ядро (или вывести уже открытое на передний план). <paramref name="activate"/> = false — показать,
+    /// не забирая фокус (окно открывается само на «Капсулка», пока вы печатаете или играете).
+    /// </summary>
+    public static void Open(bool activate = true)
     {
         if (_instance != null)
         {
             if (_instance.WindowState == WindowState.Minimized) _instance.WindowState = WindowState.Normal;
-            _instance.Activate();
+            if (activate) _instance.Activate();
             return;
         }
-        _instance = new NeuralCoreWindow();
+        _instance = new NeuralCoreWindow { ShowActivated = activate };
         _instance.Show();
-        _instance.Activate();
+        if (activate) _instance.Activate();
+    }
+
+    /// <summary>Сменился вид символов в настройках — применяем к открытому окну.</summary>
+    public static void ApplySettings()
+    {
+        if (_instance != null) _instance._matrix.Mode = App.Settings.NeuralCoreEffect;
     }
 
     public static void CloseIfOpen() => _instance?.Close();
@@ -88,7 +98,9 @@ public sealed class NeuralCoreWindow : Window
             IsHitTestVisible = false,
         };
         TextOptions.SetTextFormattingMode(_status, TextFormattingMode.Display);
-        _root = new Grid { Children = { _core, _status } };
+        _matrix.Mode = App.Settings.NeuralCoreEffect;
+        // символы Матрицы — за ядром; текст запроса и ответа здесь не выводится
+        _root = new Grid { Children = { _matrix, _core, _status } };
         Content = _root;
 
         Loaded += OnLoaded;
@@ -174,6 +186,7 @@ public sealed class NeuralCoreWindow : Window
     private void OnStateChanged(object? sender, EventArgs e)
     {
         _core.Visibility = WindowState == WindowState.Minimized ? Visibility.Hidden : Visibility.Visible;
+        _matrix.Visibility = _core.Visibility;
         // окно без рамки при развороте выходит за край экрана на толщину рамки — компенсируем отступом
         _root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
     }
@@ -184,6 +197,8 @@ public sealed class NeuralCoreWindow : Window
         if (_shown == NeuralCoreState.Error && DateTime.Now >= _errorUntil) UpdateState();
         _core.SetAudioLevel(AssistantAudioMeter.Level);
         _core.SetFrequencyBands(AssistantAudioMeter.Bass, AssistantAudioMeter.Mid, AssistantAudioMeter.High);
+        if (WindowState != WindowState.Minimized)
+            _matrix.Tick(_shown == NeuralCoreState.Speaking, AssistantAudioMeter.Level);
     }
 
     private void OnError()

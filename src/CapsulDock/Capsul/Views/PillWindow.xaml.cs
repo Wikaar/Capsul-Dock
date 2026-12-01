@@ -39,6 +39,10 @@ public partial class PillWindow : Window
     private NotificationItem? _card;
     private DateTime _cardUntil;
     private double _pillHeight = 34;
+    private DateTime _musicCardUntil;
+    private DateTime _downloadsCardUntil;
+    private string _lastTrack = "";
+    private int _lastDownloads;
 
     public PillWindow()
     {
@@ -75,6 +79,12 @@ public partial class PillWindow : Window
         };
 
         BuildContextMenu();
+        if (App.DockMode)
+        {
+            ShowActivated = false;
+            // после первого показа сразу решаем, нужна ли карточка (в покое окно прячется)
+            Loaded += (_, _) => Dispatcher.BeginInvoke(new Action(UpdateContent));
+        }
 
         Liquid.Glow = PillGlow;
         // пока Капсулка слушает — капсула дышит в такт голосу, иначе — в такт музыке
@@ -98,7 +108,8 @@ public partial class PillWindow : Window
         _voiceHotkey.Pressed += () => App.Voice.ListenNow();
         if (App.Settings.VoiceEnabled) _voiceHotkey.Register(App.Settings.VoiceHotkey, out _);
 
-        RestorePosition();
+        if (App.DockMode) PlaceInDock();
+        else RestorePosition();
         ApplySettings();
         UpdateTime();
         _clockTimer.Start();
@@ -196,6 +207,7 @@ public partial class PillWindow : Window
 
         UpdateWeather();
         UpdateContent();
+        App.EyesChanged?.Invoke();
     }
 
     private void UpdateTime() => TimeText.Text = DateTime.Now.ToString("HH:mm");
@@ -210,6 +222,12 @@ public partial class PillWindow : Window
             PillCover.Source = m.Cover ?? m.AppIcon;
             PillAppIcon.Source = m.Cover != null ? m.AppIcon : null;
             PillTrack.Text = string.IsNullOrEmpty(m.Artist) ? m.Title : $"{m.Title} — {m.Artist}";
+            // в доке музыка — виджетом, а карточку показываем ненадолго только при смене трека
+            if (m.IsPlaying && PillTrack.Text != _lastTrack && PillTrack.Text.Length > 0)
+            {
+                if (_lastTrack.Length > 0) _musicCardUntil = DateTime.Now.AddSeconds(6);
+                _lastTrack = PillTrack.Text;
+            }
             Eq.SetPlaying(m.IsPlaying && App.Settings.MusicInPill);
             Liquid.MusicPlaying = m.IsPlaying && App.Settings.MusicInPill;
             Liquid.AccentColor = m.Accent ?? Colors.Black;
@@ -325,10 +343,16 @@ public partial class PillWindow : Window
             recording = false;
         }
         bool game = !timer && !voice && !recording && !card && !volume && App.Settings.GameHud && App.Game?.Active == true;
+        if (App.DockMode) game = false; // в доке показатели игры — виджетом
         bool music = !timer && !voice && !recording && !card && !volume && !game && App.Settings.MusicInPill && m != null
                      && (m.IsPlaying || (DateTime.Now - _lastPlaying).TotalSeconds < 15);
+        if (App.DockMode) music = music && DateTime.Now < _musicCardUntil;
+        int downloads = App.Downloads?.Items.Count ?? 0;
+        if (downloads > _lastDownloads) _downloadsCardUntil = DateTime.Now.AddSeconds(6);
+        _lastDownloads = downloads;
         bool steam = !timer && !voice && !recording && !card && !volume && !game && !music
-                     && App.Settings.DownloadsInPill && App.Downloads?.Items.Count > 0;
+                     && App.Settings.DownloadsInPill && downloads > 0;
+        if (App.DockMode) steam = steam && DateTime.Now < _downloadsCardUntil;
         bool chips = !timer && !voice && !recording && !card && !volume && !game; // в игре — только самое нужное
 
         TimerPart.Visibility = timer ? Visibility.Visible : Visibility.Collapsed;
@@ -365,6 +389,41 @@ public partial class PillWindow : Window
             if (_hidden && height > 34) SlideIn();
             AnimatePillHeight(height, height > 34 ? 22 : 17);
         }
+
+        if (App.DockMode && IsLoaded)
+        {
+            // в доке капсула видна только как карточка события; голос — в окне ядра, в покое — глаза в доке
+            bool show = timer || recording || card || volume || music || steam;
+            if (show)
+            {
+                PlaceInDock();
+                if (!IsVisible) Show();
+            }
+            else if (IsVisible && !(Pill.ContextMenu?.IsOpen ?? false))
+            {
+                Hide();
+            }
+        }
+    }
+
+    /// <summary>Режим дока: окно капсулы стоит по центру над глазами, карточка растёт вверх.</summary>
+    private void PlaceInDock()
+    {
+        Rect? anchor = App.DockAnchor?.Invoke();
+        Rect a = anchor ?? FallbackDockAnchor();
+        SetAlign("center");
+        Pill.VerticalAlignment = VerticalAlignment.Bottom;
+        BeginAnimation(TopProperty, null);
+        Left = a.Left + a.Width / 2 - Width / 2;
+        Top = a.Top - Height + SideMargin - 8;
+        UpdateFlush();
+    }
+
+    /// <summary>Глаз в доке ещё нет — внизу по центру основного монитора, над рабочей областью.</summary>
+    private Rect FallbackDockAnchor()
+    {
+        Rect wa = ScreenHelper.ToDip(WF.Screen.PrimaryScreen!.WorkingArea, this);
+        return new Rect(wa.Left + wa.Width / 2 - 20, wa.Bottom, 40, 20);
     }
 
     private void ShowVolume()
@@ -826,7 +885,7 @@ public partial class PillWindow : Window
     /// <summary>У верхнего края экрана пилюля срастается с рамкой монитора.</summary>
     private void UpdateFlush()
     {
-        bool flush = !App.Settings.Unlocked && IsDockedTop() && Pill.VerticalAlignment == VerticalAlignment.Top;
+        bool flush = !App.DockMode && !App.Settings.Unlocked && IsDockedTop() && Pill.VerticalAlignment == VerticalAlignment.Top;
         Liquid.FlushTop = flush;
         Pill.RenderTransformOrigin = flush ? new Point(0.5, 0) : new Point(0.5, 0.5);
     }
@@ -837,6 +896,8 @@ public partial class PillWindow : Window
     /// <summary>Прямоугольник самой пилюли на экране (DIP), без прозрачных полей окна.</summary>
     public Rect PillRect()
     {
+        // в доке панель вырастает из глаз в доке
+        if (App.DockMode && App.DockAnchor?.Invoke() is Rect eyes) return eyes;
         Point p = Pill.TranslatePoint(new Point(0, 0), this);
         return new Rect(Left + p.X, Top + p.Y, Pill.ActualWidth, Pill.ActualHeight);
     }
@@ -883,6 +944,11 @@ public partial class PillWindow : Window
     /// <summary>Вернуть пилюлю по центру верхнего края основного экрана.</summary>
     public void ResetPosition(bool save = true)
     {
+        if (App.DockMode)
+        {
+            PlaceInDock();
+            return;
+        }
         Rect b = ScreenHelper.ToDip(WF.Screen.PrimaryScreen!.Bounds, this);
         BeginAnimation(TopProperty, null);
         SetAlign("center");
@@ -951,7 +1017,7 @@ public partial class PillWindow : Window
             e.Handled = true;
             return;
         }
-        if (App.Settings.Unlocked)
+        if (App.Settings.Unlocked && !App.DockMode)
         {
             App.Panel.HideIsland();
             try { DragMove(); } catch (InvalidOperationException) { }
@@ -1030,6 +1096,13 @@ public partial class PillWindow : Window
         menu.Items.Add(core);
         menu.Items.Add(settings);
         menu.Items.Add(quit);
+        if (App.DockMode)
+        {
+            // место капсулы в доке задано глазами — двигать нечего
+            lockItem.Visibility = Visibility.Collapsed;
+            center.Visibility = Visibility.Collapsed;
+            menu.Items.RemoveAt(2);
+        }
         menu.Opened += (_, _) =>
         {
             lockItem.Header = App.Settings.Unlocked ? "Закрепить здесь" : "Открепить и переместить";
@@ -1043,6 +1116,7 @@ public partial class PillWindow : Window
 
     private void AutoHideTick()
     {
+        if (App.DockMode) return;
         bool allowed = App.Settings.AutoHide && !App.Settings.Unlocked && IsDockedTop();
         if (!allowed)
         {

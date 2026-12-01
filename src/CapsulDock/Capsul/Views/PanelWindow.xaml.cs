@@ -361,6 +361,8 @@ public partial class PanelWindow : Window
         CapsuleTime.Text = DateTime.Now.ToString("HH:mm");
         CapsuleEyes.EyeStyle = App.Settings.EyeStyle;
         CapsuleEyes.Visibility = App.Settings.EyesEnabled ? Visibility.Visible : Visibility.Collapsed;
+        // в доке панель вырастает из глаз в доке — мини-капсула сверху не нужна
+        Capsule.Visibility = App.DockMode ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private bool _capsulePressed;
@@ -1301,6 +1303,12 @@ public partial class PanelWindow : Window
         LoadVoiceSettings();
         LoadGoogleSettings();
         NeuralCoreAudioBox.IsChecked = s.NeuralCoreAudio;
+        NeuralCoreAutoOpenBox.IsChecked = s.NeuralCoreAutoOpen;
+        NeuralCoreAutoOpenBox.Visibility = App.DockMode ? Visibility.Visible : Visibility.Collapsed;
+        CoreFxRain.IsChecked = s.NeuralCoreEffect is not ("rain-core" or "ring" or "off");
+        CoreFxRainCore.IsChecked = s.NeuralCoreEffect == "rain-core";
+        CoreFxRing.IsChecked = s.NeuralCoreEffect == "ring";
+        CoreFxOff.IsChecked = s.NeuralCoreEffect == "off";
         VideoInIslandBox.IsChecked = s.VideoInIsland;
         VideoMiniBox.IsChecked = s.VideoStartMini;
         VideoAdBlockBox.IsChecked = s.VideoAdBlock;

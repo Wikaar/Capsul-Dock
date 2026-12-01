@@ -53,7 +53,13 @@ public partial class PanelWindow
     {
         if (_loadingSettings) return;
         App.Settings.NeuralCoreAudio = NeuralCoreAudioBox.IsChecked == true;
+        App.Settings.NeuralCoreAutoOpen = NeuralCoreAutoOpenBox.IsChecked == true;
+        App.Settings.NeuralCoreEffect = CoreFxRainCore.IsChecked == true ? "rain-core"
+            : CoreFxRing.IsChecked == true ? "ring"
+            : CoreFxOff.IsChecked == true ? "off"
+            : "rain";
         App.Settings.Save();
+        NeuralCoreWindow.ApplySettings();
     }
 
     private void NeuralCoreOpen_Click(object sender, RoutedEventArgs e) => NeuralCoreWindow.Open();
