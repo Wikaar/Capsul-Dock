@@ -143,7 +143,10 @@ internal static class Program
         foreach (string name in names)
         {
             ISensor? s = sensors.FirstOrDefault(x => x.SensorType == type && x.Value.HasValue && x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (s != null) return Math.Round(s.Value!.Value, 1);
+            if (s == null) continue;
+            // без драйвера PawnIO датчики процессора отдают 0 — это «нет данных» (нагрузка 0% — честные данные)
+            if (type != SensorType.Load && s.Value <= 0) return null;
+            return Math.Round(s.Value!.Value, 1);
         }
         return null;
     }

@@ -49,6 +49,12 @@ public sealed class SystemMonitorService : IDisposable
     /// </summary>
     public static Func<(ChipStats? cpu, ChipStats? gpu)?>? External;
 
+    /// <summary>
+    /// Вместо «Перезапустить от администратора»: в Доке так нельзя (Windows перестанет пускать в него файлы из Проводника),
+    /// там датчики даёт отдельный помощник — кнопка открывает его настройку.
+    /// </summary>
+    public static Action? EnableSensorsInstead;
+
     public SystemSnapshot? Current { get; private set; }
     public event Action? Updated;
 
@@ -153,9 +159,10 @@ public sealed class SystemMonitorService : IDisposable
         {
             Name = own.Name.Length > 0 ? own.Name : ext.Name,
             Load = own.Load ?? ext.Load,
-            Temperature = own.Temperature ?? ext.Temperature,
-            ClockMHz = own.ClockMHz ?? ext.ClockMHz,
-            Power = own.Power ?? ext.Power,
+            // температура, частота и мощность — у помощника с правами администратора они точнее (у Дока без прав там пусто или 0)
+            Temperature = ext.Temperature ?? own.Temperature,
+            ClockMHz = ext.ClockMHz ?? own.ClockMHz,
+            Power = ext.Power ?? own.Power,
             MemoryUsedGb = own.MemoryUsedGb ?? ext.MemoryUsedGb,
             MemoryTotalGb = own.MemoryTotalGb ?? ext.MemoryTotalGb,
         };
@@ -180,6 +187,9 @@ public sealed class SystemMonitorService : IDisposable
         }
         return null;
     }
+
+    /// <summary>Без прав администратора (и драйвера PawnIO) датчики процессора отдают 0 — это «нет данных», а не 0°.</summary>
+    private static double? Positive(double? v) => v is > 0 ? v : null;
 
     private static SystemSnapshot Read(Computer computer)
     {
@@ -211,9 +221,9 @@ public sealed class SystemMonitorService : IDisposable
                     {
                         Name = hw.Name,
                         Load = Value(sensors, SensorType.Load, "CPU Total"),
-                        Temperature = temp,
+                        Temperature = Positive(temp),
                         ClockMHz = clocks.Count > 0 ? clocks.Max() : null,
-                        Power = Value(sensors, SensorType.Power, "Package", "CPU Package"),
+                        Power = Positive(Value(sensors, SensorType.Power, "Package", "CPU Package")),
                     };
                     break;
                 }
@@ -227,9 +237,9 @@ public sealed class SystemMonitorService : IDisposable
                     {
                         Name = hw.Name,
                         Load = Value(sensors, SensorType.Load, "GPU Core", "D3D 3D"),
-                        Temperature = Value(sensors, SensorType.Temperature, "GPU Core", "GPU Hot Spot"),
-                        ClockMHz = Value(sensors, SensorType.Clock, "GPU Core"),
-                        Power = Value(sensors, SensorType.Power, "GPU Package", "GPU Power", "GPU Core"),
+                        Temperature = Positive(Value(sensors, SensorType.Temperature, "GPU Core", "GPU Hot Spot")),
+                        ClockMHz = Positive(Value(sensors, SensorType.Clock, "GPU Core")),
+                        Power = Positive(Value(sensors, SensorType.Power, "GPU Package", "GPU Power", "GPU Core")),
                         MemoryUsedGb = usedMb / 1024,
                         MemoryTotalGb = totalMb / 1024,
                     };

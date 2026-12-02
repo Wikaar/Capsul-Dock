@@ -116,6 +116,7 @@ public partial class App : Application
         MigrateClaudeTile();
         // температура CPU без прав администратора — от помощника CapsulSensors (если включён в настройках)
         WikarIsland.Services.SystemMonitorService.External = SensorBridge.Read;
+        WikarIsland.Services.SystemMonitorService.EnableSensorsInstead = ShowSettings;
         _ = System.Threading.Tasks.Task.Run(SensorBridge.StartIfInstalled);
 
         // подключили или отключили монитор — панели появляются и исчезают сами
