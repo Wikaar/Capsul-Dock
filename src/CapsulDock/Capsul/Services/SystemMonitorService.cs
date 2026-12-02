@@ -49,6 +49,12 @@ public sealed class SystemMonitorService : IDisposable
     /// </summary>
     public static Func<(ChipStats? cpu, ChipStats? gpu)?>? External;
 
+    /// <summary>
+    /// Вместо «Перезапустить от администратора»: в Доке так нельзя (Windows перестанет пускать в него файлы из Проводника),
+    /// там датчики даёт отдельный помощник — кнопка открывает его настройку.
+    /// </summary>
+    public static Action? EnableSensorsInstead;
+
     public SystemSnapshot? Current { get; private set; }
     public event Action? Updated;
 

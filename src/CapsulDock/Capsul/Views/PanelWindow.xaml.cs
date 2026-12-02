@@ -2117,7 +2117,23 @@ public partial class PanelWindow : Window
         SystemContent.Children.Add(Card(temps));
 
         // подсказка про права администратора
-        if (!snap.IsAdmin || snap.Cpu?.Temperature == null)
+        if (snap.Cpu?.Temperature == null && SystemMonitorService.EnableSensorsInstead is { } enableSensors)
+        {
+            // Док: от администратора его не перезапускаем — температуру даёт помощник датчиков
+            var hint = new StackPanel();
+            hint.Children.Add(Text("Температуру процессора Windows отдаёт только с правами администратора и драйвером PawnIO. " +
+                                   "Док от администратора запускать не нужно: включи маленький помощник датчиков — он прочитает температуру за него.", 13, dim: true));
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            var sensors = new Button { Content = "Включить датчик температуры", Style = (Style)FindResource("FlatButton"), Margin = new Thickness(0, 0, 8, 0) };
+            sensors.Click += (_, _) => enableSensors();
+            buttons.Children.Add(sensors);
+            var pawnIo = new Button { Content = "Скачать PawnIO", Style = (Style)FindResource("FlatButton"), Margin = new Thickness(0) };
+            pawnIo.Click += (_, _) => ShellHelper.Open("https://github.com/namazso/PawnIO.Setup/releases");
+            buttons.Children.Add(pawnIo);
+            hint.Children.Add(buttons);
+            SystemContent.Children.Add(Card(hint));
+        }
+        else if (SystemMonitorService.EnableSensorsInstead == null && (!snap.IsAdmin || snap.Cpu?.Temperature == null))
         {
             var hint = new StackPanel();
             hint.Children.Add(Text(snap.IsAdmin
