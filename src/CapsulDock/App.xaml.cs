@@ -113,8 +113,10 @@ public partial class App : Application
         CreateTray();
         ListenForSecondInstance();
         StartCapsul();
-        // Claude выбран мозгом, но ещё не отвечал — плитка расхода появляется сразу, а не после первого ответа
-        if (Config.ShowClaudeUsage && ClaudeUsage.Total.Calls == 0 && ClaudeUsage.InUse) RebuildDocks();
+        MigrateClaudeTile();
+        // температура CPU без прав администратора — от помощника CapsulSensors (если включён в настройках)
+        WikarIsland.Services.SystemMonitorService.External = SensorBridge.Read;
+        _ = System.Threading.Tasks.Task.Run(SensorBridge.StartIfInstalled);
 
         // подключили или отключили монитор — панели появляются и исчезают сами
         DisplayDebounce.Tick += (_, _) =>
@@ -139,6 +141,36 @@ public partial class App : Application
     }
 
     /// <summary>Перенос настроек со старых версий.</summary>
+    /// <summary>
+    /// 0.18: расход Claude — виджет рабочего стола, а не плитка в доке. Кто видел плитку (Claude — мозг Капсулы или уже отвечал),
+    /// тому один раз ставим виджет на основной монитор, справа сверху.
+    /// </summary>
+    private static void MigrateClaudeTile()
+    {
+        if (Config.ConfigVersion >= 4) return;
+        try
+        {
+            if (Config.ShowClaudeUsage && ClaudeUsage.InUse && !Config.DesktopWidgets.Exists(w => w.Kind == "claude"))
+            {
+                MonitorInfo m = Monitors.Primary();
+                var cfg = new DesktopWidgetConfig
+                {
+                    Kind = "claude",
+                    X = m.Work.Right - (int)(420 * m.Scale),
+                    Y = m.Work.Top + (int)(40 * m.Scale),
+                };
+                Config.DesktopWidgets.Add(cfg);
+                ShowDesktopWidget(cfg);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+        Config.ConfigVersion = 4;
+        Config.Save();
+    }
+
     private static void Migrate()
     {
         if (Config.ConfigVersion < 3)

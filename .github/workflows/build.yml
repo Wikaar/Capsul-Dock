@@ -21,6 +21,9 @@ jobs:
       - name: Publish (проверка самодостаточной сборки)
         run: dotnet publish src/CapsulDock/CapsulDock.csproj -c Release -r win-x64 --self-contained true -o publish
 
+      - name: Publish sensors helper (CapsulSensors.exe рядом с доком)
+        run: dotnet publish src/CapsulSensors/CapsulSensors.csproj -c Release -r win-x64 --self-contained true -o publish
+
       - uses: actions/upload-artifact@v4
         with:
           name: CapsulDock-win-x64
