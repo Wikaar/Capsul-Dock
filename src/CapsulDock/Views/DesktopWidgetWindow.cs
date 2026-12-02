@@ -27,6 +27,7 @@ public sealed class DesktopWidgetWindow : Window
         ("weather", "Погода"),
         ("music", "Музыка"),
         ("system", "Система"),
+        ("claude", "Расход Claude"),
     };
 
     public DesktopWidgetWindow(DesktopWidgetConfig config)
@@ -79,6 +80,7 @@ public sealed class DesktopWidgetWindow : Window
         "weather" => new WeatherPanel(withSearch: false),
         "music" => new MusicPanel(coverSize: 180),
         "system" => new SystemPanel(withVolume: false),
+        "claude" => new ClaudeUsagePanel(),
         _ => new ClockPanel(),
     };
 

@@ -40,7 +40,7 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Check("Музыка (что играет сейчас)", C.ShowMusic, v => { C.ShowMusic = v; ApplyDock(); }));
 
         p.Children.Add(Section("Расход Claude API"));
-        p.Children.Add(Check("Плитка расхода Claude в доке (когда Claude — мозг Капсулы)", C.ShowClaudeUsage, v => { C.ShowClaudeUsage = v; ApplyDock(); }));
+        p.Children.Add(Hint("Расход — виджетом на рабочем столе: «Виджеты на рабочий стол…» → «Расход Claude»."));
         p.Children.Add(ClaudeSettings());
 
         p.Children.Add(Section("Панель на мониторах"));
@@ -65,6 +65,9 @@ public sealed class SettingsWindow : GlassWindow
         };
         gallery.Click += (_, _) => App.ShowWidgetGallery();
         p.Children.Add(gallery);
+
+        p.Children.Add(Section("Датчик температуры процессора"));
+        p.Children.Add(SensorSettings());
 
         p.Children.Add(Section("Погода"));
         p.Children.Add(WeatherPanel.CitySearch());
@@ -194,6 +197,68 @@ public sealed class SettingsWindow : GlassWindow
         };
         box.Children.Add(reset);
         box.Children.Add(status);
+        return box;
+    }
+
+    /// <summary>
+    /// Помощник CapsulSensors: температуру Ryzen видно только с правами администратора и драйвером PawnIO,
+    /// а сам Док от администратора запускать нельзя (перестанет работать перетаскивание файлов из Проводника).
+    /// </summary>
+    private static FrameworkElement SensorSettings()
+    {
+        var box = new StackPanel();
+        box.Children.Add(Hint("Отдельный маленький помощник с правами администратора: только читает датчики (температура, частота, мощность) " +
+                              "и отдаёт их Доку. Сам Док остаётся обычным. Включается один раз — Windows спросит разрешение."));
+        var status = new TextBlock { Style = (Style)Application.Current.Resources["Sub"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
+        var enable = new Button { Content = "Включить датчик (нужны права администратора)", Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 6, 6) };
+        var disable = new Button { Content = "Выключить и удалить задачу", Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 6, 6) };
+        var pawn = new Button { Content = "Скачать драйвер PawnIO", Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 6, 6) };
+        buttons.Children.Add(enable);
+        buttons.Children.Add(disable);
+        buttons.Children.Add(pawn);
+        box.Children.Add(buttons);
+        box.Children.Add(status);
+
+        async void Refresh(string? note = null)
+        {
+            status.Text = "Проверяю…";
+            bool installed = await System.Threading.Tasks.Task.Run(SensorBridge.Installed);
+            await System.Threading.Tasks.Task.Run(() => SensorBridge.Read()); // свежие показания
+            enable.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
+            disable.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
+            pawn.Visibility = !installed || SensorBridge.NoDriver ? Visibility.Visible : Visibility.Collapsed;
+            string state = !installed ? "Выключен."
+                : !SensorBridge.Running ? "Включён, но помощник сейчас не отвечает — запустится с Доком или при следующем входе в Windows."
+                : SensorBridge.NoDriver ? "Работает, но температуры процессора нет: установите драйвер PawnIO и перезагрузите компьютер."
+                : "Работает: температура процессора — в виджете «Система» и в голосовом «состояние системы».";
+            status.Text = (note != null ? note + " " : "") + state;
+        }
+
+        enable.Click += async (_, _) =>
+        {
+            enable.IsEnabled = false;
+            status.Text = "Жду разрешения Windows…";
+            string err = "";
+            bool ok = await System.Threading.Tasks.Task.Run(() => SensorBridge.Install(out err));
+            if (ok) await System.Threading.Tasks.Task.Delay(2500); // помощнику нужно открыть датчики
+            enable.IsEnabled = true;
+            Refresh(ok ? null : "Не включился: " + err);
+        };
+        disable.Click += async (_, _) =>
+        {
+            disable.IsEnabled = false;
+            string err = "";
+            bool ok = await System.Threading.Tasks.Task.Run(() => SensorBridge.Uninstall(out err));
+            disable.IsEnabled = true;
+            Refresh(ok ? "Удалён." : "Не удалось: " + err);
+        };
+        pawn.Click += (_, _) =>
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SensorBridge.PawnIoUrl) { UseShellExecute = true }); }
+            catch (Exception ex) { Log.Error(ex); }
+        };
+        box.Loaded += (_, _) => Refresh();
         return box;
     }
 

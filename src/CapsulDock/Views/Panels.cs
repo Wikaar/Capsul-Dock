@@ -446,17 +446,30 @@ public sealed class SystemPanel : LivePanel
     /// <summary>Своё имя в датчиках Капсулы (LibreHardwareMonitor): опрос идёт, пока открыт хоть один такой виджет.</summary>
     private readonly string _sensorHolder = "dock-widget-" + Guid.NewGuid().ToString("N");
 
+    private bool _sensorsOn;
+
     protected override void Subscribe()
     {
         App.Stats.Updated += Refresh;
-        // температура и частота — из датчиков Капсулы (процессор — только с правами администратора и драйвером PawnIO)
-        if (WikarIsland.App.Started) WikarIsland.App.SystemMonitor.Start(_sensorHolder);
+        StartSensors();
+    }
+
+    /// <summary>
+    /// Температура и частота — из датчиков Капсулы (процессор — с правами администратора и PawnIO или через помощник CapsulSensors).
+    /// Виджеты рабочего стола появляются раньше, чем запускается Капсула, — тогда подключаемся при следующем обновлении.
+    /// </summary>
+    private void StartSensors()
+    {
+        if (_sensorsOn || !WikarIsland.App.Started) return;
+        WikarIsland.App.SystemMonitor.Start(_sensorHolder);
+        _sensorsOn = true;
     }
 
     protected override void Unsubscribe()
     {
         App.Stats.Updated -= Refresh;
-        if (WikarIsland.App.Started) WikarIsland.App.SystemMonitor.Stop(_sensorHolder);
+        if (_sensorsOn) WikarIsland.App.SystemMonitor.Stop(_sensorHolder);
+        _sensorsOn = false;
     }
 
     /// <summary>« · 54° · 4.6 ГГц» — что датчики Капсулы знают о чипе.</summary>
@@ -470,13 +483,15 @@ public sealed class SystemPanel : LivePanel
 
     protected override void Refresh()
     {
+        StartSensors();
         SystemStats s = App.Stats;
         WikarIsland.Services.SystemSnapshot? sensors = WikarIsland.App.Started ? WikarIsland.App.SystemMonitor.Current : null;
         Set(_cpu, _cpuFill, s.Cpu, $"{s.Cpu:0}%" + Extra(sensors?.Cpu));
         Set(_ram, _ramFill, s.Ram, $"{s.RamUsedGb:0.0} / {s.RamTotalGb:0.0} ГБ");
         Set(_gpu, _gpuFill, s.Gpu ?? 0, (s.Gpu is double g ? $"{g:0}%" : "нет данных") + Extra(sensors?.Gpu));
         _cpu.ToolTip = sensors is { Cpu.Temperature: null }
-            ? (sensors.IsAdmin ? "Температура процессора: нужен драйвер PawnIO" : "Температура процессора: нужны права администратора и драйвер PawnIO")
+            ? (sensors.IsAdmin ? "Температура процессора: нужен драйвер PawnIO"
+                : "Температура процессора: включите датчик в настройках Дока (нужны права администратора и драйвер PawnIO)")
             : null;
         _net.Text = $"↓ {SystemStats.Speed(s.Down)}   ↑ {SystemStats.Speed(s.Up)}";
     }

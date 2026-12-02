@@ -135,11 +135,10 @@ public static class ClaudeUsage
             Input = u.Input, Output = u.Output, CacheRead = u.CacheRead, CacheWrite = u.CacheWrite5m + u.CacheWrite1h,
             Cost = Cost(u.Model, u.Input, u.Output, u.CacheRead, u.CacheWrite5m, u.CacheWrite1h) + u.WebSearches * 0.01, Calls = 1, // поиск — $0.01 за запрос
         };
-        bool warn, first;
+        bool warn;
         double remaining;
         lock (Gate)
         {
-            first = _data.Total.Calls == 0;
             string day = DateTime.Now.ToString("yyyy-MM-dd", Inv);
             if (!_data.Days.TryGetValue(day, out ClaudeStats? d)) _data.Days[day] = d = new ClaudeStats();
             d.Add(s);
@@ -158,8 +157,6 @@ public static class ClaudeUsage
             SaveUnlocked();
         }
         if (warn) Warn(remaining);
-        // первый ответ Claude — плитки ещё нет в доке
-        if (first && App.Config.ShowClaudeUsage) Application.Current?.Dispatcher.BeginInvoke(new Action(App.RebuildDocks));
         Notify();
     }
 
@@ -172,7 +169,8 @@ public static class ClaudeUsage
             {
                 if (!WikarIsland.App.Started) return;
                 string left = Math.Max(0, remaining).ToString("0.00", CultureInfo.GetCultureInfo("ru-RU"));
-                _ = WikarIsland.App.Speech.SpeakAsync($"Сэр, на балансе Claude осталось примерно {left} доллара. Пора пополнить.");
+                // как остальные сообщения «сама»: в игре и «Не беспокоить» подождёт
+                WikarIsland.App.Watch.Announce($"Сэр, на балансе Claude осталось примерно {left} доллара. Пора пополнить.", minutes: 240);
             }
             catch (Exception ex)
             {
@@ -207,7 +205,7 @@ public static class ClaudeUsage
 
     // ---------- что показывать ----------
 
-    /// <summary>Claude — мозг Капсулы или уже отвечал: тогда плитка в доке нужна.</summary>
+    /// <summary>Claude — мозг Капсулы или уже отвечал (для переноса плитки в виджет).</summary>
     public static bool InUse
     {
         get

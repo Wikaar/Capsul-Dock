@@ -217,7 +217,7 @@ public sealed class AddAppsWindow : GlassWindow
 /// <summary>Галерея виджетов для рабочего стола: нажмите «Добавить» — виджет появится в центре экрана.</summary>
 public sealed class WidgetGalleryWindow : GlassWindow
 {
-    public WidgetGalleryWindow() : base("Виджеты на рабочий стол", 520, 470)
+    public WidgetGalleryWindow() : base("Виджеты на рабочий стол", 520, 540)
     {
         var p = new StackPanel();
         p.Children.Add(new TextBlock
@@ -235,6 +235,7 @@ public sealed class WidgetGalleryWindow : GlassWindow
             ["weather"] = "Погода сейчас, по часам и на неделю",
             ["music"] = "Что играет, обложка и управление",
             ["system"] = "Процессор, память, видеокарта, сеть",
+            ["claude"] = "Расход Claude API: сегодня, месяц, остаток, токены и лимиты",
         };
         foreach ((string kind, string title) in DesktopWidgetWindow.Kinds)
         {

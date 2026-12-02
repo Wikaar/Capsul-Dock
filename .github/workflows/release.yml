@@ -51,6 +51,9 @@ jobs:
       - name: Publish
         run: dotnet publish src/CapsulDock/CapsulDock.csproj -c Release -r win-x64 --self-contained true -o publish
 
+      - name: Publish sensors helper (CapsulSensors.exe — датчик температуры с правами администратора)
+        run: dotnet publish src/CapsulSensors/CapsulSensors.csproj -c Release -r win-x64 --self-contained true -o publish
+
       - name: Add ad blocker (uBlock Origin Lite, optional)
         continue-on-error: true
         shell: pwsh

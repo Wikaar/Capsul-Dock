@@ -492,48 +492,40 @@ public sealed class StatusWidget : WidgetTile
 // =====================================================================================
 
 /// <summary>
-/// «Claude · сегодня $0.12 · месяц $1.80» и строка «осталось ≈ $8.20» с полоской остатка.
-/// По нажатию — подробности: токены по периодам, последний ответ, лимиты в минуту, сверка.
+/// Виджет рабочего стола «Расход Claude»: «Claude · сегодня $0.12 · месяц $1.80», «осталось ≈ $8.20» с полоской остатка,
+/// токены по периодам, последний ответ, лимиты в минуту, сверка с Anthropic. Раньше это была плитка в доке.
 /// </summary>
-public sealed class ClaudeUsageWidget : WidgetTile
+public sealed class ClaudeUsagePanel : LivePanel
 {
-    private readonly TextBlock _top;
-    private readonly TextBlock _bottom;
-    private readonly Border _bar;
-    private readonly Border _barFill;
+    private const double PanelWidth = 340;
+    private readonly TextBlock _top, _bottom;
+    private readonly Border _bar, _barFill;
+    private readonly StackPanel _details = new();
 
-    public ClaudeUsageWidget(double baseSize) : base(baseSize, 4.8)
+    public ClaudeUsagePanel()
     {
-        _top = Text("", baseSize * 0.2, weight: FontWeights.SemiBold);
-        _bottom = Text("", baseSize * 0.19, sub: true);
-        _top.TextTrimming = _bottom.TextTrimming = TextTrimming.CharacterEllipsis;
-        _barFill = new Border { CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Background = Res<Brush>("AccentBrush") };
+        Width = PanelWidth;
+        _top = Text("", 15, weight: FontWeights.SemiBold);
+        _bottom = Text("", 12.5, sub: true);
+        _barFill = new Border { CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Background = Res<Brush>("AccentBrush") };
         _bar = new Border
         {
-            Height = Math.Max(3, baseSize * 0.06),
-            CornerRadius = new CornerRadius(2),
-            Background = Res<Brush>("TileHoverBrush"),
-            Margin = new Thickness(0, baseSize * 0.06, 0, 0),
+            Height = 6,
+            CornerRadius = new CornerRadius(3),
+            Background = new SolidColorBrush(Color.FromArgb(45, 255, 255, 255)),
+            Margin = new Thickness(0, 6, 0, 0),
             Child = _barFill,
         };
-        _bar.SizeChanged += (_, _) => Update();
-        Child = new StackPanel
-        {
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(baseSize * 0.18, 0, baseSize * 0.18, 0),
-            Children = { _top, _bottom, _bar },
-        };
-        ClaudeUsage.Changed += Update;
-        Update();
+        Children.Add(_top);
+        Children.Add(_bottom);
+        Children.Add(_bar);
+        Children.Add(_details);
     }
 
-    public override void Detach()
-    {
-        base.Detach();
-        ClaudeUsage.Changed -= Update;
-    }
+    protected override void Subscribe() => ClaudeUsage.Changed += Refresh;
+    protected override void Unsubscribe() => ClaudeUsage.Changed -= Refresh;
 
-    private void Update()
+    protected override void Refresh()
     {
         ClaudeStats today = ClaudeUsage.Today, month = ClaudeUsage.Month;
         _top.Text = $"Claude · сегодня {ClaudeUsage.Money(today.Cost)} · месяц {ClaudeUsage.Money(month.Cost)}";
@@ -541,51 +533,38 @@ public sealed class ClaudeUsageWidget : WidgetTile
         double topUp = App.Config.ClaudeTopUp;
         if (left is double l && topUp > 0)
         {
-            _bottom.Text = $"осталось ≈ {ClaudeUsage.Money(Math.Max(0, l))} из {ClaudeUsage.Money(topUp)}";
-            double share = Math.Clamp(l / topUp, 0, 1);
+            _bottom.Text = $"осталось ≈ {ClaudeUsage.Money(Math.Max(0, l))} из {ClaudeUsage.Money(topUp)} · предупрежу ниже {ClaudeUsage.Money(App.Config.ClaudeWarnBelow)}";
             _bar.Visibility = Visibility.Visible;
-            _barFill.Width = _bar.ActualWidth * share;
+            _barFill.Width = PanelWidth * Math.Clamp(l / topUp, 0, 1);
             _barFill.Background = l < App.Config.ClaudeWarnBelow ? new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C)) : Res<Brush>("AccentBrush");
         }
         else
         {
-            _bottom.Text = "сумма пополнения не указана — настройки";
+            _bottom.Text = "сумма пополнения не указана — «Настройки…»";
             _bar.Visibility = Visibility.Collapsed;
         }
-        ClaudeLastCall? last = ClaudeUsage.Last;
-        ToolTip = last == null ? "Расход Claude API" : $"Последний ответ: {last.Model}, {ClaudeUsage.TokenLine(last.Stats)}, {ClaudeUsage.Money(last.Stats.Cost)}";
-    }
 
-    protected override UIElement BuildPopup()
-    {
-        var p = new StackPanel { Width = 340 };
-        p.Children.Add(Text("Расход Claude API", 15, weight: FontWeights.SemiBold));
-
-        double? left = ClaudeUsage.Remaining;
-        if (left is double l)
-            p.Children.Add(Line($"Осталось ≈ {ClaudeUsage.Money(Math.Max(0, l))} из {ClaudeUsage.Money(App.Config.ClaudeTopUp)}"
-                                + $" · предупрежу ниже {ClaudeUsage.Money(App.Config.ClaudeWarnBelow)}", true));
-
-        AddPeriod(p, "Сегодня", ClaudeUsage.Today);
-        AddPeriod(p, "Месяц", ClaudeUsage.Month);
-        AddPeriod(p, "Всего", ClaudeUsage.Total);
+        _details.Children.Clear();
+        AddPeriod("Сегодня", today);
+        AddPeriod("Месяц", month);
+        AddPeriod("Всего", ClaudeUsage.Total);
 
         ClaudeLastCall? last = ClaudeUsage.Last;
-        p.Children.Add(Header("Последний ответ"));
-        p.Children.Add(last == null
-            ? Line("Ещё не было", true)
+        _details.Children.Add(Header("Последний ответ"));
+        _details.Children.Add(last == null
+            ? Line("Ещё не было")
             : Line($"{last.Model} · {last.At:HH:mm:ss} · {ClaudeUsage.Money(last.Stats.Cost)}\n{ClaudeUsage.TokenLine(last.Stats)}"
-                   + $" (кэш: чтение {ClaudeUsage.Tokens(last.Stats.CacheRead)}, запись {ClaudeUsage.Tokens(last.Stats.CacheWrite)})", true));
+                   + $" (кэш: чтение {ClaudeUsage.Tokens(last.Stats.CacheRead)}, запись {ClaudeUsage.Tokens(last.Stats.CacheWrite)})"));
 
-        p.Children.Add(Header("Лимиты в минуту"));
-        p.Children.Add(Line(RateLimitText(), true));
+        _details.Children.Add(Header("Лимиты в минуту"));
+        _details.Children.Add(Line(RateLimitText()));
 
         var (at, error, serverMonth, configured) = ClaudeUsage.SyncState;
-        p.Children.Add(Header("Сверка с Anthropic"));
-        p.Children.Add(Line(!configured ? "Без Admin-ключа — считаю только локально."
+        _details.Children.Add(Header("Сверка с Anthropic"));
+        _details.Children.Add(Line(!configured ? "Без Admin-ключа — считаю только локально."
             : error != null ? $"Не удалась ({at:dd.MM HH:mm}): {error}"
             : at == null ? "Ещё не было — раз в день."
-            : $"{at:dd.MM HH:mm}: по ключу «{App.Config.ClaudeKeyName}» за месяц до вчера {ClaudeUsage.Money(serverMonth)}", true));
+            : $"{at:dd.MM HH:mm}: по ключу «{App.Config.ClaudeKeyName}» за месяц до вчера {ClaudeUsage.Money(serverMonth)}"));
 
         var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
         if (configured)
@@ -595,21 +574,21 @@ public sealed class ClaudeUsageWidget : WidgetTile
             {
                 sync.Content = "Сверяю…";
                 sync.IsEnabled = false;
-                await ClaudeUsage.SyncAsync();
-                if (IsPopupOpen) OpenPopup(); // перерисовать с новыми цифрами
+                await ClaudeUsage.SyncAsync(); // по окончании придёт Changed — панель перерисуется
+                sync.Content = "Сверить сейчас";
+                sync.IsEnabled = true;
             };
             buttons.Children.Add(sync);
         }
-        buttons.Children.Add(Pill("Настройки…", () => App.ShowSettings(), close: true));
-        buttons.Children.Add(Pill("Консоль Anthropic", () => Shell("https://platform.claude.com/settings/billing"), close: true));
-        p.Children.Add(buttons);
-        return p;
+        buttons.Children.Add(Pill("Настройки…", App.ShowSettings));
+        buttons.Children.Add(Pill("Консоль Anthropic", () => Shell("https://platform.claude.com/settings/billing")));
+        _details.Children.Add(buttons);
     }
 
-    private static void AddPeriod(Panel p, string title, ClaudeStats s)
+    private void AddPeriod(string title, ClaudeStats s)
     {
-        p.Children.Add(Header($"{title} · {ClaudeUsage.Money(s.Cost)} · ответов {s.Calls}"));
-        p.Children.Add(Line(ClaudeUsage.TokenLine(s), true));
+        _details.Children.Add(Header($"{title} · {ClaudeUsage.Money(s.Cost)} · ответов {s.Calls}"));
+        _details.Children.Add(Line(ClaudeUsage.TokenLine(s)));
     }
 
     private static TextBlock Header(string text)
@@ -619,10 +598,11 @@ public sealed class ClaudeUsageWidget : WidgetTile
         return t;
     }
 
-    private static TextBlock Line(string text, bool sub)
+    private static TextBlock Line(string text)
     {
-        var t = Text(text, 12.5, sub);
+        var t = Text(text, 12.5, sub: true);
         t.TextWrapping = TextWrapping.Wrap;
+        t.TextTrimming = TextTrimming.None;
         t.Margin = new Thickness(0, 2, 0, 0);
         return t;
     }
@@ -647,14 +627,10 @@ public sealed class ClaudeUsageWidget : WidgetTile
         return (text.TrimEnd() + "\n" + age).Trim();
     }
 
-    private Button Pill(string text, Action click, bool close = false)
+    private static Button Pill(string text, Action click)
     {
-        var b = new Button { Content = text, Style = Res<Style>("PillButton"), Margin = new Thickness(0, 0, 6, 6) };
-        b.Click += (_, _) =>
-        {
-            if (close) ClosePopup();
-            click();
-        };
+        var b = new Button { Content = text, Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 6, 6) };
+        b.Click += (_, _) => click();
         return b;
     }
 
