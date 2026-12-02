@@ -1305,6 +1305,7 @@ public partial class PanelWindow : Window
         WatchDownloadsBox.IsChecked = s.WatchDownloads;
         NewsTopicsBox.Text = s.NewsTopics;
         LoadMemorySettings();
+        LoadAutoTasks();
         LoadVoiceSettings();
         LoadGoogleSettings();
         NeuralCoreAudioBox.IsChecked = s.NeuralCoreAudio;
