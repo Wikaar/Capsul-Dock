@@ -351,6 +351,43 @@ internal static class PackagedApps
     /// </summary>
     public static string StablePath(string path) =>
         AumidFromExe(path) is { } aumid ? @"shell:AppsFolder\" + aumid : path;
+
+    private static readonly ConcurrentDictionary<string, string?> ExeCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Для значка: exe текущей версии программы из Store (по shell:AppsFolder\AUMID или по старому пути к exe).
+    /// Значок плитки из shell:AppsFolder рисуется на цветном фоне, а у exe — обычный, как у остальных программ.
+    /// </summary>
+    public static string IconSource(string path)
+    {
+        const string apps = @"shell:AppsFolder\";
+        string? aumid = path.StartsWith(apps, StringComparison.OrdinalIgnoreCase) ? path[apps.Length..] : AumidFromExe(path);
+        if (aumid == null) return path;
+        return ExeCache.GetOrAdd(aumid, ExeForAumid) ?? path;
+    }
+
+    private static string? ExeForAumid(string aumid)
+    {
+        try
+        {
+            int bang = aumid.IndexOf('!');
+            if (bang < 0) return null;
+            if (InstalledFolder(aumid[..bang]) is not { } folder) return null;
+            string id = aumid[(bang + 1)..];
+            string? exe = XDocument.Load(Path.Combine(folder, "AppxManifest.xml")).Descendants()
+                .Where(e => e.Name.LocalName == "Application")
+                .FirstOrDefault(a => string.Equals((string?)a.Attribute("Id"), id, StringComparison.OrdinalIgnoreCase))
+                ?.Attribute("Executable")?.Value;
+            if (string.IsNullOrEmpty(exe)) return null;
+            string full = Path.Combine(folder, exe.Replace('/', '\\'));
+            return File.Exists(full) ? full : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"package exe {aumid}: {ex.Message}");
+            return null;
+        }
+    }
 }
 
 /// <summary>Системные значки, которые можно закрепить в панели: «Этот компьютер», «Корзина» и т. п.</summary>
@@ -408,7 +445,7 @@ internal static class ItemImages
     {
         string source = item.Image != null && !HasCover(item) ? item.Image
             : Launcher.IsUri(item.Path) && GameScanner.SteamPath() is { } steam ? Path.Combine(steam, "steam.exe")
-            : PackagedApps.StablePath(item.Path);
+            : PackagedApps.IconSource(item.Path);
         return IconLoader.GetAsync(source, size);
     }
 
