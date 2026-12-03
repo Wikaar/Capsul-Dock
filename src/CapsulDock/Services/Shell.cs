@@ -309,6 +309,10 @@ internal static class PackagedApps
 
             string manifest = Path.Combine(exe[..end], "AppxManifest.xml");
             string relative = exe[(end + 1)..];
+            // программа обновилась через Store: папки старой версии больше нет —
+            // берём манифест из папки текущей установленной версии того же пакета
+            if (!File.Exists(manifest) && InstalledFolder(family) is { } current)
+                manifest = Path.Combine(current, "AppxManifest.xml");
             List<XElement> apps = XDocument.Load(manifest).Descendants()
                 .Where(e => e.Name.LocalName == "Application").ToList();
             XElement? app = apps.FirstOrDefault(a =>
@@ -323,6 +327,30 @@ internal static class PackagedApps
             return null;
         }
     }
+
+    /// <summary>Папка установленной сейчас версии пакета по его семейству (Имя_ИздательId).</summary>
+    private static string? InstalledFolder(string family)
+    {
+        try
+        {
+            var manager = new Windows.Management.Deployment.PackageManager();
+            return manager.FindPackagesForUser(string.Empty, family)
+                .Select(p => p.InstalledLocation?.Path)
+                .FirstOrDefault(d => d != null && File.Exists(Path.Combine(d, "AppxManifest.xml")));
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"package {family}: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// exe из WindowsApps → shell:AppsFolder\&lt;AUMID&gt;. Путь к exe содержит версию программы
+    /// и ломается после каждого обновления из Store, а AUMID от версии не зависит.
+    /// </summary>
+    public static string StablePath(string path) =>
+        AumidFromExe(path) is { } aumid ? @"shell:AppsFolder\" + aumid : path;
 }
 
 /// <summary>Системные значки, которые можно закрепить в панели: «Этот компьютер», «Корзина» и т. п.</summary>
@@ -380,7 +408,7 @@ internal static class ItemImages
     {
         string source = item.Image != null && !HasCover(item) ? item.Image
             : Launcher.IsUri(item.Path) && GameScanner.SteamPath() is { } steam ? Path.Combine(steam, "steam.exe")
-            : item.Path;
+            : PackagedApps.StablePath(item.Path);
         return IconLoader.GetAsync(source, size);
     }
 
