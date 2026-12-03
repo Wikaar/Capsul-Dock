@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -136,7 +137,11 @@ public sealed class DockConfig
         try
         {
             if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<DockConfig>(File.ReadAllText(FilePath), Json) ?? new DockConfig();
+            {
+                DockConfig config = JsonSerializer.Deserialize<DockConfig>(File.ReadAllText(FilePath), Json) ?? new DockConfig();
+                if (config.FixPackagedPaths()) config.Save();
+                return config;
+            }
         }
         catch (Exception ex)
         {
@@ -145,6 +150,25 @@ public sealed class DockConfig
             try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
         }
         return new DockConfig();
+    }
+
+    /// <summary>
+    /// Ярлыки на exe программ из Microsoft Store (Claude, WhatsApp…) переводим на shell:AppsFolder:
+    /// путь к exe содержит номер версии и перестаёт работать после обновления программы.
+    /// </summary>
+    private bool FixPackagedPaths()
+    {
+        bool changed = false;
+        foreach (AppItem item in Pinned.Concat(Launchpad))
+        {
+            if (!PackagedApps.IsPackaged(item.Path)) continue;
+            string stable = PackagedApps.StablePath(item.Path);
+            if (stable == item.Path) continue;
+            Log.Write($"ярлык {item.Path} → {stable}");
+            item.Path = stable;
+            changed = true;
+        }
+        return changed;
     }
 
     public void Save()
