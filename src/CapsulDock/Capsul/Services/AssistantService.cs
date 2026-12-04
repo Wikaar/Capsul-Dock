@@ -271,6 +271,12 @@ public sealed partial class AssistantService
         string t = RuNumbers.Digitize(text);
         Match m;
 
+        // «засыпай», «спи» — засыпает сама Капсулка (ждёт слово-активатор), компьютер не трогаем
+        if (SleepPhrases.IsAssistantSleep(t))
+        {
+            SetChatMode(false);
+            return new AssistantReply("", Silent: true, EndTalk: true);
+        }
         if (Regex.IsMatch(t, @"^(стоп|хватит|замолчи|молчи|отмена|тихо|забудь|отбой|все|все хватит|свободна|свободен)$"))
         {
             SetChatMode(false);
@@ -465,7 +471,7 @@ public sealed partial class AssistantService
             return Confirm("Выключить компьютер, сэр?", () => { PowerTimerService.Execute(PowerAction.Shutdown); return ""; });
         if (Regex.IsMatch(t, @"^(перезагрузи (компьютер|комп|пк)|перезагрузка|перезагрузись)$"))
             return Confirm("Перезагрузить компьютер?", () => { PowerTimerService.Execute(PowerAction.Restart); return ""; });
-        if (Regex.IsMatch(t, @"^(спящий режим|усни|усыпи компьютер|в сон)$"))
+        if (SleepPhrases.IsComputerSleep(t))
         {
             PowerTimerService.Execute(PowerAction.Sleep);
             return new AssistantReply("", Silent: true);
@@ -1279,7 +1285,7 @@ public sealed partial class AssistantService
         "Команды на компьютере выполняй инструментами сразу и докладывай одной короткой фразой. " +
         "Если инструмент просит подтверждение — спроси, и только после «да» вызови confirm_pending. " +
         "Новости за период пересказывай через инструмент news, а не открывая сайты. " +
-        "Когда пользователь благодарит, прощается или говорит «хватит», «отбой» — коротко попрощайся и вызови end_conversation. " +
+        "Когда пользователь благодарит, прощается или говорит «хватит», «отбой», «засыпай», «спи» — коротко попрощайся и вызови end_conversation (компьютер при этом не усыпляй). " +
         (App.Settings.LiveGoogleSearch ? "Для свежих новостей, курсов и фактов пользуйся поиском Google." : "Для поиска в интернете вызывай web_search — он откроет результаты в браузере.");
 
     /// <summary>Выполнить инструмент по просьбе Gemini Live (в потоке интерфейса); музыка — с ожиданием и проверкой.</summary>
@@ -1529,7 +1535,7 @@ public sealed partial class AssistantService
             Fn("forget", "Долгая память: забыть факт по просьбе («забудь, что я живу в Шверине»).",
                 new JsonObject { ["what"] = Str("Что забыть — ключевые слова") }, "what"),
             Fn("recall", "Долгая память: что ты помнишь о пользователе («что ты обо мне помнишь»).", new JsonObject()),
-            Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя.",
+            Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя. sleep — только когда пользователь прямо говорит о компьютере или ПК («усыпи компьютер», «спящий режим»); «засыпай», «спи», «иди спать» относятся к тебе — это end_conversation, а не sleep.",
                 new JsonObject { ["action"] = Enum("Действие", "shutdown", "restart", "sleep", "lock", "cancel"), ["delay_minutes"] = Num("Через сколько минут") }, "action"),
             Fn("system_info", "Загрузка и температура процессора, видеокарты, память.", new JsonObject()),
             Fn("weather", "Текущая погода в городе пользователя.", new JsonObject()),

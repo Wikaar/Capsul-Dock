@@ -329,7 +329,7 @@ public sealed class GeminiLiveService : IDisposable
         functions.Add(new JsonObject
         {
             ["name"] = "end_conversation",
-            ["description"] = "Закончить разговор: пользователь поблагодарил, попрощался или сказал «хватит», «отбой». Сначала коротко попрощайся.",
+            ["description"] = "Закончить разговор: пользователь поблагодарил, попрощался или сказал «хватит», «отбой», «засыпай», «спи», «иди спать». Сначала коротко попрощайся. Компьютер при этом не усыплять.",
             ["behavior"] = "BLOCKING",
         });
         functions.Add(new JsonObject
