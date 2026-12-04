@@ -78,4 +78,10 @@ public static class CalendarWrite
     /// <summary>Есть ли у входа Google право записи в календарь (а не только чтения).</summary>
     public static bool HasWriteScope(string? scopes) =>
         (scopes ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(WriteScope);
+
+    /// <summary>«запиши в календарь …» — просьба записать (её разбирает мозг), а не прочитать расписание.</summary>
+    public static bool IsWriteRequest(string t) => throw new NotImplementedException();
+
+    /// <summary>«отмени последнюю запись» — удалить только что созданное событие.</summary>
+    public static bool IsUndo(string t) => throw new NotImplementedException();
 }

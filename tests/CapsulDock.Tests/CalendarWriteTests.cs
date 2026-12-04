@@ -110,3 +110,32 @@ public class CalendarWriteTests
         Assert.Equal(expected, CalendarWrite.HasWriteScope(scopes));
     }
 }
+
+public class CalendarPhrasesTests
+{
+    [Theory]
+    [InlineData("запиши в календарь на завтра в десять стоматолог")]
+    [InlineData("добавь в календарь встречу в пятницу")]
+    [InlineData("внеси в календарь день рождения мамы 12 марта")]
+    [InlineData("запиши в календарь fam.za ужин")]
+    public void WriteRequest_Recognized(string t) => Assert.True(CalendarWrite.IsWriteRequest(t));
+
+    [Theory]
+    [InlineData("что у меня сегодня в календаре")]
+    [InlineData("какие планы на завтра")]
+    [InlineData("открой календарь")]
+    [InlineData("запиши в задачи купить хлеб")]
+    public void WriteRequest_NotForReading(string t) => Assert.False(CalendarWrite.IsWriteRequest(t));
+
+    [Theory]
+    [InlineData("отмени последнюю запись")]
+    [InlineData("отмени запись")]
+    [InlineData("удали последнюю запись")]
+    [InlineData("убери последнюю запись из календаря")]
+    public void Undo_Recognized(string t) => Assert.True(CalendarWrite.IsUndo(t));
+
+    [Theory]
+    [InlineData("отмени выключение")]
+    [InlineData("удали задачу купить хлеб")]
+    public void Undo_NotForOtherCommands(string t) => Assert.False(CalendarWrite.IsUndo(t));
+}
