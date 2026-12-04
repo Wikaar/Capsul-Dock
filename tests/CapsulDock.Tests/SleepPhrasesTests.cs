@@ -34,3 +34,28 @@ public class SleepPhrasesTests
     [InlineData("иди спать")]
     public void ComputerSleep_NotForAssistantPhrases(string t) => Assert.False(SleepPhrases.IsComputerSleep(t));
 }
+
+public class SleepPhrasesReviewTests
+{
+    [Theory]
+    [InlineData("засыпай, капсулка")]
+    [InlineData("спи, капс")]
+    [InlineData("усни")]
+    [InlineData("капсулка, засыпай")]
+    public void AssistantSleep_WithCommasAndUsni(string t) => Assert.True(SleepPhrases.IsAssistantSleep(t));
+
+    [Fact]
+    public void ComputerSleep_UsniIsForAssistant() => Assert.False(SleepPhrases.IsComputerSleep("усни"));
+
+    [Theory]
+    [InlineData("усыпи, пожалуйста, компьютер")]
+    [InlineData("Капсулка, переведи ПК в спящий режим.")]
+    [InlineData("отправь комп в сон")]
+    public void MentionsComputerSleep_True(string t) => Assert.True(SleepPhrases.MentionsComputerSleep(t));
+
+    [Theory]
+    [InlineData("засыпай")]
+    [InlineData("Капсулка, иди спать")]
+    [InlineData("")]
+    public void MentionsComputerSleep_False(string t) => Assert.False(SleepPhrases.MentionsComputerSleep(t));
+}

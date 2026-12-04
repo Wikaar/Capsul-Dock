@@ -139,3 +139,19 @@ public class CalendarPhrasesTests
     [InlineData("удали задачу купить хлеб")]
     public void Undo_NotForOtherCommands(string t) => Assert.False(CalendarWrite.IsUndo(t));
 }
+
+public class CalendarPhrasesReviewTests
+{
+    [Theory]
+    [InlineData("отмени запись, капс")]
+    [InlineData("отмени последнюю запись из календаря")]
+    public void Undo_WithCommaOrCalendar(string t) => Assert.True(CalendarWrite.IsUndo(t));
+
+    [Theory]
+    [InlineData("удали запись экрана")]
+    [InlineData("отмени запись звука")]
+    public void Undo_NotForRecordings(string t) => Assert.False(CalendarWrite.IsUndo(t));
+
+    [Fact]
+    public void WriteRequest_WithComma() => Assert.True(CalendarWrite.IsWriteRequest("запиши, пожалуйста, в календарь ужин"));
+}

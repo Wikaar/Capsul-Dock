@@ -19,4 +19,7 @@ public static class SleepPhrases
     public static bool IsAssistantSleep(string t) => Assistant.IsMatch(t.Trim());
 
     public static bool IsComputerSleep(string t) => Computer.IsMatch(t.Trim());
+
+    /// <summary>Во фразе прямо сказано про сон компьютера — без этого инструмент power не усыпляет ПК.</summary>
+    public static bool MentionsComputerSleep(string? t) => throw new System.NotImplementedException();
 }
