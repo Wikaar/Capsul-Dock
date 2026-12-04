@@ -12,6 +12,7 @@ public partial class PanelWindow
         AppSettings s = App.Settings;
         GoogleIdBox.Text = s.GoogleClientId;
         GoogleSecretBox.Password = s.GoogleClientSecret;
+        GoogleCalendarBox.Text = s.CalendarForNotes;
         GoogleInPillBox.IsChecked = s.GoogleInPill;
         GoogleAlertsBox.IsChecked = s.GoogleEventAlerts;
         GoogleVoiceBox.IsChecked = s.GoogleEventVoice;
@@ -27,7 +28,8 @@ public partial class PanelWindow
         GoogleSignInButton.Content = g.IsSignedIn ? "Войти заново" : "Войти через Google";
         GoogleStatus.Text = message ?? (g.IsSignedIn
             ? $"Подключено: {(App.Settings.GoogleEmail.Length > 0 ? App.Settings.GoogleEmail : "аккаунт Google")}" +
-              (g.LastError != null ? $"\nОшибка: {g.LastError}" : g.LastUpdate != default ? $" · событий: {g.Events.Count}, задач: {g.Tasks.Count}" : "")
+              (g.LastError != null ? $"\nОшибка: {g.LastError}" : g.LastUpdate != default ? $" · событий: {g.Events.Count}, задач: {g.Tasks.Count}" : "") +
+              (g.CanWrite ? "" : "\nЧтобы Капс мог записывать в календарь, нажми «Войти заново».")
             : "Не подключено.");
     }
 
@@ -62,6 +64,15 @@ public partial class PanelWindow
         UpdateGoogleStatus();
         UpdateAgenda();
         App.Pill.UpdateAgenda();
+    }
+
+    private void GoogleCalendar_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings) return;
+        string name = GoogleCalendarBox.Text.Trim();
+        App.Settings.CalendarForNotes = name.Length > 0 ? name : "FAM.ZA";
+        GoogleCalendarBox.Text = App.Settings.CalendarForNotes;
+        App.Settings.Save();
     }
 
     private void GoogleConsole_Click(object sender, RoutedEventArgs e) =>

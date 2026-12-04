@@ -1861,6 +1861,15 @@
                             <TextBlock Text="Секрет" Style="{StaticResource SetHint}" VerticalAlignment="Center"/>
                             <PasswordBox x:Name="GoogleSecretBox" Grid.Column="1" Style="{StaticResource SetPassword}"/>
                         </Grid>
+                        <Grid Margin="0,4,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="74"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Календарь" Style="{StaticResource SetHint}" VerticalAlignment="Center" ToolTip="Сюда Капс пишет по фразе «запиши в календарь …»"/>
+                            <TextBox x:Name="GoogleCalendarBox" Grid.Column="1" Style="{StaticResource SetBox}" LostFocus="GoogleCalendar_Changed"
+                                     ToolTip="Имя календаря Google для записей голосом («запиши в календарь …»)"/>
+                        </Grid>
                         <WrapPanel Margin="0,6,0,0">
                             <Button x:Name="GoogleSignInButton" Style="{StaticResource SetButton}" Content="Войти через Google" Click="GoogleSignIn_Click" Margin="0,0,8,0"/>
                             <Button x:Name="GoogleSignOutButton" Style="{StaticResource SetButton}" Content="Выйти" Click="GoogleSignOut_Click" Margin="0,0,8,0"/>
