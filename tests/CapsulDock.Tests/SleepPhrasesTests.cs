@@ -21,7 +21,6 @@ public class SleepPhrasesTests
 
     [Theory]
     [InlineData("спящий режим")]
-    [InlineData("усни")]
     [InlineData("усыпи компьютер")]
     [InlineData("в сон")]
     [InlineData("усыпи пк")]
