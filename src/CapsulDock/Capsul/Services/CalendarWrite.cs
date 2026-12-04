@@ -80,8 +80,14 @@ public static class CalendarWrite
         (scopes ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(WriteScope);
 
     /// <summary>«запиши в календарь …» — просьба записать (её разбирает мозг), а не прочитать расписание.</summary>
-    public static bool IsWriteRequest(string t) => throw new NotImplementedException();
+    public static bool IsWriteRequest(string t) => WriteRequest.IsMatch(t.Trim());
+
+    private static readonly System.Text.RegularExpressions.Regex WriteRequest =
+        new(@"^(?:запиши|добавь|внеси|поставь|создай)(?:\s+мне)?\s+в\s+календар", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>«отмени последнюю запись» — удалить только что созданное событие.</summary>
-    public static bool IsUndo(string t) => throw new NotImplementedException();
+    public static bool IsUndo(string t) => Undo.IsMatch(t.Trim());
+
+    private static readonly System.Text.RegularExpressions.Regex Undo =
+        new(@"^(?:отмени|удали|убери)\s+(?:последнюю\s+)?запись(?:\s|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 }
