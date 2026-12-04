@@ -651,6 +651,7 @@ public sealed partial class VoiceService : IDisposable
             _liveAnyUser = true;
             _liveAnswered = false;
             _liveUserText = text;
+            App.Assistant.LastUserUtterance = text;
             if (!live.IsSpeaking) Set(VoiceState.Listening, text);
         };
         live.ModelSaid += text =>

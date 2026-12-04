@@ -171,9 +171,13 @@ public sealed partial class AssistantService
     /// <param name="speak">Если задан — ответ ИИ отдаётся сюда по предложениям, пока ещё генерируется (голос начинает раньше).</param>
     private string _spokenRaw = "";
 
+    /// <summary>Последняя фраза пользователя (и из Gemini Live) — по ней инструмент power решает, можно ли усыпить ПК.</summary>
+    public string LastUserUtterance { get; set; } = "";
+
     public async Task<AssistantReply> HandleAsync(string spoken, Action<string>? speak = null)
     {
         _spokenRaw = spoken.Trim().TrimEnd('.', '!', '?');
+        LastUserUtterance = spoken;
         string text = Regex.Replace(spoken.ToLowerInvariant().Replace('ё', 'е'), @"[^\w\s:,.\-]", " ").Trim();
         text = Regex.Replace(text, @"\s+", " ");
         // имя помощника в начале (Капсулка, Капсуль, Капсула, Капс, Capsule) и точки по краям — не часть команды
@@ -238,6 +242,14 @@ public sealed partial class AssistantService
         {
             App.LogVoice($"  Google → «{google.Text}»");
             return google;
+        }
+
+        // «запиши в календарь …» — сразу мозгу (инструмент calendar_add), мимо заметок и быстрых команд
+        if (CalendarWrite.IsWriteRequest(text))
+        {
+            App.LogVoice("  календарь → мозг");
+            if (AiConfigured) return await AskAiAsync(spoken, speak);
+            return new AssistantReply("Запись в календарь работает через мозг Капсулки, сэр. Подключите его в настройках.");
         }
 
         if (await FileCommandAsync(text) is { } files)
@@ -1585,7 +1597,7 @@ public sealed partial class AssistantService
             Fn("forget", "Долгая память: забыть факт по просьбе («забудь, что я живу в Шверине»).",
                 new JsonObject { ["what"] = Str("Что забыть — ключевые слова") }, "what"),
             Fn("recall", "Долгая память: что ты помнишь о пользователе («что ты обо мне помнишь»).", new JsonObject()),
-            Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя. sleep — только когда пользователь прямо говорит о компьютере или ПК («усыпи компьютер», «спящий режим»); «засыпай», «спи», «иди спать» относятся к тебе — это end_conversation, а не sleep.",
+            Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя. sleep — только когда пользователь прямо говорит о компьютере или ПК («усыпи компьютер», «спящий режим»); «засыпай», «спи», «усни», «иди спать» относятся к тебе, а не к компьютеру: power не вызывай (в живом разговоре — end_conversation).",
                 new JsonObject { ["action"] = Enum("Действие", "shutdown", "restart", "sleep", "lock", "cancel"), ["delay_minutes"] = Num("Через сколько минут") }, "action"),
             Fn("system_info", "Загрузка и температура процессора, видеокарты, память.", new JsonObject()),
             Fn("weather", "Текущая погода в городе пользователя.", new JsonObject()),
@@ -1834,6 +1846,9 @@ public sealed partial class AssistantService
                 }
                 if (a == PowerAction.Sleep)
                 {
+                    // «засыпай», «спи» — это Капсулке, а не компьютеру: без явного «компьютер / ПК / спящий режим» не усыпляем
+                    if (!SleepPhrases.MentionsComputerSleep(LastUserUtterance))
+                        return "Компьютер не усыпляю: пользователь не просил. Если это было тебе — просто закончи разговор.";
                     PowerTimerService.Execute(a);
                     return "Сплю";
                 }
