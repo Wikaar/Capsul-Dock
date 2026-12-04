@@ -41,7 +41,7 @@ public sealed record GoogleTask(string Id, string ListId, string Title, DateTime
 /// </summary>
 public sealed class GoogleService
 {
-    private const string Scopes = "openid email https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/tasks";
+    private const string Scopes = "openid email " + CalendarWrite.WriteScope + " https://www.googleapis.com/auth/tasks";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly HashSet<string> _alerted = new();
@@ -146,6 +146,7 @@ public sealed class GoogleService
                 return "Google не выдал постоянный доступ. Удали доступ приложения в аккаунте Google (Безопасность → Сторонние приложения) и войди ещё раз.";
             App.Settings.GoogleRefresh = refresh;
             App.Settings.GoogleEmail = EmailFromIdToken(j["id_token"]?.ToString()) ?? "";
+            App.Settings.GoogleScopes = j["scope"]?.ToString() ?? "";
             App.Settings.Save();
             LastError = null;
             Start();
@@ -175,6 +176,7 @@ public sealed class GoogleService
             _ = Http.PostAsync("https://oauth2.googleapis.com/revoke?token=" + Uri.EscapeDataString(refresh), new StringContent(""));
         App.Settings.GoogleRefresh = "";
         App.Settings.GoogleEmail = "";
+        App.Settings.GoogleScopes = "";
         App.Settings.Save();
         _access = null;
         Events = Array.Empty<CalendarEvent>();
@@ -336,6 +338,64 @@ public sealed class GoogleService
             result.Add(new GoogleTask(t["id"]!.ToString(), "@default", title, due, t["notes"]?.ToString() ?? ""));
         }
         return result.OrderBy(t => t.Due ?? DateTime.MaxValue).ToList();
+    }
+
+    // ---------- календарь: запись ----------
+
+    public const string ReSignInForWrite = "Нужно заново войти в Google в настройках Дока — дать право записи в календарь.";
+
+    /// <summary>Вход дал право записи в календарь (старый вход — только чтение).</summary>
+    public bool CanWrite => CalendarWrite.HasWriteScope(App.Settings.GoogleScopes);
+
+    public sealed record CreatedEvent(string CalendarId, string EventId, string CalendarName, CalendarDraft Draft);
+
+    /// <summary>Создать событие в календаре с именем <paramref name="calendarName"/>; в другой календарь не пишет.</summary>
+    public async Task<CreatedEvent> AddEventAsync(string calendarName, CalendarDraft d)
+    {
+        JsonNode? cals = await WriteCallAsync(HttpMethod.Get, "https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=writer");
+        var list = (cals?["items"] as JsonArray ?? new JsonArray())
+            .Where(c => c != null)
+            .Select(c => (Id: c!["id"]?.ToString() ?? "", Name: c["summaryOverride"]?.ToString() ?? c["summary"]?.ToString() ?? "", Role: c["accessRole"]?.ToString() ?? ""));
+        string id = CalendarWrite.MatchCalendar(list, calendarName)
+            ?? throw new InvalidOperationException($"Не нашёл календарь {calendarName}, в который можно записывать.");
+
+        var body = new Dictionary<string, object> { ["summary"] = d.Title };
+        if (d.AllDay)
+        {
+            body["start"] = new Dictionary<string, object> { ["date"] = d.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+            body["end"] = new Dictionary<string, object> { ["date"] = d.End.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) };
+        }
+        else
+        {
+            string zone = TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out string? iana) ? iana : TimeZoneInfo.Local.Id;
+            body["start"] = new Dictionary<string, object> { ["dateTime"] = d.Start.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture), ["timeZone"] = zone };
+            body["end"] = new Dictionary<string, object> { ["dateTime"] = d.End.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture), ["timeZone"] = zone };
+        }
+        JsonNode? created = await WriteCallAsync(HttpMethod.Post,
+            "https://www.googleapis.com/calendar/v3/calendars/" + Uri.EscapeDataString(id) + "/events", body);
+        var result = new CreatedEvent(id, created?["id"]?.ToString() ?? "", calendarName, d);
+        await RefreshAsync();
+        return result;
+    }
+
+    public async Task DeleteEventAsync(CreatedEvent e)
+    {
+        await WriteCallAsync(HttpMethod.Delete,
+            "https://www.googleapis.com/calendar/v3/calendars/" + Uri.EscapeDataString(e.CalendarId) + "/events/" + Uri.EscapeDataString(e.EventId));
+        await RefreshAsync();
+    }
+
+    /// <summary>Запрос записи: нехватку прав Google превращает в понятную просьбу войти заново.</summary>
+    private async Task<JsonNode?> WriteCallAsync(HttpMethod method, string url, object? body = null)
+    {
+        try
+        {
+            return await SendAsync(method, url, body);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("insufficient", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(ReSignInForWrite);
+        }
     }
 
     // ---------- задачи: запись ----------

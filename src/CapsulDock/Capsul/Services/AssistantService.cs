@@ -171,9 +171,13 @@ public sealed partial class AssistantService
     /// <param name="speak">Если задан — ответ ИИ отдаётся сюда по предложениям, пока ещё генерируется (голос начинает раньше).</param>
     private string _spokenRaw = "";
 
+    /// <summary>Последняя фраза пользователя (и из Gemini Live) — по ней инструмент power решает, можно ли усыпить ПК.</summary>
+    public string LastUserUtterance { get; set; } = "";
+
     public async Task<AssistantReply> HandleAsync(string spoken, Action<string>? speak = null)
     {
         _spokenRaw = spoken.Trim().TrimEnd('.', '!', '?');
+        LastUserUtterance = spoken;
         string text = Regex.Replace(spoken.ToLowerInvariant().Replace('ё', 'е'), @"[^\w\s:,.\-]", " ").Trim();
         text = Regex.Replace(text, @"\s+", " ");
         // имя помощника в начале (Капсулка, Капсуль, Капсула, Капс, Capsule) и точки по краям — не часть команды
@@ -240,6 +244,14 @@ public sealed partial class AssistantService
             return google;
         }
 
+        // «запиши в календарь …» — сразу мозгу (инструмент calendar_add), мимо заметок и быстрых команд
+        if (CalendarWrite.IsWriteRequest(text))
+        {
+            App.LogVoice("  календарь → мозг");
+            if (AiConfigured) return await AskAiAsync(spoken, speak);
+            return new AssistantReply("Запись в календарь работает через мозг Капсулки, сэр. Подключите его в настройках.");
+        }
+
         if (await FileCommandAsync(text) is { } files)
         {
             App.LogVoice($"  файлы → «{files.Text}»");
@@ -271,6 +283,12 @@ public sealed partial class AssistantService
         string t = RuNumbers.Digitize(text);
         Match m;
 
+        // «засыпай», «спи» — засыпает сама Капсулка (ждёт слово-активатор), компьютер не трогаем
+        if (SleepPhrases.IsAssistantSleep(t))
+        {
+            SetChatMode(false);
+            return new AssistantReply("", Silent: true, EndTalk: true);
+        }
         if (Regex.IsMatch(t, @"^(стоп|хватит|замолчи|молчи|отмена|тихо|забудь|отбой|все|все хватит|свободна|свободен)$"))
         {
             SetChatMode(false);
@@ -465,7 +483,7 @@ public sealed partial class AssistantService
             return Confirm("Выключить компьютер, сэр?", () => { PowerTimerService.Execute(PowerAction.Shutdown); return ""; });
         if (Regex.IsMatch(t, @"^(перезагрузи (компьютер|комп|пк)|перезагрузка|перезагрузись)$"))
             return Confirm("Перезагрузить компьютер?", () => { PowerTimerService.Execute(PowerAction.Restart); return ""; });
-        if (Regex.IsMatch(t, @"^(спящий режим|усни|усыпи компьютер|в сон)$"))
+        if (SleepPhrases.IsComputerSleep(t))
         {
             PowerTimerService.Execute(PowerAction.Sleep);
             return new AssistantReply("", Silent: true);
@@ -940,6 +958,10 @@ public sealed partial class AssistantService
         Match m;
         GoogleService g = App.Google;
 
+        // «запиши в календарь …» — дату и время разбирает мозг (инструмент calendar_add), здесь не читаем расписание
+        if (CalendarWrite.IsWriteRequest(t)) return null;
+        if (CalendarWrite.IsUndo(t)) return new AssistantReply(await CalendarUndoAsync());
+
         // «что у меня сегодня в календаре», «какие планы на завтра», «что запланировано на завтра»
         if (!Regex.IsMatch(t, @"^(открой|запусти|закрой|включи)\s") && Regex.IsMatch(t, @"(календар|запланирован|(какие|что за) (у меня )?(планы|встречи|события)|что у меня (сегодня|завтра|на сегодня|на завтра))"))
         {
@@ -1006,6 +1028,50 @@ public sealed partial class AssistantService
             }
         }
         return null;
+    }
+
+    // ---------- запись в календарь голосом («запиши в календарь …») ----------
+
+    private static GoogleService.CreatedEvent? _lastCreated; // для «отмени последнюю запись»
+
+    private static async Task<string> CalendarAddToolAsync(JsonObject args)
+    {
+        GoogleService g = App.Google;
+        if (!g.IsSignedIn) return "Google Календарь не подключён, сэр.";
+        if (!g.CanWrite) return GoogleService.ReSignInForWrite;
+        int? minutes = double.TryParse(args["duration_minutes"]?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out double mm) ? (int)Math.Round(mm) : null;
+        CalendarDraft? d = CalendarWrite.Parse(args["title"]?.ToString(), args["start"]?.ToString(), args["end"]?.ToString(), minutes);
+        if (d == null) return "Не понял дату, сэр.";
+        string calendar = args["calendar"]?.ToString()?.Trim() is { Length: > 0 } c ? c : App.Settings.CalendarForNotes;
+        try
+        {
+            _lastCreated = await g.AddEventAsync(calendar, d);
+            return CalendarWrite.Confirmation(_lastCreated.CalendarName, d, DateTime.Today);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            return "Не получилось записать в календарь, сэр: " + ex.Message;
+        }
+    }
+
+    private static async Task<string> CalendarUndoAsync()
+    {
+        if (_lastCreated is not { } e) return "Нечего отменять, сэр.";
+        try
+        {
+            await App.Google.DeleteEventAsync(e);
+            _lastCreated = null;
+            return $"Убрал: {e.Draft.Title}.";
+        }
+        catch (Exception ex)
+        {
+            return "Не получилось убрать запись, сэр: " + ex.Message;
+        }
     }
 
     private static async Task<string> AddTaskToolAsync(JsonObject args)
@@ -1179,6 +1245,8 @@ public sealed partial class AssistantService
         "radio" => await RadioVoice.ToolAsync(args["action"]?.ToString() ?? "play", args["query"]?.ToString()),
         "program_files" => await ProgramFilesToolAsync(args),
         "add_task" => await AddTaskToolAsync(args),
+        "calendar_add" => await CalendarAddToolAsync(args),
+        "calendar_undo" => await CalendarUndoAsync(),
         "research" => StartResearch(args),
         "news" => await NewsToolAsync(args),
         "monitor" => await MonitorToolAsync(args),
@@ -1279,13 +1347,13 @@ public sealed partial class AssistantService
         "Команды на компьютере выполняй инструментами сразу и докладывай одной короткой фразой. " +
         "Если инструмент просит подтверждение — спроси, и только после «да» вызови confirm_pending. " +
         "Новости за период пересказывай через инструмент news, а не открывая сайты. " +
-        "Когда пользователь благодарит, прощается или говорит «хватит», «отбой» — коротко попрощайся и вызови end_conversation. " +
+        "Когда пользователь благодарит, прощается или говорит «хватит», «отбой», «засыпай», «спи» — коротко попрощайся и вызови end_conversation (компьютер при этом не усыпляй). " +
         (App.Settings.LiveGoogleSearch ? "Для свежих новостей, курсов и фактов пользуйся поиском Google." : "Для поиска в интернете вызывай web_search — он откроет результаты в браузере.");
 
     /// <summary>Выполнить инструмент по просьбе Gemini Live (в потоке интерфейса); музыка — с ожиданием и проверкой.</summary>
     public async Task<string> RunLiveToolAsync(string name, JsonObject args)
     {
-        string result = name is "play_music" or "open_app" or "find_files" or "program_files" or "youtube" or "radio" or "write_document" or "document" or "research" or "news" or "monitor"
+        string result = name is "play_music" or "open_app" or "find_files" or "program_files" or "youtube" or "radio" or "write_document" or "document" or "research" or "news" or "monitor" or "calendar_add" or "calendar_undo"
             ? await RunToolAsync(name, args) : RunLiveTool(name, args);
         App.LogVoice($"  Live → {name}({args.ToJsonString()}) = {result[..Math.Min(result.Length, 300)]}");
         return result;
@@ -1529,13 +1597,17 @@ public sealed partial class AssistantService
             Fn("forget", "Долгая память: забыть факт по просьбе («забудь, что я живу в Шверине»).",
                 new JsonObject { ["what"] = Str("Что забыть — ключевые слова") }, "what"),
             Fn("recall", "Долгая память: что ты помнишь о пользователе («что ты обо мне помнишь»).", new JsonObject()),
-            Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя.",
+            Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя. sleep — только когда пользователь прямо говорит о компьютере или ПК («усыпи компьютер», «спящий режим»); «засыпай», «спи», «усни», «иди спать» относятся к тебе, а не к компьютеру: power не вызывай (в живом разговоре — end_conversation).",
                 new JsonObject { ["action"] = Enum("Действие", "shutdown", "restart", "sleep", "lock", "cancel"), ["delay_minutes"] = Num("Через сколько минут") }, "action"),
             Fn("system_info", "Загрузка и температура процессора, видеокарты, память.", new JsonObject()),
             Fn("weather", "Текущая погода в городе пользователя.", new JsonObject()),
             Fn("device_battery", "Заряд беспроводных наушников, мыши и других устройств.", new JsonObject()),
             Fn("calendar", "События Google Календаря пользователя на день.", new JsonObject { ["day"] = Enum("День", "today", "tomorrow") }),
             Fn("tasks", "Список невыполненных Google Задач пользователя.", new JsonObject()),
+            Fn("calendar_add", $"Добавить событие в Google Календарь, когда пользователь говорит «запиши в календарь …». Сегодня {DateTime.Today.ToString("dddd, yyyy-MM-dd", new CultureInfo("ru-RU"))}. " +
+                "Даты местные, без часового пояса: start «yyyy-MM-dd» — на весь день (если время не названо), «yyyy-MM-ddTHH:mm» — со временем. Календарь не указывай, если пользователь его не назвал. Ответ инструмента перескажи дословно.",
+                new JsonObject { ["title"] = Str("Название события"), ["start"] = Str("Начало"), ["end"] = Str("Конец, если назван"), ["duration_minutes"] = Num("Длительность в минутах, если названа"), ["calendar"] = Str("Имя календаря, если назван") }, "title", "start"),
+            Fn("calendar_undo", "Отменить (удалить) последнее событие, которое ты только что записал в календарь.", new JsonObject()),
             Fn("add_task", "Добавить задачу в Google Задачи.", new JsonObject { ["title"] = Str("Текст задачи"), ["due"] = Enum("Срок", "none", "today", "tomorrow") }, "title"),
             Fn("now_playing", "Что сейчас играет.", new JsonObject()),
             Fn("news", "Сводка новостей: «расскажи новости», «что нового про ИИ за неделю», «новости Германии за сегодня». " +
@@ -1774,6 +1846,9 @@ public sealed partial class AssistantService
                 }
                 if (a == PowerAction.Sleep)
                 {
+                    // «засыпай», «спи» — это Капсулке, а не компьютеру: без явного «компьютер / ПК / спящий режим» не усыпляем
+                    if (!SleepPhrases.MentionsComputerSleep(LastUserUtterance))
+                        return "Компьютер не усыпляю: пользователь не просил. Если это было тебе — просто закончи разговор.";
                     PowerTimerService.Execute(a);
                     return "Сплю";
                 }

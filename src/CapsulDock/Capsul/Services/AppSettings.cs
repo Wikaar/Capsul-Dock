@@ -200,6 +200,8 @@ public sealed class AppSettings
     public bool GoogleEventAlerts { get; set; } = true;  // карточка за 10 минут до события
     public bool GoogleEventVoice { get; set; } = true;   // …и голосом
     public bool GoogleTasksSync { get; set; } = true;    // голосовые напоминания → Google Задачи
+    public string GoogleScopes { get; set; } = "";       // права последнего входа: есть ли запись в календарь
+    public string CalendarForNotes { get; set; } = "FAM.ZA"; // «запиши в календарь» пишет сюда
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string GoogleClientSecret
