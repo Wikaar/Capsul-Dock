@@ -31,11 +31,12 @@ public static class KnowledgeCardParser
             string? image = null;
             string original = Str(o["originalimage"]?["source"]);
             int origWidth = Int(o["originalimage"]?["width"]);
-            if (original.Length > 0 && origWidth > 0 && origWidth <= MaxOriginalWidth) image = original;
+            // SVG картинкой WPF не открыть — тогда берём PNG-миниатюру
+            if (original.Length > 0 && origWidth > 0 && origWidth <= MaxOriginalWidth && !IsSvg(original)) image = original;
             if (image == null)
             {
                 string thumb = Str(o["thumbnail"]?["source"]);
-                if (thumb.Length > 0) image = thumb;
+                if (thumb.Length > 0 && !IsSvg(thumb)) image = thumb;
             }
 
             string page = Str(o["content_urls"]?["desktop"]?["page"]);
@@ -161,6 +162,12 @@ public static class KnowledgeCardParser
         int cut = sentence.LastIndexOf(' ', Math.Min(limit, sentence.Length - 1));
         if (cut <= 0) cut = limit;
         return sentence.Substring(0, cut).TrimEnd(' ', ',', ';', ':', '—', '-') + "…";
+    }
+
+    private static bool IsSvg(string url)
+    {
+        int q = url.IndexOfAny(new[] { '?', '#' });
+        return (q >= 0 ? url[..q] : url).EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string Str(JsonNode? n)

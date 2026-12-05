@@ -317,7 +317,11 @@ public sealed class SettingsWindow : GlassWindow
             cfg.Enabled = v;
             // монитор не выбран — берём неосновной (рабочим обычно остаётся основной)
             if (v && (cfg.Device == null || monitors.All(m => m.Device != cfg.Device)))
-                cfg.Device = (monitors.FirstOrDefault(m => !m.Primary) ?? monitors.FirstOrDefault())?.Device;
+            {
+                MonitorInfo? pick = monitors.FirstOrDefault(m => !m.Primary) ?? monitors.FirstOrDefault();
+                cfg.Device = pick?.Device;
+                cfg.DeviceId = pick?.Id;
+            }
             App.Config.Save();
             Refresh();
             CapsScreenWindow.Apply();
@@ -334,6 +338,7 @@ public sealed class SettingsWindow : GlassWindow
                 }
                 if (cfg.Device == device) return;
                 cfg.Device = device;
+                cfg.DeviceId = m.Id;
                 App.Config.Save();
                 Refresh();
                 CapsScreenWindow.Apply();
