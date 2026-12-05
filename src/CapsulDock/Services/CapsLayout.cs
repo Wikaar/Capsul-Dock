@@ -12,6 +12,8 @@ public sealed class CapsScreenConfig
     /// <summary>Аппаратный ID монитора — не меняется, если Windows перенумерует выходы DISPLAYn.</summary>
     public string? DeviceId { get; set; }
     public List<CapsWidgetPlacement> Widgets { get; set; } = CapsLayout.Default();
+    /// <summary>Версия раскладки: по ней в уже сохранённую раскладку один раз добавляются новые виджеты.</summary>
+    public int LayoutVersion { get; set; }
 }
 
 /// <summary>Виджет на Капс-экране. X/Y — левый верхний угол в долях экрана (0…1).</summary>
@@ -27,14 +29,34 @@ public sealed class CapsWidgetPlacement
 public static class CapsLayout
 {
     public const double CenterX = 0.42, CenterY = 0.40;
+    /// <summary>Сводка расхода Claude — правый нижний угол (у края её дожмёт Clamp).</summary>
+    public const double ClaudeX = 0.84, ClaudeY = 0.80;
+    /// <summary>1 — добавлена сводка расхода Claude.</summary>
+    public const int LayoutVersion = 1;
 
-    /// <summary>Стартовая раскладка: погода слева сверху, система справа, музыка снизу.</summary>
+    /// <summary>Стартовая раскладка: погода слева сверху, система справа, музыка снизу, Claude справа снизу.</summary>
     public static List<CapsWidgetPlacement> Default() => new()
     {
         new CapsWidgetPlacement { Kind = "weather", X = 0.03, Y = 0.06 },
         new CapsWidgetPlacement { Kind = "system", X = 0.78, Y = 0.06 },
         new CapsWidgetPlacement { Kind = "music", X = 0.40, Y = 0.78 },
+        new CapsWidgetPlacement { Kind = "claude", X = ClaudeX, Y = ClaudeY },
     };
+
+    /// <summary>
+    /// Поднять старую раскладку до текущей версии: виджеты, которых раньше не было, добавляются один раз
+    /// на своё место; расстановку пользователя не трогает. Убрал виджет после этого — он не вернётся.
+    /// true — настройки изменились (надо сохранить).
+    /// </summary>
+    public static bool Migrate(CapsScreenConfig cfg)
+    {
+        if (cfg.LayoutVersion >= LayoutVersion) return false;
+        cfg.Widgets ??= new List<CapsWidgetPlacement>();
+        if (cfg.LayoutVersion < 1 && !cfg.Widgets.Exists(p => p.Kind == "claude"))
+            cfg.Widgets.Add(new CapsWidgetPlacement { Kind = "claude", X = ClaudeX, Y = ClaudeY });
+        cfg.LayoutVersion = LayoutVersion;
+        return true;
+    }
 
     /// <summary>Добавить вид в центр. Один вид — один раз: если уже стоит, false.</summary>
     public static bool TryAdd(List<CapsWidgetPlacement> list, string kind, out CapsWidgetPlacement placed)

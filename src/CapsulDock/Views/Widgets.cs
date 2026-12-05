@@ -640,3 +640,76 @@ public sealed class ClaudeUsagePanel : LivePanel
         catch (Exception ex) { Log.Error(ex); }
     }
 }
+
+/// <summary>
+/// Сводка расхода Claude для Капс-экрана: всего, осталось (с полоской), сегодня, месяц.
+/// Подробности (токены, лимиты, сверка) — ПКМ по виджету → «Подробнее…».
+/// </summary>
+public sealed class ClaudeSummaryPanel : LivePanel
+{
+    private const double PanelWidth = 250;
+    private readonly TextBlock _total, _left, _today, _month;
+    private readonly Border _bar, _barFill;
+
+    public ClaudeSummaryPanel()
+    {
+        Width = PanelWidth;
+        var title = Text("Расход Claude", 14, weight: FontWeights.SemiBold);
+        title.Margin = new Thickness(0, 0, 0, 6);
+        Children.Add(title);
+        _total = Row("Всего");
+        _left = Row("Осталось");
+        _barFill = new Border { CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Left, Background = Res<Brush>("AccentBrush") };
+        _bar = new Border
+        {
+            Height = 4,
+            CornerRadius = new CornerRadius(2),
+            Background = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)),
+            Margin = new Thickness(0, 2, 0, 6),
+            Child = _barFill,
+        };
+        Children.Add(_bar);
+        _today = Row("Сегодня");
+        _month = Row("Месяц");
+    }
+
+    /// <summary>Строка «подпись … значение» как в виджете «Система».</summary>
+    private TextBlock Row(string label)
+    {
+        var name = Text(label, 13, sub: true);
+        var value = Text("", 13, weight: FontWeights.SemiBold);
+        value.HorizontalAlignment = HorizontalAlignment.Right;
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+        row.Children.Add(name);
+        row.Children.Add(value);
+        Children.Add(row);
+        return value;
+    }
+
+    protected override void Subscribe() => ClaudeUsage.Changed += Refresh;
+    protected override void Unsubscribe() => ClaudeUsage.Changed -= Refresh;
+
+    protected override void Refresh()
+    {
+        _total.Text = ClaudeUsage.Money(ClaudeUsage.Total.Cost);
+        _today.Text = ClaudeUsage.Money(ClaudeUsage.Today.Cost);
+        _month.Text = ClaudeUsage.Money(ClaudeUsage.Month.Cost);
+        double? left = ClaudeUsage.Remaining;
+        double topUp = App.Config.ClaudeTopUp;
+        if (left is double l && topUp > 0)
+        {
+            bool low = l < App.Config.ClaudeWarnBelow;
+            _left.Text = $"{ClaudeUsage.Money(Math.Max(0, l))} из {ClaudeUsage.Money(topUp)}";
+            _left.Foreground = low ? new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x7A)) : Res<Brush>("TextBrush");
+            _bar.Visibility = Visibility.Visible;
+            _barFill.Width = PanelWidth * Math.Clamp(l / topUp, 0, 1);
+            _barFill.Background = low ? new SolidColorBrush(Color.FromRgb(0xFF, 0x5C, 0x5C)) : Res<Brush>("AccentBrush");
+        }
+        else
+        {
+            _left.Text = "не указано";
+            _left.Foreground = Res<Brush>("SubTextBrush");
+            _bar.Visibility = Visibility.Collapsed;
+        }
+    }
+}
