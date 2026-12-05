@@ -24,4 +24,11 @@ public static class WidgetFactory
         "claude" => new ClaudeUsagePanel(),
         _ => new ClockPanel(),
     };
+
+    /// <summary>Виджет для Капс-экрана: где нужно — компактнее, чем на рабочем столе.</summary>
+    public static UIElement BuildCaps(string kind) => kind switch
+    {
+        "claude" => new ClaudeSummaryPanel(),
+        _ => Build(kind),
+    };
 }

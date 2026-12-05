@@ -7,13 +7,56 @@ namespace CapsulDock.Tests;
 public class CapsLayoutTests
 {
     [Fact]
-    public void Default_HasWeatherSystemMusic()
+    public void Default_HasWeatherSystemMusicClaude()
     {
         var d = CapsLayout.Default();
-        Assert.Equal(new[] { "weather", "system", "music" }, d.Select(p => p.Kind).ToArray());
+        Assert.Equal(new[] { "weather", "system", "music", "claude" }, d.Select(p => p.Kind).ToArray());
         Assert.Equal((0.03, 0.06), (d[0].X, d[0].Y));
         Assert.Equal((0.78, 0.06), (d[1].X, d[1].Y));
         Assert.Equal((0.40, 0.78), (d[2].X, d[2].Y));
+        Assert.Equal((CapsLayout.ClaudeX, CapsLayout.ClaudeY), (d[3].X, d[3].Y));
+    }
+
+    [Fact]
+    public void Claude_DefaultsToBottomRight()
+    {
+        Assert.True(CapsLayout.ClaudeX > 0.7);
+        Assert.True(CapsLayout.ClaudeY > 0.7);
+    }
+
+    [Fact]
+    public void Migrate_OldLayout_AddsClaudeBottomRightOnce()
+    {
+        var cfg = new CapsScreenConfig();
+        cfg.Widgets.Clear();
+        cfg.Widgets.Add(new CapsWidgetPlacement { Kind = "weather", X = 0.01, Y = 0.02 });
+        Assert.True(CapsLayout.Migrate(cfg));
+        var c = Assert.Single(cfg.Widgets, w => w.Kind == "claude");
+        Assert.Equal((CapsLayout.ClaudeX, CapsLayout.ClaudeY), (c.X, c.Y));
+        Assert.Equal((0.01, 0.02), (cfg.Widgets[0].X, cfg.Widgets[0].Y));
+        Assert.Equal(CapsLayout.LayoutVersion, cfg.LayoutVersion);
+        Assert.False(CapsLayout.Migrate(cfg));
+    }
+
+    [Fact]
+    public void Migrate_ClaudeAlreadyPlaced_KeepsItsPlace()
+    {
+        var cfg = new CapsScreenConfig();
+        cfg.Widgets.Clear();
+        cfg.Widgets.Add(new CapsWidgetPlacement { Kind = "claude", X = 0.1, Y = 0.1 });
+        Assert.True(CapsLayout.Migrate(cfg));
+        var c = Assert.Single(cfg.Widgets);
+        Assert.Equal((0.1, 0.1), (c.X, c.Y));
+    }
+
+    [Fact]
+    public void Migrate_AfterUserRemovedClaude_DoesNotReturnIt()
+    {
+        var cfg = new CapsScreenConfig();
+        CapsLayout.Migrate(cfg);
+        CapsLayout.Remove(cfg.Widgets, "claude");
+        Assert.False(CapsLayout.Migrate(cfg));
+        Assert.DoesNotContain(cfg.Widgets, w => w.Kind == "claude");
     }
 
     [Fact]
@@ -21,7 +64,7 @@ public class CapsLayoutTests
     {
         var d = CapsLayout.Default();
         Assert.False(CapsLayout.TryAdd(d, "music", out _));
-        Assert.Equal(3, d.Count);
+        Assert.Equal(4, d.Count);
     }
 
     [Fact]
@@ -31,7 +74,7 @@ public class CapsLayoutTests
         Assert.True(CapsLayout.TryAdd(d, "clock", out var p));
         Assert.Equal("clock", p.Kind);
         Assert.Equal((0.42, 0.40), (p.X, p.Y));
-        Assert.Equal(4, d.Count);
+        Assert.Equal(5, d.Count);
     }
 
     [Fact]
@@ -47,7 +90,7 @@ public class CapsLayoutTests
     {
         var d = CapsLayout.Default();
         Assert.False(CapsLayout.Remove(d, "clock"));
-        Assert.Equal(3, d.Count);
+        Assert.Equal(4, d.Count);
     }
 
     [Fact]
