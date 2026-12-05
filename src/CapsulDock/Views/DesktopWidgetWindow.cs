@@ -100,6 +100,18 @@ public sealed class DesktopWidgetWindow : Window
         SavePosition();
     }
 
+    /// <summary>Центр виджета (по сохранённому месту) лежит в прямоугольнике [b].</summary>
+    internal bool CenterIn(Native.RECT b)
+    {
+        int x = Config.X, y = Config.Y;
+        if (_hwnd != IntPtr.Zero && IsVisible && Native.GetWindowRect(_hwnd, out Native.RECT r))
+        {
+            x = (r.Left + r.Right) / 2;
+            y = (r.Top + r.Bottom) / 2;
+        }
+        return x >= b.Left && x < b.Right && y >= b.Top && y < b.Bottom;
+    }
+
     private void SavePosition()
     {
         if (!Native.GetWindowRect(_hwnd, out Native.RECT r)) return;

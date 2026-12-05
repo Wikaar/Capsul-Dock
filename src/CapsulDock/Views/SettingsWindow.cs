@@ -342,6 +342,20 @@ public sealed class SettingsWindow : GlassWindow
             monitorsPanel.Children.Add(c);
         }
         box.Children.Add(monitorsPanel);
+        var reset = new Button
+        {
+            Content = "Сбросить расстановку виджетов",
+            Style = (Style)Application.Current.Resources["PillButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        reset.Click += (_, _) =>
+        {
+            cfg.Widgets = CapsLayout.Default();
+            App.Config.Save();
+            CapsScreenWindow.RebuildWidgets();
+        };
+        box.Children.Add(reset);
         Refresh();
         return box;
     }

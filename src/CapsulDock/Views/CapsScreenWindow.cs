@@ -122,6 +122,21 @@ public sealed class CapsScreenWindow : Window
     /// <summary>По App.Config.CapsScreen: открыть на мониторе Device, скрыть (монитора нет) или закрыть.</summary>
     public static void Apply()
     {
+        ApplyWindow();
+        // виджеты рабочего стола на мониторе экрана прячутся, пока режим включён
+        App.SyncDesktopWidgets();
+    }
+
+    /// <summary>Границы монитора Капс-экрана, если режим включён и монитор подключён.</summary>
+    internal static Native.RECT? ScreenBounds()
+    {
+        CapsScreenConfig cfg = App.Config.CapsScreen;
+        if (!cfg.Enabled || string.IsNullOrEmpty(cfg.Device)) return null;
+        return Monitors.All().FirstOrDefault(x => x.Device == cfg.Device)?.Bounds;
+    }
+
+    private static void ApplyWindow()
+    {
         HookDisplayChanges();
         KnowledgeCards.ScreenVisible = () => IsVisibleOnScreen;
         CapsScreenConfig cfg = App.Config.CapsScreen;
@@ -176,7 +191,7 @@ public sealed class CapsScreenWindow : Window
     {
         if (!WikarIsland.App.Started) return;
         StartWait.Stop();
-        Apply();
+        ApplyWindow();
     }
 
     private static void HookDisplayChanges()

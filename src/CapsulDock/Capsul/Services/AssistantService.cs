@@ -445,6 +445,9 @@ public sealed partial class AssistantService
         if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|капсуля|капсуль|neural core)$")).Success)
         {
             bool open = m.Groups[1].Value is "открой" or "покажи" or "включи";
+            // ядро и так на Капс-экране — лишнее окно не открываем
+            if (open && CapsulDock.Views.CapsScreenWindow.IsVisibleOnScreen)
+                return new AssistantReply(UserAddress.Apply("Я на втором экране, сэр."));
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
                 if (open) Views.NeuralCoreWindow.Open();

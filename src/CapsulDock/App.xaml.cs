@@ -377,10 +377,26 @@ public partial class App : Application
             var w = new DesktopWidgetWindow(cfg);
             DesktopWidgets.Add(w);
             w.PlaceAndShow();
+            SyncDesktopWidgets();
         }
         catch (Exception ex)
         {
             Log.Error(ex);
+        }
+    }
+
+    /// <summary>
+    /// Виджеты рабочего стола на мониторе Капс-экрана прячутся, пока режим включён, и возвращаются при выключении.
+    /// Их настройки не меняются; на других мониторах виджеты не трогаем.
+    /// </summary>
+    public static void SyncDesktopWidgets()
+    {
+        Native.RECT? screen = CapsScreenWindow.ScreenBounds();
+        foreach (DesktopWidgetWindow w in DesktopWidgets)
+        {
+            bool hide = screen is Native.RECT b && w.CenterIn(b);
+            if (hide && w.IsVisible) w.Hide();
+            else if (!hide && !w.IsVisible) w.PlaceAndShow();
         }
     }
 
