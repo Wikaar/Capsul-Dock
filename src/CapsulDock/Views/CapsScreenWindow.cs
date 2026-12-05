@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using CapsulDock.Controls;
+using CapsulDock.Services;
+using WikarIsland.Controls;
+
+namespace CapsulDock.Views;
+
+/// <summary>
+/// Капс-экран: одно окно на весь выбранный монитор, всегда под окнами программ (как виджеты рабочего стола:
+/// владелец Progman, WM_WINDOWPOSCHANGING → HWND_BOTTOM, не пропадает по Win+D, не забирает фокус).
+/// Внутри: космос, ядро Капсуля, холст виджетов и слой карточки знаний. Монитор закрыт развёрнутым или
+/// полноэкранным окном — анимации на паузе.
+/// </summary>
+public sealed class CapsScreenWindow : Window
+{
+    public static CapsScreenWindow? Instance { get; private set; }
+    private static volatile bool _visibleOnScreen;
+    private static bool _hooked;
+    private static readonly DispatcherTimer DisplayDebounce = new() { Interval = TimeSpan.FromSeconds(1.5) };
+
+    /// <summary>Капс-экран открыт и его монитор не закрыт окном. Можно читать из любого потока.</summary>
+    public static bool IsVisibleOnScreen => _visibleOnScreen;
+
+    /// <summary>Сменилась видимость экрана (открыт/закрыт/монитор закрыт окном).</summary>
+    public static event Action? VisibilityChanged;
+
+    private readonly SpaceBackground _space = new();
+    private readonly NeuralCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly MatrixOverlay _matrix = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly TextBlock _status;
+    private readonly Ellipse _coreHit = new() { Fill = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
+    private readonly CoreDriver _driver;
+    private readonly DispatcherTimer _coverTimer = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly uint _ownPid = (uint)Environment.ProcessId;
+    private IntPtr _hwnd;
+    private string _device = "";
+    private bool _covered;
+
+    /// <summary>Холст виджетов (координаты — DIP окна).</summary>
+    public Canvas WidgetLayer { get; } = new() { ClipToBounds = true };
+    /// <summary>Слой карточки знаний поверх всего.</summary>
+    public Grid CardLayer { get; } = new() { Visibility = Visibility.Collapsed };
+    /// <summary>Космос и ядро — тускнеют, когда открыта карточка.</summary>
+    public Grid SceneLayer { get; }
+    /// <summary>Подложка для правого клика по пустому месту.</summary>
+    public Grid Root { get; }
+
+    private CapsScreenWindow()
+    {
+        Title = "Capsul Dock — Капс-экран";
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        Topmost = false;
+        Background = new SolidColorBrush(Color.FromRgb(3, 6, 18));
+        UseLayoutRounding = true;
+        FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
+        TextElement.SetForeground(this, (Brush)Application.Current.Resources["TextBrush"]);
+
+        _status = new TextBlock
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            FontSize = 12,
+            Foreground = new SolidColorBrush(Color.FromArgb(160, 155, 238, 255)),
+            IsHitTestVisible = false,
+        };
+        TextOptions.SetTextFormattingMode(_status, TextFormattingMode.Display);
+        _matrix.Mode = WikarIsland.App.Settings.NeuralCoreEffect;
+        _matrix.IsHitTestVisible = false;
+        _driver = new CoreDriver(_core, _matrix, _status);
+
+        SceneLayer = new Grid { Children = { _space, _matrix, _core, _status } };
+        _coreHit.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true;
+            CoreDriver.InterruptVoice("Капс-экран");
+        };
+        // Background = Transparent: пустое место ловит правый клик (меню виджетов)
+        Root = new Grid { Background = Brushes.Transparent, Children = { SceneLayer, _coreHit, WidgetLayer, CardLayer } };
+        Content = Root;
+        SizeChanged += (_, _) => LayoutCore();
+
+        Loaded += (_, _) => _driver.Attach();
+        Activated += (_, _) => SendToBottom();
+        _coverTimer.Tick += (_, _) => CheckCovered();
+    }
+
+    // ---------- открыть / закрыть по настройкам ----------
+
+    /// <summary>По App.Config.CapsScreen: открыть на мониторе Device, скрыть (монитора нет) или закрыть.</summary>
+    public static void Apply()
+    {
+        HookDisplayChanges();
+        CapsScreenConfig cfg = App.Config.CapsScreen;
+        if (!cfg.Enabled || string.IsNullOrEmpty(cfg.Device))
+        {
+            StartWait.Stop();
+            Instance?.Close();
+            return;
+        }
+        // ядру нужен голос Капсулы: пока она не запущена (ждёт закрытия самой Капсулы) — повторяем позже
+        if (!WikarIsland.App.Started)
+        {
+            if (!StartWait.IsEnabled)
+            {
+                StartWait.Tick -= OnStartWait;
+                StartWait.Tick += OnStartWait;
+                StartWait.Start();
+            }
+            return;
+        }
+        StartWait.Stop();
+        // монитор ищем строго по имени устройства: нет его — ждём, на рабочий монитор не переезжаем
+        MonitorInfo? m = Monitors.All().FirstOrDefault(x => x.Device == cfg.Device);
+        if (m == null)
+        {
+            if (Instance != null)
+            {
+                Instance._coverTimer.Stop();
+                Instance.Hide();
+                Instance.SetCovered(true);
+            }
+            return;
+        }
+        if (Instance == null)
+        {
+            try
+            {
+                Instance = new CapsScreenWindow();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex);
+                return;
+            }
+        }
+        Instance.PlaceOn(m);
+    }
+
+    private static readonly DispatcherTimer StartWait = new() { Interval = TimeSpan.FromSeconds(2) };
+
+    private static void OnStartWait(object? sender, EventArgs e)
+    {
+        if (!WikarIsland.App.Started) return;
+        StartWait.Stop();
+        Apply();
+    }
+
+    private static void HookDisplayChanges()
+    {
+        if (_hooked) return;
+        _hooked = true;
+        DisplayDebounce.Tick += (_, _) =>
+        {
+            DisplayDebounce.Stop();
+            Apply();
+        };
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Application.Current.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            DisplayDebounce.Stop();
+            DisplayDebounce.Start();
+        }));
+    }
+
+    /// <summary>Растянуть на весь монитор (физические пиксели — верно при разном масштабе мониторов).</summary>
+    private void PlaceOn(MonitorInfo m)
+    {
+        _device = m.Device;
+        new WindowInteropHelper(this).EnsureHandle();
+        if (!IsVisible) Show();
+        Native.RECT b = m.Bounds;
+        Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, b.Left, b.Top, b.Width, b.Height, Native.SWP_NOACTIVATE);
+        _coverTimer.Start();
+        CheckCovered();
+        RaiseVisibility();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+        Native.MakeToolWindow(_hwnd);
+        // не забираем фокус кликом: экран никогда не поднимается над рабочими окнами
+        int ex = Native.GetWindowLong(_hwnd, Native.GWL_EXSTYLE);
+        Native.SetWindowLong(_hwnd, Native.GWL_EXSTYLE, ex | Native.WS_EX_NOACTIVATE);
+        // владелец — рабочий стол (Progman): не сворачивается по Win+D и не прыгает поверх окон
+        IntPtr desktop = Native.FindWindow("Progman", null);
+        if (desktop != IntPtr.Zero) Native.SetWindowLongPtr(_hwnd, Native.GWLP_HWNDPARENT, desktop);
+        HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        _coverTimer.Stop();
+        _space.Paused = true;
+        _driver.Detach();
+        _core.Dispose();
+        if (ReferenceEquals(Instance, this)) Instance = null;
+        _covered = true;
+        RaiseVisibility();
+        base.OnClosed(e);
+    }
+
+    private void SendToBottom()
+    {
+        if (_hwnd != IntPtr.Zero)
+            Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        // WM_WINDOWPOSCHANGING: кто бы ни поднимал окно — оставляем его внизу, над рабочим столом
+        if (msg == 0x0046)
+        {
+            var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
+            if ((pos.flags & Native.SWP_NOZORDER) == 0)
+            {
+                pos.hwndInsertAfter = Native.HWND_BOTTOM;
+                Marshal.StructureToPtr(pos, lParam, false);
+            }
+        }
+        // WM_MOUSEACTIVATE → MA_NOACTIVATE: клик по экрану не активирует окно
+        else if (msg == 0x0021)
+        {
+            handled = true;
+            return new IntPtr(3);
+        }
+        return IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPOS
+    {
+        public IntPtr hwnd, hwndInsertAfter;
+        public int x, y, cx, cy;
+        public uint flags;
+    }
+
+    private void LayoutCore()
+    {
+        double side = Math.Min(ActualWidth, ActualHeight) * 0.5;
+        if (side <= 0) return;
+        _core.Width = _core.Height = side;
+        _coreHit.Width = _coreHit.Height = side * 0.6;
+        _status.Margin = new Thickness(0, side + 40, 0, 0);
+    }
+
+    /// <summary>Сменился вид символов в настройках — применяем к экрану.</summary>
+    public static void ApplySettings()
+    {
+        if (Instance != null) Instance._matrix.Mode = WikarIsland.App.Settings.NeuralCoreEffect;
+    }
+
+    // ---------- «монитор закрыт окном» ----------
+
+    private void CheckCovered()
+    {
+        MonitorInfo? m = Monitors.All().FirstOrDefault(x => x.Device == _device);
+        if (m == null) return;
+        Native.RECT w = m.Work;
+        var windows = new List<WinInfo>();
+        Native.EnumWindows((h, _) =>
+        {
+            windows.Add(Describe(h));
+            return true;
+        }, IntPtr.Zero);
+        SetCovered(CapsCoverage.IsCovered(new Rect32(w.Left, w.Top, w.Right, w.Bottom), windows));
+    }
+
+    private WinInfo Describe(IntPtr h)
+    {
+        bool visible = Native.IsWindowVisible(h);
+        if (!visible || h == _hwnd) return default;
+        Native.GetWindowThreadProcessId(h, out uint pid);
+        string cls = Native.ClassName(h);
+        int ex = Native.GetWindowLong(h, Native.GWL_EXSTYLE);
+        // рабочий стол, прозрачные для мыши оверлеи и служебные окна монитор не закрывают
+        bool ignore = cls is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd"
+                      || (ex & Native.WS_EX_TRANSPARENT) != 0 || (ex & Native.WS_EX_TOOLWINDOW) != 0;
+        bool cloaked = Native.DwmGetWindowAttribute(h, Native.DWMWA_CLOAKED, out int c, sizeof(int)) == 0 && c != 0;
+        Native.GetWindowRect(h, out Native.RECT r);
+        return new WinInfo(new Rect32(r.Left, r.Top, r.Right, r.Bottom), !ignore, Native.IsIconic(h), cloaked, pid == _ownPid);
+    }
+
+    private void SetCovered(bool covered)
+    {
+        if (_covered == covered && _visibleOnScreen == (!covered && IsVisible)) return;
+        _covered = covered;
+        // закрыт — ни кадра анимации: космос стоит, ядро не рисуется
+        _space.Paused = covered;
+        _driver.Paused = covered;
+        RaiseVisibility();
+    }
+
+    private void RaiseVisibility()
+    {
+        bool now = ReferenceEquals(Instance, this) && IsVisible && !_covered;
+        if (_visibleOnScreen == now) return;
+        _visibleOnScreen = now;
+        VisibilityChanged?.Invoke();
+    }
+}

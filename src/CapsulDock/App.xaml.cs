@@ -107,6 +107,7 @@ public partial class App : Application
         Stats.Start();
 
         foreach (DesktopWidgetConfig w in Config.DesktopWidgets) ShowDesktopWidget(w);
+        CapsScreenWindow.Apply();
 
         ApplyTaskbar();
         AutoStart.Apply(Config.AutoStart);
