@@ -7,12 +7,14 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media.Animation;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using CapsulDock.Controls;
 using CapsulDock.Services;
 using WikarIsland.Controls;
+using WikarIsland.Services;
 
 namespace CapsulDock.Views;
 
@@ -98,6 +100,18 @@ public sealed class CapsScreenWindow : Window
         _widgets.Rebuild();
         Root.ContextMenu = _widgets.BuildAddMenu();
 
+        // карточка знаний: клик мимо неё (по затемнённому слою) — закрыть
+        CardLayer.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
+        CardLayer.MouseLeftButtonDown += (_, e) =>
+        {
+            e.Handled = true;
+            KnowledgeCards.Close();
+        };
+        CardLayer.MouseRightButtonUp += (_, e) => e.Handled = true; // меню виджетов под карточкой не открываем
+        KnowledgeCards.Shown += OnCardShown;
+        KnowledgeCards.Updated += OnCardUpdated;
+        KnowledgeCards.Closed += OnCardClosed;
+
         Loaded += (_, _) => _driver.Attach();
         Activated += (_, _) => SendToBottom();
         _coverTimer.Tick += (_, _) => CheckCovered();
@@ -109,6 +123,7 @@ public sealed class CapsScreenWindow : Window
     public static void Apply()
     {
         HookDisplayChanges();
+        KnowledgeCards.ScreenVisible = () => IsVisibleOnScreen;
         CapsScreenConfig cfg = App.Config.CapsScreen;
         if (!cfg.Enabled || string.IsNullOrEmpty(cfg.Device))
         {
@@ -219,6 +234,9 @@ public sealed class CapsScreenWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        KnowledgeCards.Shown -= OnCardShown;
+        KnowledgeCards.Updated -= OnCardUpdated;
+        KnowledgeCards.Closed -= OnCardClosed;
         _coverTimer.Stop();
         _space.Paused = true;
         _driver.Detach();
@@ -226,7 +244,53 @@ public sealed class CapsScreenWindow : Window
         if (ReferenceEquals(Instance, this)) Instance = null;
         _covered = true;
         RaiseVisibility();
+        KnowledgeCards.Close(); // экрана больше нет — карточку некуда выводить
         base.OnClosed(e);
+    }
+
+    // ---------- карточка знаний ----------
+
+    private static readonly Duration Fade = new(TimeSpan.FromMilliseconds(250));
+    private KnowledgeCardView? _cardView;
+
+    private void OnCardShown(KnowledgeCard card)
+    {
+        var view = new KnowledgeCardView(card);
+        var move = new TranslateTransform(0, 80);
+        view.RenderTransform = move;
+        view.Opacity = 0;
+        CardLayer.Children.Clear();
+        CardLayer.Children.Add(view);
+        CardLayer.Visibility = Visibility.Visible;
+        _cardView = view;
+        // ядро и космос уходят назад, карточка выезжает снизу
+        SceneLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, Fade));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0, new Duration(TimeSpan.FromMilliseconds(320))) { EasingFunction = ease });
+        view.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Fade));
+    }
+
+    private void OnCardUpdated(KnowledgeCard card) => _cardView?.Refresh();
+
+    private void OnCardClosed()
+    {
+        KnowledgeCardView? view = _cardView;
+        _cardView = null;
+        SceneLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Fade));
+        if (view == null)
+        {
+            CardLayer.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var hide = new DoubleAnimation(0, Fade);
+        hide.Completed += (_, _) =>
+        {
+            if (_cardView != null) return; // уже открыли новую
+            CardLayer.Children.Clear();
+            CardLayer.Visibility = Visibility.Collapsed;
+        };
+        view.BeginAnimation(OpacityProperty, hide);
+        (view.RenderTransform as TranslateTransform)?.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(80, Fade));
     }
 
     private void SendToBottom()
