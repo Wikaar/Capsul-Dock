@@ -179,13 +179,23 @@ public sealed class CapsScreenWindow : Window
     private void PlaceOn(MonitorInfo m)
     {
         _device = m.Device;
+        _bounds = m.Bounds;
         new WindowInteropHelper(this).EnsureHandle();
+        // сначала на место, потом показать — без вспышки на основном мониторе
+        ApplyBounds();
         if (!IsVisible) Show();
-        Native.RECT b = m.Bounds;
-        Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, b.Left, b.Top, b.Width, b.Height, Native.SWP_NOACTIVATE);
+        ApplyBounds();
         _coverTimer.Start();
         CheckCovered();
         RaiseVisibility();
+    }
+
+    private Native.RECT _bounds;
+
+    private void ApplyBounds()
+    {
+        if (_hwnd == IntPtr.Zero || _bounds.Width <= 0) return;
+        Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, _bounds.Left, _bounds.Top, _bounds.Width, _bounds.Height, Native.SWP_NOACTIVATE);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -231,6 +241,11 @@ public sealed class CapsScreenWindow : Window
                 pos.hwndInsertAfter = Native.HWND_BOTTOM;
                 Marshal.StructureToPtr(pos, lParam, false);
             }
+        }
+        // WM_DPICHANGED: WPF ставит «предложенный» размер — возвращаем ровно границы монитора
+        else if (msg == 0x02E0)
+        {
+            Dispatcher.BeginInvoke(new Action(ApplyBounds), DispatcherPriority.Background);
         }
         // WM_MOUSEACTIVATE → MA_NOACTIVATE: клик по экрану не активирует окно
         else if (msg == 0x0021)
