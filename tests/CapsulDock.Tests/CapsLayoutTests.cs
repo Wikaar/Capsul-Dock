@@ -66,3 +66,23 @@ public class CapsLayoutTests
         Assert.Equal(0.0, y, 9);
     }
 }
+
+public class CapsDesktopWidgetsTests
+{
+    [Fact]
+    public void ShouldHide_ModeOff_Shows() =>
+        Assert.False(CapsDesktopWidgets.ShouldHide(enabled: false, monitorPresent: false, onCapsMonitor: false));
+
+    [Fact]
+    public void ShouldHide_OnCapsMonitor_Hides() =>
+        Assert.True(CapsDesktopWidgets.ShouldHide(enabled: true, monitorPresent: true, onCapsMonitor: true));
+
+    [Fact]
+    public void ShouldHide_OtherMonitor_Shows() =>
+        Assert.False(CapsDesktopWidgets.ShouldHide(enabled: true, monitorPresent: true, onCapsMonitor: false));
+
+    // монитор Капс-экрана отключили или он уснул: виджеты не трогаем — иначе их перенесёт на рабочий монитор
+    [Fact]
+    public void ShouldHide_CapsMonitorMissing_LeavesAsIs() =>
+        Assert.Null(CapsDesktopWidgets.ShouldHide(enabled: true, monitorPresent: false, onCapsMonitor: false));
+}

@@ -100,6 +100,21 @@ public class KnowledgeCardTests
         Assert.Empty(KnowledgeCardParser.SearchTitles("oops"));
 
     [Fact]
+    public void FromAnswer_BuildsCardWithoutImage()
+    {
+        var c = KnowledgeCardParser.FromAnswer("капсульный кофе", " Кофе в одноразовых капсулах для кофемашин. ");
+        Assert.NotNull(c);
+        Assert.Equal("Капсульный кофе", c!.Title);
+        Assert.Equal("Кофе в одноразовых капсулах для кофемашин.", c.Extract);
+        Assert.Null(c.ImageUrl);
+        Assert.Null(c.PageUrl);
+    }
+
+    [Fact]
+    public void FromAnswer_EmptyAnswer_ReturnsNull() =>
+        Assert.Null(KnowledgeCardParser.FromAnswer("что-то", "  "));
+
+    [Fact]
     public void SpeakText_StripsStressAndBrackets() =>
         Assert.Equal("Александр Сергеевич Пушкин — русский поэт.",
             KnowledgeCardParser.SpeakText("Алекса́ндр Серге́евич Пу́шкин (26 мая [6 июня] 1799 — 29 января [10 февраля] 1837) — русский поэт."));
