@@ -12,6 +12,7 @@
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\CalendarWrite.cs" Link="CalendarWrite.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\SleepPhrases.cs" Link="SleepPhrases.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\CapsLayout.cs" Link="CapsLayout.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\CapsCoverage.cs" Link="CapsCoverage.cs" />
   </ItemGroup>
 
   <ItemGroup>
