@@ -38,9 +38,15 @@ public sealed class CoreDriver : IDisposable
         get => _paused;
         set
         {
+            if (_paused == value) return;
             _paused = value;
             _core.Visibility = value ? Visibility.Hidden : Visibility.Visible;
             _matrix.Visibility = _core.Visibility;
+            _core.Paused = value;
+            if (!_attached) return;
+            // на паузе ни покадровых вызовов, ни анализа звука
+            if (value) StopFrames();
+            else StartFrames();
         }
     }
 
@@ -51,21 +57,37 @@ public sealed class CoreDriver : IDisposable
         App.Voice.Changed += UpdateState;
         App.Speech.SpeakingChanged += UpdateState;
         AssistantAudioMeter.Error += OnError;
+        if (!_paused) StartFrames();
+        UpdateState();
+    }
+
+    private bool _frames;
+
+    private void StartFrames()
+    {
+        if (_frames) return;
+        _frames = true;
         AssistantAudioMeter.Attach();
         // значения звука переносятся в ядро на том же кадре отрисовки WPF, на котором оно рисуется (без своего таймера)
         CompositionTarget.Rendering += OnRendering;
-        UpdateState();
+    }
+
+    private void StopFrames()
+    {
+        if (!_frames) return;
+        _frames = false;
+        CompositionTarget.Rendering -= OnRendering;
+        AssistantAudioMeter.Detach();
     }
 
     public void Detach()
     {
         if (!_attached) return;
         _attached = false;
-        CompositionTarget.Rendering -= OnRendering;
+        StopFrames();
         App.Voice.Changed -= UpdateState;
         App.Speech.SpeakingChanged -= UpdateState;
         AssistantAudioMeter.Error -= OnError;
-        AssistantAudioMeter.Detach();
     }
 
     public void Dispose() => Detach();

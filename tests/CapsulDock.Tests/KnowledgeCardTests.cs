@@ -44,6 +44,27 @@ public class KnowledgeCardTests
     }
 
     [Fact]
+    public void Parse_SvgOriginal_PrefersPngThumbnail()
+    {
+        const string json = """
+        { "type": "standard", "title": "Python", "extract": "Python — язык программирования.",
+          "thumbnail": { "source": "https://x/320px-Python-logo.svg.png", "width": 320 },
+          "originalimage": { "source": "https://x/Python-logo.svg", "width": 512 } }
+        """;
+        Assert.Equal("https://x/320px-Python-logo.svg.png", KnowledgeCardParser.ParseSummary(json)!.ImageUrl);
+    }
+
+    [Fact]
+    public void Parse_SvgOnly_NoImage()
+    {
+        const string json = """
+        { "type": "standard", "title": "Флаг", "extract": "Флаг — полотнище.",
+          "originalimage": { "source": "https://x/Flag.svg", "width": 900 } }
+        """;
+        Assert.Null(KnowledgeCardParser.ParseSummary(json)!.ImageUrl);
+    }
+
+    [Fact]
     public void Parse_NoThumbnail_CardWithoutImage()
     {
         const string json = """

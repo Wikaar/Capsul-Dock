@@ -34,9 +34,6 @@ public sealed class CapsScreenWindow : Window
     /// <summary>Капс-экран открыт и его монитор не закрыт окном. Можно читать из любого потока.</summary>
     public static bool IsVisibleOnScreen => _visibleOnScreen;
 
-    /// <summary>Сменилась видимость экрана (открыт/закрыт/монитор закрыт окном).</summary>
-    public static event Action? VisibilityChanged;
-
     private readonly SpaceBackground _space = new();
     private readonly NeuralCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly MatrixOverlay _matrix = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
@@ -111,6 +108,12 @@ public sealed class CapsScreenWindow : Window
         KnowledgeCards.Shown += OnCardShown;
         KnowledgeCards.Updated += OnCardUpdated;
         KnowledgeCards.Closed += OnCardClosed;
+        WikarIsland.App.Voice.Changed += OnVoiceChanged;
+        _cardIdle.Tick += (_, _) =>
+        {
+            _cardIdle.Stop();
+            KnowledgeCards.Close(); // разговор давно закончился — ядро возвращается
+        };
 
         Loaded += (_, _) => _driver.Attach();
         Activated += (_, _) => SendToBottom();
@@ -127,12 +130,37 @@ public sealed class CapsScreenWindow : Window
         App.SyncDesktopWidgets();
     }
 
-    /// <summary>Границы монитора Капс-экрана, если режим включён и монитор подключён.</summary>
+    /// <summary>
+    /// Границы монитора Капс-экрана, если экран на нём уже показан. null — режим выключен, монитор отключён
+    /// или экран ещё ждёт запуска Капсулы (виджеты рабочего стола тогда не прячем).
+    /// </summary>
     internal static Native.RECT? ScreenBounds()
     {
         CapsScreenConfig cfg = App.Config.CapsScreen;
-        if (!cfg.Enabled || string.IsNullOrEmpty(cfg.Device)) return null;
-        return Monitors.All().FirstOrDefault(x => x.Device == cfg.Device)?.Bounds;
+        if (!cfg.Enabled || Instance == null || !Instance.IsVisible) return null;
+        return Instance._bounds;
+    }
+
+    /// <summary>
+    /// Монитор экрана: по аппаратному ID (переживает перенумерацию DISPLAYn), для старых настроек — по имени.
+    /// Найденный запоминается целиком: имя и ID.
+    /// </summary>
+    internal static MonitorInfo? FindMonitor()
+    {
+        CapsScreenConfig cfg = App.Config.CapsScreen;
+        List<MonitorInfo> all = Monitors.All();
+        var ids = all.Select(m => (m.Device, m.Id)).ToList();
+        string? device = CapsMonitorMatch.Find(ids, cfg.Device, cfg.DeviceId);
+        int i = ids.FindIndex(x => x.Device == device);
+        if (i < 0) return null;
+        string? id = ids[i].Id;
+        if (cfg.Device != device || (id != null && cfg.DeviceId != id))
+        {
+            cfg.Device = device;
+            if (id != null) cfg.DeviceId = id;
+            App.Config.Save();
+        }
+        return all[i];
     }
 
     private static void ApplyWindow()
@@ -159,7 +187,7 @@ public sealed class CapsScreenWindow : Window
         }
         StartWait.Stop();
         // монитор ищем строго по имени устройства: нет его — ждём, на рабочий монитор не переезжаем
-        MonitorInfo? m = Monitors.All().FirstOrDefault(x => x.Device == cfg.Device);
+        MonitorInfo? m = FindMonitor();
         if (m == null)
         {
             if (Instance != null)
@@ -191,7 +219,7 @@ public sealed class CapsScreenWindow : Window
     {
         if (!WikarIsland.App.Started) return;
         StartWait.Stop();
-        ApplyWindow();
+        Apply(); // окно и сразу виджеты рабочего стола на его мониторе
     }
 
     private static void HookDisplayChanges()
@@ -205,6 +233,13 @@ public sealed class CapsScreenWindow : Window
         };
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += (_, _) => Application.Current.Dispatcher.BeginInvoke(new Action(() =>
         {
+            // монитор пропал — прячем сразу, иначе Windows на полторы секунды перенесёт экран на рабочий монитор
+            if (Instance != null && Instance.IsVisible && FindMonitor() == null)
+            {
+                Instance._coverTimer.Stop();
+                Instance.Hide();
+                Instance.SetCovered(true);
+            }
             DisplayDebounce.Stop();
             DisplayDebounce.Start();
         }));
@@ -252,6 +287,8 @@ public sealed class CapsScreenWindow : Window
         KnowledgeCards.Shown -= OnCardShown;
         KnowledgeCards.Updated -= OnCardUpdated;
         KnowledgeCards.Closed -= OnCardClosed;
+        WikarIsland.App.Voice.Changed -= OnVoiceChanged;
+        _cardIdle.Stop();
         _coverTimer.Stop();
         _space.Paused = true;
         _driver.Detach();
@@ -278,6 +315,7 @@ public sealed class CapsScreenWindow : Window
         CardLayer.Children.Add(view);
         CardLayer.Visibility = Visibility.Visible;
         _cardView = view;
+        UpdateCardIdle();
         // ядро и космос уходят назад, карточка выезжает снизу
         SceneLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, Fade));
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -287,10 +325,31 @@ public sealed class CapsScreenWindow : Window
 
     private void OnCardUpdated(KnowledgeCard card) => _cardView?.Refresh();
 
+    /// <summary>Карточка висит минуту после конца разговора, потом закрывается сама.</summary>
+    private readonly DispatcherTimer _cardIdle = new() { Interval = TimeSpan.FromSeconds(60) };
+
+    private void OnVoiceChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(OnVoiceChanged));
+            return;
+        }
+        UpdateCardIdle();
+    }
+
+    private void UpdateCardIdle()
+    {
+        bool idle = _cardView != null && WikarIsland.App.Voice.State is WikarIsland.Services.VoiceState.Waiting or WikarIsland.Services.VoiceState.Off;
+        if (!idle) _cardIdle.Stop();
+        else if (!_cardIdle.IsEnabled) _cardIdle.Start();
+    }
+
     private void OnCardClosed()
     {
         KnowledgeCardView? view = _cardView;
         _cardView = null;
+        _cardIdle.Stop();
         SceneLayer.BeginAnimation(OpacityProperty, new DoubleAnimation(1, Fade));
         if (view == null)
         {
@@ -412,6 +471,5 @@ public sealed class CapsScreenWindow : Window
         bool now = ReferenceEquals(Instance, this) && IsVisible && !_covered;
         if (_visibleOnScreen == now) return;
         _visibleOnScreen = now;
-        VisibilityChanged?.Invoke();
     }
 }

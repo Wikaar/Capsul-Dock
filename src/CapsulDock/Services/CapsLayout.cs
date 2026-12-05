@@ -9,6 +9,8 @@ public sealed class CapsScreenConfig
     public bool Enabled { get; set; }
     /// <summary>Имя устройства монитора (MonitorInfo.Device), напр. \\.\DISPLAY2.</summary>
     public string? Device { get; set; }
+    /// <summary>Аппаратный ID монитора — не меняется, если Windows перенумерует выходы DISPLAYn.</summary>
+    public string? DeviceId { get; set; }
     public List<CapsWidgetPlacement> Widgets { get; set; } = CapsLayout.Default();
 }
 
@@ -72,5 +74,29 @@ public static class CapsDesktopWidgets
         if (!enabled) return false;
         if (!monitorPresent) return null;
         return onCapsMonitor;
+    }
+}
+
+/// <summary>Поиск монитора Капс-экрана: сначала по аппаратному ID, иначе по имени устройства.</summary>
+public static class CapsMonitorMatch
+{
+    /// <summary>
+    /// Имя устройства нужного монитора или null. Если ID сохранён и ID мониторов известны, а такого нет —
+    /// монитор отключён: null, даже если его старое имя DISPLAYn досталось другому (рабочему) монитору.
+    /// </summary>
+    public static string? Find(IReadOnlyList<(string Device, string? Id)> monitors, string? device, string? deviceId)
+    {
+        if (string.IsNullOrEmpty(device) && string.IsNullOrEmpty(deviceId)) return null;
+        bool idsKnown = false;
+        foreach (var m in monitors) idsKnown |= !string.IsNullOrEmpty(m.Id);
+        if (!string.IsNullOrEmpty(deviceId) && idsKnown)
+        {
+            foreach (var m in monitors)
+                if (string.Equals(m.Id, deviceId, StringComparison.OrdinalIgnoreCase)) return m.Device;
+            return null;
+        }
+        foreach (var m in monitors)
+            if (m.Device == device) return m.Device;
+        return null;
     }
 }

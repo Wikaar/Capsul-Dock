@@ -87,7 +87,11 @@ public sealed partial class AssistantService
             if (own == null)
                 return "Статьи в Википедии нет. Вызови show_card ещё раз с тем же query, follow_up=false и своим ответом в answer " +
                        "(2–3 предложения), потом скажи этот ответ голосом.";
-            if (!KnowledgeCards.ScreenVisible()) return "Статьи нет — скажи свой ответ голосом коротко.";
+            if (!KnowledgeCards.ScreenVisible())
+            {
+                KnowledgeCards.Close(); // новая тема — старая скрытая карточка больше не про то
+                return "Статьи нет — скажи свой ответ голосом коротко.";
+            }
             KnowledgeCards.Show(own);
             return "Карточка из твоего ответа открыта. Скажи его голосом коротко.";
         }
@@ -98,6 +102,8 @@ public sealed partial class AssistantService
             KnowledgeCards.Show(card);
             return "Карточка открыта. Прочитай вслух, своими словами не дополняй: " + speak;
         }
+        // экран не виден: новая тема — закрываем старую карточку, чтобы уточнения не попали в неё
+        KnowledgeCards.Close();
         return "Прочитай вслух, своими словами не дополняй: " + speak;
     }
 

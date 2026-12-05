@@ -90,6 +90,42 @@ internal static class Native
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szDevice;
     }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DISPLAY_DEVICE
+    {
+        public int cb;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+        public int StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool EnumDisplayDevices(string? device, uint devNum, ref DISPLAY_DEVICE dd, uint flags);
+
+    /// <summary>Аппаратный ID монитора на выходе [adapterDevice] (\\.\DISPLAYn) — постоянный при перенумерации выходов.</summary>
+    public static string? MonitorId(string adapterDevice)
+    {
+        try
+        {
+            string? first = null;
+            for (uint i = 0; i < 8; i++)
+            {
+                var dd = new DISPLAY_DEVICE { cb = Marshal.SizeOf<DISPLAY_DEVICE>() };
+                if (!EnumDisplayDevices(adapterDevice, i, ref dd, 1 /* EDD_GET_DEVICE_INTERFACE_NAME */)) break;
+                if (string.IsNullOrEmpty(dd.DeviceID)) continue;
+                first ??= dd.DeviceID;
+                if ((dd.StateFlags & 1) != 0) return dd.DeviceID; // DISPLAY_DEVICE_ACTIVE
+            }
+            return first;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public delegate bool MonitorEnumProc(IntPtr monitor, IntPtr hdc, ref RECT rect, IntPtr data);
     [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc proc, IntPtr data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMonitorInfoW")]
@@ -187,6 +223,9 @@ internal sealed record MonitorInfo(IntPtr Handle, string Device, Native.RECT Bou
             return 1.0;
         }
     }
+
+    /// <summary>Аппаратный ID монитора (null — Windows не сообщила).</summary>
+    public string? Id => Native.MonitorId(Device);
 
     public string Title => $"Монитор {Index}" + (Primary ? " (основной)" : "") + $" — {Bounds.Width}×{Bounds.Height}";
 }

@@ -104,7 +104,8 @@ public sealed class DesktopWidgetWindow : Window
     internal bool CenterIn(Native.RECT b)
     {
         int x = Config.X, y = Config.Y;
-        if (_hwnd != IntPtr.Zero && IsVisible && Native.GetWindowRect(_hwnd, out Native.RECT r))
+        // окно уже создано — судим по нему и у видимого, и у спрятанного виджета (одинаково)
+        if (_hwnd != IntPtr.Zero && Native.GetWindowRect(_hwnd, out Native.RECT r))
         {
             x = (r.Left + r.Right) / 2;
             y = (r.Top + r.Bottom) / 2;

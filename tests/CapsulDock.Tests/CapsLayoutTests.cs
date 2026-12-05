@@ -86,3 +86,35 @@ public class CapsDesktopWidgetsTests
     public void ShouldHide_CapsMonitorMissing_LeavesAsIs() =>
         Assert.Null(CapsDesktopWidgets.ShouldHide(enabled: true, monitorPresent: false, onCapsMonitor: false));
 }
+
+public class CapsMonitorMatchTests
+{
+    private static readonly (string Device, string? Id)[] Two =
+    {
+        (@"\\.\DISPLAY1", "MON#GSM5B7F#A"),
+        (@"\\.\DISPLAY2", "MON#DEL4321#B"),
+    };
+
+    [Fact]
+    public void Find_ById_EvenIfRenumbered() =>
+        // Windows перенумеровал выходы: нужный монитор теперь DISPLAY1
+        Assert.Equal(@"\\.\DISPLAY1", CapsMonitorMatch.Find(Two, @"\\.\DISPLAY2", "MON#GSM5B7F#A"));
+
+    [Fact]
+    public void Find_IdMissing_ReturnsNullNotOtherMonitor() =>
+        // наш монитор отключён, а его старое имя досталось рабочему — на рабочий не переезжаем
+        Assert.Null(CapsMonitorMatch.Find(Two, @"\\.\DISPLAY2", "MON#ACR0001#C"));
+
+    [Fact]
+    public void Find_NoStoredId_FallsBackToDevice() =>
+        Assert.Equal(@"\\.\DISPLAY2", CapsMonitorMatch.Find(Two, @"\\.\DISPLAY2", null));
+
+    [Fact]
+    public void Find_IdsUnavailable_FallsBackToDevice() =>
+        Assert.Equal(@"\\.\DISPLAY2", CapsMonitorMatch.Find(new (string, string?)[] { (@"\\.\DISPLAY1", null), (@"\\.\DISPLAY2", null) },
+            @"\\.\DISPLAY2", "MON#DEL4321#B"));
+
+    [Fact]
+    public void Find_NoDevice_ReturnsNull() =>
+        Assert.Null(CapsMonitorMatch.Find(Two, null, null));
+}

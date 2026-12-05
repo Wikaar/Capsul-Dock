@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -7,14 +8,97 @@ namespace CapsulDock.Controls;
 
 /// <summary>
 /// Космос Капс-экрана: тёмно-синее небо, мерцающие звёзды, изредка метеор, дуга планеты со свечением внизу.
-/// Палитра — цвета ядра Капсуля (голубой/синий). Рисуется ~30 кадров в секунду своим таймером;
-/// <see cref="Paused"/> останавливает таймер целиком (монитор закрыт игрой — ноль работы).
+/// Палитра — цвета ядра Капсуля (голубой/синий). Небо и планета — неподвижные слои, растрируются один раз
+/// (BitmapCache); ~30 кадров в секунду рисуются только звёзды и метеор. <see cref="Paused"/> останавливает
+/// таймер целиком (монитор закрыт игрой — ноль работы).
 /// </summary>
-public sealed class SpaceBackground : FrameworkElement
+public sealed class SpaceBackground : Grid
 {
-    private const int StarCount = 240;
+    private readonly StarField _stars = new();
+
+    public SpaceBackground()
+    {
+        IsHitTestVisible = false;
+        Children.Add(new StaticLayer(sky: true) { CacheMode = new BitmapCache() });
+        Children.Add(_stars);
+        Children.Add(new StaticLayer(sky: false) { CacheMode = new BitmapCache() });
+    }
+
+    /// <summary>Пауза анимации: кадры не рисуются, таймер стоит.</summary>
+    public bool Paused
+    {
+        get => _stars.Paused;
+        set => _stars.Paused = value;
+    }
+}
+
+/// <summary>Неподвижный слой: небо или планета со свечением. Перерисовывается только при смене размера.</summary>
+internal sealed class StaticLayer : FrameworkElement
+{
     private static readonly Color Cyan = Color.FromRgb(54, 203, 255);
     private static readonly Color Blue = Color.FromRgb(28, 102, 255);
+    private readonly bool _sky;
+
+    public StaticLayer(bool sky)
+    {
+        _sky = sky;
+        IsHitTestVisible = false;
+    }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        Size s = RenderSize;
+        if (s.Width < 1 || s.Height < 1) return;
+        if (_sky)
+        {
+            var sky = new LinearGradientBrush(Color.FromRgb(3, 6, 18), Color.FromRgb(8, 18, 48), 90);
+            sky.GradientStops.Insert(1, new GradientStop(Color.FromRgb(5, 10, 30), 0.55));
+            sky.Freeze();
+            dc.DrawRectangle(sky, null, new Rect(s));
+            return;
+        }
+        var planet = new RadialGradientBrush
+        {
+            GradientOrigin = new Point(0.5, 0.0),
+            Center = new Point(0.5, 0.0),
+            RadiusX = 0.9,
+            RadiusY = 0.9,
+            GradientStops =
+            {
+                new GradientStop(Color.FromRgb(14, 40, 96), 0.0),
+                new GradientStop(Color.FromRgb(6, 16, 44), 0.25),
+                new GradientStop(Color.FromRgb(2, 5, 14), 0.7),
+            },
+        };
+        planet.Freeze();
+        var rim = new RadialGradientBrush
+        {
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(0, Cyan.R, Cyan.G, Cyan.B), 0.86),
+                new GradientStop(Color.FromArgb(150, Cyan.R, Cyan.G, Cyan.B), 0.905),
+                new GradientStop(Color.FromArgb(60, Blue.R, Blue.G, Blue.B), 0.93),
+                new GradientStop(Color.FromArgb(0, Blue.R, Blue.G, Blue.B), 1.0),
+            },
+        };
+        rim.Freeze();
+        var edge = new Pen(new SolidColorBrush(Color.FromArgb(170, Cyan.R, Cyan.G, Cyan.B)), 1.4);
+        edge.Freeze();
+        // огромный круг, центр ниже края экрана — видна только верхняя дуга
+        double radius = s.Width * 0.95;
+        var center = new Point(s.Width * 0.5, s.Height + radius - s.Height * 0.16);
+        double glow = radius * 1.1;
+        dc.PushClip(new RectangleGeometry(new Rect(s)));
+        dc.DrawEllipse(rim, null, center, glow, glow);
+        dc.DrawEllipse(planet, edge, center, radius, radius);
+        dc.Pop();
+    }
+}
+
+/// <summary>Звёзды и метеор — единственное, что анимируется.</summary>
+internal sealed class StarField : FrameworkElement
+{
+    private const int StarCount = 240;
 
     private readonly struct Star
     {
@@ -28,8 +112,6 @@ public sealed class SpaceBackground : FrameworkElement
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
     private readonly DateTime _start = DateTime.UtcNow;
     private readonly SolidColorBrush[] _starBrushes = new SolidColorBrush[16];
-    private Brush? _sky, _planet, _rim;
-    private Size _cachedFor;
     private bool _paused;
 
     // метеор: старт, направление, время начала
@@ -37,7 +119,7 @@ public sealed class SpaceBackground : FrameworkElement
     private Vector _meteorDir;
     private double _meteorAt = -1, _nextMeteor = 4;
 
-    public SpaceBackground()
+    public StarField()
     {
         IsHitTestVisible = false;
         for (int i = 0; i < StarCount; i++)
@@ -71,52 +153,11 @@ public sealed class SpaceBackground : FrameworkElement
         }
     }
 
-    private void BuildBrushes(Size s)
-    {
-        _cachedFor = s;
-        var sky = new LinearGradientBrush(Color.FromRgb(3, 6, 18), Color.FromRgb(8, 18, 48), 90);
-        sky.GradientStops.Insert(1, new GradientStop(Color.FromRgb(5, 10, 30), 0.55));
-        sky.Freeze();
-        _sky = sky;
-
-        var planet = new RadialGradientBrush
-        {
-            GradientOrigin = new Point(0.5, 0.0),
-            Center = new Point(0.5, 0.0),
-            RadiusX = 0.9,
-            RadiusY = 0.9,
-            GradientStops =
-            {
-                new GradientStop(Color.FromRgb(14, 40, 96), 0.0),
-                new GradientStop(Color.FromRgb(6, 16, 44), 0.25),
-                new GradientStop(Color.FromRgb(2, 5, 14), 0.7),
-            },
-        };
-        planet.Freeze();
-        _planet = planet;
-
-        var rim = new RadialGradientBrush
-        {
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(0, Cyan.R, Cyan.G, Cyan.B), 0.86),
-                new GradientStop(Color.FromArgb(150, Cyan.R, Cyan.G, Cyan.B), 0.905),
-                new GradientStop(Color.FromArgb(60, Blue.R, Blue.G, Blue.B), 0.93),
-                new GradientStop(Color.FromArgb(0, Blue.R, Blue.G, Blue.B), 1.0),
-            },
-        };
-        rim.Freeze();
-        _rim = rim;
-    }
-
     protected override void OnRender(DrawingContext dc)
     {
         Size s = RenderSize;
         if (s.Width < 1 || s.Height < 1) return;
-        if (_sky == null || _cachedFor != s) BuildBrushes(s);
         double t = (DateTime.UtcNow - _start).TotalSeconds;
-
-        dc.DrawRectangle(_sky, null, new Rect(s));
 
         // звёзды
         foreach (Star st in _stars)
@@ -129,13 +170,6 @@ public sealed class SpaceBackground : FrameworkElement
 
         // метеор: короткий светящийся след раз в несколько секунд
         if (!_paused) DrawMeteor(dc, s, t);
-
-        // планета: огромный круг, центр ниже края экрана, видна только верхняя дуга
-        double radius = s.Width * 0.95;
-        var center = new Point(s.Width * 0.5, s.Height + radius - s.Height * 0.16);
-        double glow = radius * 1.1;
-        dc.DrawEllipse(_rim, null, center, glow, glow);
-        dc.DrawEllipse(_planet, new Pen(new SolidColorBrush(Color.FromArgb(170, Cyan.R, Cyan.G, Cyan.B)), 1.4), center, radius, radius);
     }
 
     private void DrawMeteor(DrawingContext dc, Size s, double t)

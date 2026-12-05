@@ -115,9 +115,24 @@ public sealed class NeuralCoreControl : FrameworkElement, IDisposable
         }
     }
 
+    private bool _paused;
+
+    /// <summary>Пауза: отписка от кадров отрисовки целиком (окно свёрнуто, монитор закрыт игрой).</summary>
+    public bool Paused
+    {
+        get => _paused;
+        set
+        {
+            if (_paused == value) return;
+            _paused = value;
+            if (value) StopRendering();
+            else if (IsLoaded) OnLoaded(this, new RoutedEventArgs());
+        }
+    }
+
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
-        if (_subscribed || _disposed) return;
+        if (_subscribed || _disposed || _paused) return;
         CompositionTarget.Rendering += OnRendering;
         _subscribed = true;
     }
