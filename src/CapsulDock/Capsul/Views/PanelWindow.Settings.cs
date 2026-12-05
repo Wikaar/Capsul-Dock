@@ -60,6 +60,7 @@ public partial class PanelWindow
             : "rain";
         App.Settings.Save();
         NeuralCoreWindow.ApplySettings();
+        CapsulDock.Views.CapsScreenWindow.ApplySettings();
     }
 
     private void NeuralCoreOpen_Click(object sender, RoutedEventArgs e) => NeuralCoreWindow.Open();
