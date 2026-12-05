@@ -41,6 +41,7 @@ public sealed class CapsScreenWindow : Window
     private readonly TextBlock _status;
     private readonly Ellipse _coreHit = new() { Fill = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
     private readonly CoreDriver _driver;
+    private readonly CapsWidgetHost _widgets;
     private readonly DispatcherTimer _coverTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly uint _ownPid = (uint)Environment.ProcessId;
     private IntPtr _hwnd;
@@ -92,6 +93,10 @@ public sealed class CapsScreenWindow : Window
         Root = new Grid { Background = Brushes.Transparent, Children = { SceneLayer, _coreHit, WidgetLayer, CardLayer } };
         Content = Root;
         SizeChanged += (_, _) => LayoutCore();
+
+        _widgets = new CapsWidgetHost(WidgetLayer, App.Config.CapsScreen);
+        _widgets.Rebuild();
+        Root.ContextMenu = _widgets.BuildAddMenu();
 
         Loaded += (_, _) => _driver.Attach();
         Activated += (_, _) => SendToBottom();
@@ -272,6 +277,9 @@ public sealed class CapsScreenWindow : Window
         _coreHit.Width = _coreHit.Height = side * 0.6;
         _status.Margin = new Thickness(0, side + 40, 0, 0);
     }
+
+    /// <summary>Пересоздать виджеты по настройкам («Сбросить расстановку»).</summary>
+    public static void RebuildWidgets() => Instance?._widgets.Rebuild();
 
     /// <summary>Сменился вид символов в настройках — применяем к экрану.</summary>
     public static void ApplySettings()
