@@ -303,7 +303,7 @@ public sealed class SettingsWindow : GlassWindow
     {
         CapsScreenConfig cfg = C.CapsScreen;
         var box = new StackPanel();
-        box.Children.Add(Hint("Один монитор целиком отдаётся Капсулю: космос, ядро по центру и виджеты, расставленные как удобно. " +
+        box.Children.Add(Hint("Один монитор целиком отдаётся Капсулю: оформление, ядро по центру и виджеты, расставленные как удобно. " +
                               "Экран лежит под всеми окнами; правый клик по пустому месту — добавить виджет."));
         var choices = new List<(CheckBox Box, string Device)>();
         var monitorsPanel = new StackPanel { Margin = new Thickness(22, 4, 0, 0) };
@@ -347,6 +347,42 @@ public sealed class SettingsWindow : GlassWindow
             monitorsPanel.Children.Add(c);
         }
         box.Children.Add(monitorsPanel);
+
+        // оформление: киберпанк (видео-ядро, неон в цвет состояния) или прежний космос
+        box.Children.Add(Hint("Оформление:"));
+        var styles = new List<(CheckBox Box, string Style)>();
+        void RefreshStyle()
+        {
+            bool cyber = CapsHudLook.IsCyber(cfg.Style);
+            foreach (var (b, st) in styles) b.IsChecked = (st == CapsHudLook.StyleCyber) == cyber;
+        }
+        foreach ((string st, string title) in new[]
+                 {
+                     (CapsHudLook.StyleCyber, "Киберпанк — видео-ядро, неон меняет цвет: ожидание, слушаю, говорю"),
+                     (CapsHudLook.StyleSpace, "Космос — звёзды, планета и нарисованное ядро"),
+                 })
+        {
+            string style = st;
+            CheckBox c = Check(title, false, v =>
+            {
+                bool was = CapsHudLook.IsCyber(cfg.Style);
+                bool now = style == CapsHudLook.StyleCyber;
+                if (!v || was == now)
+                {
+                    RefreshStyle(); // снять выбор нельзя — выберите другое оформление
+                    return;
+                }
+                cfg.Style = style;
+                App.Config.Save();
+                RefreshStyle();
+                CapsScreenWindow.ApplyStyle();
+            });
+            c.Margin = new Thickness(22, 2, 0, 0);
+            styles.Add((c, style));
+            box.Children.Add(c);
+        }
+        RefreshStyle();
+
         var reset = new Button
         {
             Content = "Сбросить расстановку виджетов",

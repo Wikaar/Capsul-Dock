@@ -29,6 +29,9 @@ public sealed class CoreDriver : IDisposable
 
     public NeuralCoreState Shown => _shown;
 
+    /// <summary>Фаза ядра сменилась (поток окна). Киберпанк-оформление Капс-экрана перекрашивается по ней.</summary>
+    public event Action<NeuralCoreState>? StateChanged;
+
     /// <summary>
     /// Пауза: ядро и Матрица не рисуются (визуализатор сам пропускает кадры, когда не виден) —
     /// окно свёрнуто или монитор закрыт игрой.
@@ -137,6 +140,7 @@ public sealed class CoreDriver : IDisposable
             NeuralCoreState.Error => "СБОЙ",
             _ => "ОЖИДАНИЕ",
         };
+        StateChanged?.Invoke(state);
     }
 
     /// <summary>Нажатие на ядро: Капсулка замолкает и перестаёт слушать — снова ждёт слово «Капсулка».</summary>

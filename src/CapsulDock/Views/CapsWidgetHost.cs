@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using CapsulDock.Controls;
 using CapsulDock.Services;
 
 namespace CapsulDock.Views;
@@ -20,6 +21,12 @@ public sealed class CapsWidgetHost
     private readonly Canvas _layer;
     private readonly CapsScreenConfig _cfg;
     private readonly Dictionary<CapsWidgetPlacement, Border> _cards = new();
+    // киберпанк-оформление: неоновые стеклянные панели, перекрашиваются вместе с ядром (null — космос, текст на небе)
+    private readonly CyberPalette? _pal;
+    private readonly Brush? _cyberBorder, _cyberBorderHot, _cyberStreak;
+    private readonly System.Windows.Media.Effects.Effect? _cyberGlow;
+    private static readonly Brush CyberPanelBrush = Frozen(new LinearGradientBrush(
+        Color.FromArgb(0xD0, 8, 20, 38), Color.FromArgb(0xE0, 3, 9, 20), 70));
 
     // перетаскивание
     private Border? _drag;
@@ -27,10 +34,18 @@ public sealed class CapsWidgetHost
     private double _dragLeft, _dragTop;
     private bool _moved;
 
-    public CapsWidgetHost(Canvas layer, CapsScreenConfig cfg)
+    public CapsWidgetHost(Canvas layer, CapsScreenConfig cfg, CyberPalette? palette = null)
     {
         _layer = layer;
         _cfg = cfg;
+        _pal = palette;
+        if (palette != null)
+        {
+            _cyberBorder = palette.Brush(0x60);
+            _cyberBorderHot = palette.Brush(0xFF);
+            _cyberStreak = palette.Streak(0xFF);
+            _cyberGlow = palette.Glow(18, 0.35);
+        }
         _layer.SizeChanged += (_, _) => PositionAll();
     }
 
@@ -108,6 +123,11 @@ public sealed class CapsWidgetHost
             Log.Error(ex);
             return;
         }
+        if (_pal != null)
+        {
+            AddCyberCard(p, content);
+            return;
+        }
         content.Effect = SkyGlow();
         var card = new Border
         {
@@ -120,6 +140,53 @@ public sealed class CapsWidgetHost
             Child = content,
             Tag = p,
         };
+        Hook(card, p);
+    }
+
+    /// <summary>Неоновая стеклянная панель: светящаяся рамка, блик сверху и уголки-скобки в цвет ядра.</summary>
+    private void AddCyberCard(CapsWidgetPlacement p, UIElement content)
+    {
+        var inner = new Grid();
+        inner.Children.Add(new Border { Padding = new Thickness(18), Child = content });
+        inner.Children.Add(new System.Windows.Shapes.Rectangle
+        {
+            Height = 1,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(28, 0, 28, 0),
+            Fill = _cyberStreak,
+            IsHitTestVisible = false,
+        });
+        inner.Children.Add(Bracket("M0,14 V5 A5,5 0 0 1 5,0 H14", HorizontalAlignment.Left, VerticalAlignment.Top));
+        inner.Children.Add(Bracket("M14,0 V9 A5,5 0 0 1 9,14 H0", HorizontalAlignment.Right, VerticalAlignment.Bottom));
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(14),
+            Background = CyberPanelBrush,
+            BorderBrush = _cyberBorder,
+            BorderThickness = new Thickness(1),
+            Effect = _cyberGlow,
+            Child = inner,
+            Tag = p,
+        };
+        Hook(card, p);
+    }
+
+    private System.Windows.Shapes.Path Bracket(string data, HorizontalAlignment h, VerticalAlignment v) => new()
+    {
+        Data = Geometry.Parse(data),
+        Stroke = _cyberBorderHot,
+        StrokeThickness = 2,
+        Width = 14,
+        Height = 14,
+        Margin = new Thickness(5),
+        HorizontalAlignment = h,
+        VerticalAlignment = v,
+        IsHitTestVisible = false,
+    };
+
+    /// <summary>Мышь, меню и перетаскивание — одинаково для обоих оформлений.</summary>
+    private void Hook(Border card, CapsWidgetPlacement p)
+    {
         card.MouseEnter += (_, _) => Highlight(card, p, true);
         card.MouseLeave += (_, _) => { if (!ReferenceEquals(_drag, card)) Highlight(card, p, false); };
         card.ContextMenu = CardMenu(p);
@@ -157,9 +224,15 @@ public sealed class CapsWidgetHost
     }
 
     /// <summary>Подложка под мышью — только у незакреплённых: закреплённый виджет остаётся чистым текстом на небе.</summary>
-    private static void Highlight(Border card, CapsWidgetPlacement p, bool on)
+    private void Highlight(Border card, CapsWidgetPlacement p, bool on)
     {
         bool show = on && !p.Locked;
+        if (_pal != null)
+        {
+            // неоновая панель: у незакреплённой под мышью рамка разгорается
+            card.BorderBrush = show ? _cyberBorderHot : _cyberBorder;
+            return;
+        }
         card.Background = show ? HoverBrush : Brushes.Transparent;
         card.BorderBrush = show ? HoverBorderBrush : Brushes.Transparent;
     }
