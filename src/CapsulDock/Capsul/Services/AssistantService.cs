@@ -287,16 +287,19 @@ public sealed partial class AssistantService
         if (SleepPhrases.IsAssistantSleep(t))
         {
             SetChatMode(false);
+            KnowledgeCards.Close();
             return new AssistantReply("", Silent: true, EndTalk: true);
         }
         if (Regex.IsMatch(t, @"^(стоп|хватит|замолчи|молчи|отмена|тихо|забудь|отбой|все|все хватит|свободна|свободен)$"))
         {
             SetChatMode(false);
+            KnowledgeCards.Close();
             return new AssistantReply("", Silent: true, EndTalk: true);
         }
         if (Regex.IsMatch(t, @"^(спасибо|благодарю|спасибо большое|пока|до свидания|все спасибо)\b"))
         {
             SetChatMode(false);
+            KnowledgeCards.Close();
             return new AssistantReply(Personality.Pick(Personality.Farewells), Silent: true, EndTalk: true);
         }
         if (Regex.IsMatch(t, @"^(привет|здравствуй|добрый (день|вечер)|доброе утро)\b") && t.Split(' ').Length <= 3)
@@ -442,6 +445,9 @@ public sealed partial class AssistantService
         if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|капсуля|капсуль|neural core)$")).Success)
         {
             bool open = m.Groups[1].Value is "открой" or "покажи" or "включи";
+            // ядро и так на Капс-экране — лишнее окно не открываем
+            if (open && CapsulDock.Views.CapsScreenWindow.IsVisibleOnScreen)
+                return new AssistantReply(UserAddress.Apply("Я на втором экране, сэр."));
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
                 if (open) Views.NeuralCoreWindow.Open();
@@ -1248,6 +1254,7 @@ public sealed partial class AssistantService
         "calendar_add" => await CalendarAddToolAsync(args),
         "calendar_undo" => await CalendarUndoAsync(),
         "research" => StartResearch(args),
+        "show_card" => await ShowCardToolAsync(args),
         "news" => await NewsToolAsync(args),
         "monitor" => await MonitorToolAsync(args),
         "write_document" => OfficeDocs.Write(args["title"]?.ToString() ?? "", args["text"]?.ToString() ?? ""),
@@ -1353,7 +1360,7 @@ public sealed partial class AssistantService
     /// <summary>Выполнить инструмент по просьбе Gemini Live (в потоке интерфейса); музыка — с ожиданием и проверкой.</summary>
     public async Task<string> RunLiveToolAsync(string name, JsonObject args)
     {
-        string result = name is "play_music" or "open_app" or "find_files" or "program_files" or "youtube" or "radio" or "write_document" or "document" or "research" or "news" or "monitor" or "calendar_add" or "calendar_undo"
+        string result = name is "play_music" or "open_app" or "find_files" or "program_files" or "youtube" or "radio" or "write_document" or "document" or "research" or "news" or "monitor" or "calendar_add" or "calendar_undo" or "show_card"
             ? await RunToolAsync(name, args) : RunLiveTool(name, args);
         App.LogVoice($"  Live → {name}({args.ToJsonString()}) = {result[..Math.Min(result.Length, 300)]}");
         return result;
@@ -1419,6 +1426,8 @@ public sealed partial class AssistantService
             "Выключение и перезагрузку без задержки делай только через инструмент power — он сам спросит подтверждение. " +
             "Следить за изменением (новый релиз репозитория GitHub, цена игры в Steam, страница сайта) — monitor; задания по расписанию " +
             "(«каждую пятницу в пять расскажи новости», «завтра в 9 скажи погоду») — schedule; простое напоминание — reminder. " +
+            "На «кто такой», «что такое», «расскажи про …» вызывай show_card и прочитай его текст как есть, 2–3 предложения, своими словами не дополняй; " +
+            "уточнение по той же теме («а когда он умер?») — ответь сам и передай ответ в show_card с follow_up=true и answer. " +
             LongMemory.PromptBlock() + " " +
             $"Сейчас {DateTime.Now:dddd, d MMMM yyyy, HH:mm}. " +
             (games.Length > 0 ? $"Установленные игры: {games}. " : "") +
@@ -1625,6 +1634,15 @@ public sealed partial class AssistantService
                     ["question"] = Str("Что исследовать — полная формулировка пользователя"),
                     ["quick"] = Bool("true, если просят быстро/кратко («быстро найди») — дешевле и проще; иначе false"),
                 }, "question"),
+            Fn("show_card", "Покажи карточку на Капс-экране на вопросы «кто такой / что такое / расскажи про …». " +
+                    "follow_up=true — уточнение к открытой карточке, ответ передай в answer.",
+                new JsonObject
+                {
+                    ["query"] = Str("О ком или о чём — имя или название, как в заголовке статьи («Никола Тесла», «Меркурий планета»)"),
+                    ["follow_up"] = Bool("true — уточнение к уже открытой карточке; новая тема — false"),
+                    ["answer"] = Str("При follow_up=true — твой короткий ответ на уточнение, он добавится в карточку; " +
+                        "если show_card ответил, что статьи нет, — твой ответ в 2–3 предложения для карточки"),
+                }, "query", "follow_up"),
             Fn("write_document", "Написать документ (письмо, записку, заявление, текст) и открыть его в офисе — на «открой офис/ворд и напиши…», «составь письмо…». " +
                 "Весь текст пишешь сам, на языке, который просили, с оформлением этой страны (дата, обращение, вежливые формулы, подпись). " +
                 "Неизвестное (имена, даты) не выдумывай — пропуск в квадратных скобках: [Name des Kindes]. Подпись — имя пользователя, если известно. open_app для офиса не нужен.",

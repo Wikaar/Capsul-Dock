@@ -359,6 +359,8 @@ public static class App
             if (DockMode && Settings.NeuralCoreAutoOpen && Voice.State == VoiceState.Listening)
                 Pill.Dispatcher.BeginInvoke(() =>
                 {
+                    // Капс-экран виден — Капсулка отвечает на нём, отдельное окно ядра не нужно
+                    if (CapsulDock.Views.CapsScreenWindow.IsVisibleOnScreen) return;
                     if (!NeuralCoreWindow.IsOpen) NeuralCoreWindow.Open(activate: false);
                 });
         };

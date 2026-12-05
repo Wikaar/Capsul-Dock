@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -52,6 +53,9 @@ public sealed class SettingsWindow : GlassWindow
         }
         p.Children.Add(Hint("Новый монитор подхватывается сам. На отключённом мониторе панели нет; " +
                             "правый клик по панели → «Убрать панель с этого монитора» — то же самое."));
+
+        p.Children.Add(Section("Капс-экран"));
+        p.Children.Add(CapsScreenSettings(monitors));
 
         p.Children.Add(Section("Виджеты на рабочем столе"));
         p.Children.Add(Hint("Часы, календарь, погода, музыка, система — отдельными карточками на рабочем столе. " +
@@ -292,6 +296,68 @@ public sealed class SettingsWindow : GlassWindow
     {
         App.Config.Save();
         App.RebuildDocks();
+    }
+
+    /// <summary>Капс-экран: включить и выбрать монитор (один).</summary>
+    private FrameworkElement CapsScreenSettings(List<MonitorInfo> monitors)
+    {
+        CapsScreenConfig cfg = C.CapsScreen;
+        var box = new StackPanel();
+        box.Children.Add(Hint("Один монитор целиком отдаётся Капсулю: космос, ядро по центру и виджеты, расставленные как удобно. " +
+                              "Экран лежит под всеми окнами; правый клик по пустому месту — добавить виджет."));
+        var choices = new List<(CheckBox Box, string Device)>();
+        var monitorsPanel = new StackPanel { Margin = new Thickness(22, 4, 0, 0) };
+        void Refresh()
+        {
+            foreach (var (b, d) in choices) b.IsChecked = d == cfg.Device;
+            monitorsPanel.IsEnabled = cfg.Enabled;
+        }
+        box.Children.Add(Check("Включить Капс-экран", cfg.Enabled, v =>
+        {
+            cfg.Enabled = v;
+            // монитор не выбран — берём неосновной (рабочим обычно остаётся основной)
+            if (v && (cfg.Device == null || monitors.All(m => m.Device != cfg.Device)))
+                cfg.Device = (monitors.FirstOrDefault(m => !m.Primary) ?? monitors.FirstOrDefault())?.Device;
+            App.Config.Save();
+            Refresh();
+            CapsScreenWindow.Apply();
+        }));
+        foreach (MonitorInfo m in monitors)
+        {
+            string device = m.Device;
+            CheckBox c = Check(m.Title, device == cfg.Device, v =>
+            {
+                if (!v)
+                {
+                    Refresh(); // снять выбор нельзя — выберите другой монитор
+                    return;
+                }
+                if (cfg.Device == device) return;
+                cfg.Device = device;
+                App.Config.Save();
+                Refresh();
+                CapsScreenWindow.Apply();
+            });
+            choices.Add((c, device));
+            monitorsPanel.Children.Add(c);
+        }
+        box.Children.Add(monitorsPanel);
+        var reset = new Button
+        {
+            Content = "Сбросить расстановку виджетов",
+            Style = (Style)Application.Current.Resources["PillButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        reset.Click += (_, _) =>
+        {
+            cfg.Widgets = CapsLayout.Default();
+            App.Config.Save();
+            CapsScreenWindow.RebuildWidgets();
+        };
+        box.Children.Add(reset);
+        Refresh();
+        return box;
     }
 
     private static TextBlock Section(string text) => new() { Text = text.ToUpperInvariant(), Style = (Style)Application.Current.Resources["DockSectionTitle"] };

@@ -26,9 +26,7 @@ public sealed class NeuralCoreWindow : Window
     private readonly MatrixOverlay _matrix = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock _status;
     private readonly Grid _root;
-    private bool _attached;
-    private DateTime _errorUntil = DateTime.MinValue;
-    private NeuralCoreState _shown = (NeuralCoreState)(-1);
+    private readonly CoreDriver _driver;
 
     public static bool IsOpen => _instance != null;
 
@@ -102,6 +100,7 @@ public sealed class NeuralCoreWindow : Window
         // символы Матрицы — за ядром; текст запроса и ответа здесь не выводится
         _root = new Grid { Children = { _matrix, _core, _status } };
         Content = _root;
+        _driver = new CoreDriver(_core, _matrix, _status);
 
         Loaded += OnLoaded;
         StateChanged += OnStateChanged;
@@ -149,12 +148,7 @@ public sealed class NeuralCoreWindow : Window
         new() { Interval = TimeSpan.FromMilliseconds(System.Windows.Forms.SystemInformation.DoubleClickTime) };
 
     /// <summary>Нажатие на ядро: Капсулка замолкает и перестаёт слушать — снова ждёт слово «Капсулка».</summary>
-    private static void InterruptVoice()
-    {
-        if (App.Voice.State is VoiceState.Off or VoiceState.Waiting) return;
-        App.LogVoice("Ядро: прервано нажатием");
-        App.Voice.Cancel();
-    }
+    private static void InterruptVoice() => CoreDriver.InterruptVoice("Ядро");
 
     private void ToggleMaximize() =>
         WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
@@ -165,18 +159,7 @@ public sealed class NeuralCoreWindow : Window
         NativeMethods.SetDwmInt(new WindowInteropHelper(this).Handle, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
     }
 
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        if (_attached) return;
-        _attached = true;
-        App.Voice.Changed += UpdateState;
-        App.Speech.SpeakingChanged += UpdateState;
-        AssistantAudioMeter.Error += OnError;
-        AssistantAudioMeter.Attach();
-        // значения звука переносятся в ядро на том же кадре отрисовки WPF, на котором оно рисуется (без своего таймера)
-        CompositionTarget.Rendering += OnRendering;
-        UpdateState();
-    }
+    private void OnLoaded(object sender, RoutedEventArgs e) => _driver.Attach();
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -193,71 +176,13 @@ public sealed class NeuralCoreWindow : Window
         base.OnClosed(e);
     }
 
-    private void Detach()
-    {
-        if (!_attached) return;
-        _attached = false;
-        CompositionTarget.Rendering -= OnRendering;
-        App.Voice.Changed -= UpdateState;
-        App.Speech.SpeakingChanged -= UpdateState;
-        AssistantAudioMeter.Error -= OnError;
-        AssistantAudioMeter.Detach();
-    }
+    private void Detach() => _driver.Detach();
 
     /// <summary>Свёрнутое окно не рисуем: визуализатор сам пропускает кадры, когда он не виден.</summary>
     private void OnStateChanged(object? sender, EventArgs e)
     {
-        _core.Visibility = WindowState == WindowState.Minimized ? Visibility.Hidden : Visibility.Visible;
-        _matrix.Visibility = _core.Visibility;
+        _driver.Paused = WindowState == WindowState.Minimized;
         // окно без рамки при развороте выходит за край экрана на толщину рамки — компенсируем отступом
         _root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
-    }
-
-    private void OnRendering(object? sender, EventArgs e)
-    {
-        if (!_attached) return;
-        if (_shown == NeuralCoreState.Error && DateTime.Now >= _errorUntil) UpdateState();
-        _core.SetAudioLevel(AssistantAudioMeter.Level);
-        _core.SetFrequencyBands(AssistantAudioMeter.Bass, AssistantAudioMeter.Mid, AssistantAudioMeter.High);
-        if (WindowState != WindowState.Minimized)
-            _matrix.Tick(_shown == NeuralCoreState.Speaking, AssistantAudioMeter.Level);
-    }
-
-    private void OnError()
-    {
-        _errorUntil = DateTime.Now.AddSeconds(2.5);
-        UpdateState();
-    }
-
-    /// <summary>
-    /// Фаза — по состоянию помощника (оно главное). Вне разговора Капсулка тоже может говорить
-    /// (предупреждения, прослушивание голоса в настройках) — тогда тоже «говорю».
-    /// </summary>
-    private void UpdateState()
-    {
-        if (!Dispatcher.CheckAccess())
-        {
-            Dispatcher.BeginInvoke(new Action(UpdateState));
-            return;
-        }
-        if (!_attached) return;
-        NeuralCoreState state = DateTime.Now < _errorUntil ? NeuralCoreState.Error : App.Voice.State switch
-        {
-            VoiceState.Listening => NeuralCoreState.Listening,
-            VoiceState.Thinking => NeuralCoreState.Thinking,
-            VoiceState.Speaking => NeuralCoreState.Speaking,
-            _ => App.Speech.IsSpeaking ? NeuralCoreState.Speaking : NeuralCoreState.Standby,
-        };
-        if (state == _shown) return;
-        _shown = state;
-        _core.SetState(state);
-        _status.Text = "КАПСУЛЬ · " + state switch
-        {
-            NeuralCoreState.Listening => "СЛУШАЮ",
-            NeuralCoreState.Thinking => "ДУМАЮ",
-            NeuralCoreState.Speaking => "ГОВОРЮ",
-            NeuralCoreState.Error => "СБОЙ",
-            _ => "ОЖИДАНИЕ",
-        };
     }
 }

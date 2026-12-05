@@ -103,6 +103,9 @@ internal static class Native
     public const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10;
     public static readonly IntPtr HWND_BOTTOM = new(1), HWND_TOPMOST = new(-1);
     public const int GWLP_HWNDPARENT = -8;
+    public const int WS_EX_NOACTIVATE = 0x08000000, WS_EX_TRANSPARENT = 0x20;
+    public const int DWMWA_CLOAKED = 14;
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out int value, int size);
 
     public static string ClassName(IntPtr hWnd)
     {

@@ -83,6 +83,8 @@ public sealed class DockConfig
     public bool AutoStart { get; set; }
 
     public List<DesktopWidgetConfig> DesktopWidgets { get; set; } = new();
+    /// <summary>Капс-экран: полноэкранный режим Капсуля на выбранном мониторе.</summary>
+    public CapsScreenConfig CapsScreen { get; set; } = new();
     /// <summary>Открытый раздел Launchpad: apps или games.</summary>
     public string LaunchpadTab { get; set; } = "apps";
 

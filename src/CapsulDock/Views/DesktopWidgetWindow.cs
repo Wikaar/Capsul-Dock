@@ -20,15 +20,7 @@ public sealed class DesktopWidgetWindow : Window
     private IntPtr _hwnd;
     private bool _dragging;
 
-    public static readonly (string Kind, string Title)[] Kinds =
-    {
-        ("clock", "Часы"),
-        ("calendar", "Календарь"),
-        ("weather", "Погода"),
-        ("music", "Музыка"),
-        ("system", "Система"),
-        ("claude", "Расход Claude"),
-    };
+    public static (string Kind, string Title)[] Kinds => WidgetFactory.Kinds;
 
     public DesktopWidgetWindow(DesktopWidgetConfig config)
     {
@@ -53,7 +45,7 @@ public sealed class DesktopWidgetWindow : Window
             BorderBrush = (Brush)Application.Current.Resources["GlassBorderBrush"],
             BorderThickness = new Thickness(1),
             Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["SoftShadow"],
-            Child = Build(config.Kind),
+            Child = WidgetFactory.Build(config.Kind),
         };
         Content = card;
         ContextMenu = Menu();
@@ -73,16 +65,6 @@ public sealed class DesktopWidgetWindow : Window
             if (!_dragging) SendToBottom();
         };
     }
-
-    private static UIElement Build(string kind) => kind switch
-    {
-        "calendar" => new MonthView(),
-        "weather" => new WeatherPanel(withSearch: false),
-        "music" => new MusicPanel(coverSize: 180),
-        "system" => new SystemPanel(withVolume: false),
-        "claude" => new ClaudeUsagePanel(),
-        _ => new ClockPanel(),
-    };
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -116,6 +98,18 @@ public sealed class DesktopWidgetWindow : Window
         Native.RECT w = Monitors.Primary().Work;
         Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, w.Left + 60, w.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         SavePosition();
+    }
+
+    /// <summary>Центр виджета (по сохранённому месту) лежит в прямоугольнике [b].</summary>
+    internal bool CenterIn(Native.RECT b)
+    {
+        int x = Config.X, y = Config.Y;
+        if (_hwnd != IntPtr.Zero && IsVisible && Native.GetWindowRect(_hwnd, out Native.RECT r))
+        {
+            x = (r.Left + r.Right) / 2;
+            y = (r.Top + r.Bottom) / 2;
+        }
+        return x >= b.Left && x < b.Right && y >= b.Top && y < b.Bottom;
     }
 
     private void SavePosition()

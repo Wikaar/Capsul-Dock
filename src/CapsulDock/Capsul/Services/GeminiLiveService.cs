@@ -587,6 +587,7 @@ public sealed class GeminiLiveService : IDisposable
                 {
                     end = true;
                     AssistantService.SetChatMode(false);
+                    KnowledgeCards.Close();
                     result = "Разговор окончен";
                 }
                 else
