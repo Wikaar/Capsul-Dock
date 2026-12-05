@@ -87,6 +87,19 @@ public class KnowledgeCardTests
         Assert.Null(KnowledgeCardParser.FirstSearchTitle("""{ "pages": [] }"""));
 
     [Fact]
+    public void SearchTitles_ReturnsAllKeysInOrder()
+    {
+        const string json = """
+        { "pages": [ { "key": "Пушкин" }, { "key": "Пушкин,_Александр_Сергеевич" }, { "title": "без ключа" } ] }
+        """;
+        Assert.Equal(new[] { "Пушкин", "Пушкин,_Александр_Сергеевич" }, KnowledgeCardParser.SearchTitles(json));
+    }
+
+    [Fact]
+    public void SearchTitles_Garbage_Empty() =>
+        Assert.Empty(KnowledgeCardParser.SearchTitles("oops"));
+
+    [Fact]
     public void SpeakText_StripsStressAndBrackets() =>
         Assert.Equal("Александр Сергеевич Пушкин — русский поэт.",
             KnowledgeCardParser.SpeakText("Алекса́ндр Серге́евич Пу́шкин (26 мая [6 июня] 1799 — 29 января [10 февраля] 1837) — русский поэт."));
