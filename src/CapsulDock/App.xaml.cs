@@ -391,12 +391,13 @@ public partial class App : Application
     /// </summary>
     public static void SyncDesktopWidgets()
     {
+        bool enabled = Config.CapsScreen.Enabled && !string.IsNullOrEmpty(Config.CapsScreen.Device);
         Native.RECT? screen = CapsScreenWindow.ScreenBounds();
         foreach (DesktopWidgetWindow w in DesktopWidgets)
         {
-            bool hide = screen is Native.RECT b && w.CenterIn(b);
-            if (hide && w.IsVisible) w.Hide();
-            else if (!hide && !w.IsVisible) w.PlaceAndShow();
+            bool? hide = CapsDesktopWidgets.ShouldHide(enabled, screen != null, screen is Native.RECT b && w.CenterIn(b));
+            if (hide == true && w.IsVisible) w.Hide();
+            else if (hide == false && !w.IsVisible) w.PlaceAndShow();
         }
     }
 

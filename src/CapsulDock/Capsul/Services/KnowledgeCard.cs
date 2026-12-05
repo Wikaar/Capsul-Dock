@@ -45,6 +45,16 @@ public static class KnowledgeCardParser
         catch { return null; }
     }
 
+    /// <summary>Статьи нет — карточка из ответа мозга, без картинки и ссылки. Пустой ответ — null.</summary>
+    public static KnowledgeCard? FromAnswer(string query, string answer)
+    {
+        string text = (answer ?? "").Trim();
+        if (text.Length == 0) return null;
+        string title = (query ?? "").Trim();
+        if (title.Length > 0) title = char.ToUpper(title[0]) + title[1..];
+        return new KnowledgeCard(title, "", text, null, null);
+    }
+
     /// <summary>JSON ответа /w/rest.php/v1/search/page — ключ первой страницы или null.</summary>
     public static string? FirstSearchTitle(string json)
     {

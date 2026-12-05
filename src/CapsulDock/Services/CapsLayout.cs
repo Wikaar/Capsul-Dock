@@ -59,3 +59,18 @@ public static class CapsLayout
         return (C(x, wFrac), C(y, hFrac));
     }
 }
+
+/// <summary>Виджеты рабочего стола и Капс-экран: прятать ли виджет — чистая логика.</summary>
+public static class CapsDesktopWidgets
+{
+    /// <summary>
+    /// true — спрятать, false — показать, null — не трогать: режим включён, но монитор экрана
+    /// отключён или уснул (иначе виджеты переедут на рабочий монитор и потеряют свои места).
+    /// </summary>
+    public static bool? ShouldHide(bool enabled, bool monitorPresent, bool onCapsMonitor)
+    {
+        if (!enabled) return false;
+        if (!monitorPresent) return null;
+        return onCapsMonitor;
+    }
+}

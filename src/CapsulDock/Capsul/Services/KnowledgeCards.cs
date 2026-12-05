@@ -80,7 +80,17 @@ public sealed partial class AssistantService
         if (query.Length == 0) return "Не понял, про что карточка — передай query.";
 
         KnowledgeCard? card = await FindCardAsync(query);
-        if (card == null) return "Статьи нет — ответь сам коротко, 2–3 предложения.";
+        if (card == null)
+        {
+            // статьи нет — карточка из ответа мозга, без картинки
+            KnowledgeCard? own = KnowledgeCardParser.FromAnswer(query, answer);
+            if (own == null)
+                return "Статьи в Википедии нет. Вызови show_card ещё раз с тем же query, follow_up=false и своим ответом в answer " +
+                       "(2–3 предложения), потом скажи этот ответ голосом.";
+            if (!KnowledgeCards.ScreenVisible()) return "Статьи нет — скажи свой ответ голосом коротко.";
+            KnowledgeCards.Show(own);
+            return "Карточка из твоего ответа открыта. Скажи его голосом коротко.";
+        }
 
         string speak = KnowledgeCardParser.SpeakText(card.Extract);
         if (KnowledgeCards.ScreenVisible())
