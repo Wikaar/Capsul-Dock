@@ -14,6 +14,8 @@ public sealed class CapsScreenConfig
     public List<CapsWidgetPlacement> Widgets { get; set; } = CapsLayout.Default();
     /// <summary>Версия раскладки: по ней в уже сохранённую раскладку один раз добавляются новые виджеты.</summary>
     public int LayoutVersion { get; set; }
+    /// <summary>Оформление: «cyber» — киберпанк с видео-ядром (по умолчанию), «space» — космос.</summary>
+    public string Style { get; set; } = CapsHudLook.StyleCyber;
 }
 
 /// <summary>Виджет на Капс-экране. X/Y — левый верхний угол в долях экрана (0…1).</summary>

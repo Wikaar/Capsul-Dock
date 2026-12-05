@@ -104,6 +104,12 @@ jobs:
           # без папки vosk\model Капсула в Доке не слышит микрофон
           if (-not (Test-Path publish/vosk/model/am/final.mdl)) { throw "Vosk model missing in publish/vosk/model" }
 
+      - name: Check core videos are in the package
+        shell: pwsh
+        run: |
+          # без них Капс-экран в киберпанк-оформлении покажет только нарисованное ядро
+          foreach ($v in 'idle','listen','speak') { if (-not (Test-Path "publish/Assets/CapsCore/$v.mp4")) { throw "publish/Assets/CapsCore/$v.mp4 missing" } }
+
       - name: Zip
         shell: pwsh
         run: Compress-Archive -Path publish/* -DestinationPath "CapsulDock-${{ needs.version.outputs.tag }}-win-x64.zip"
