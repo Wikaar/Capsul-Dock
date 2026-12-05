@@ -48,13 +48,25 @@ public static class KnowledgeCardParser
     /// <summary>JSON ответа /w/rest.php/v1/search/page — ключ первой страницы или null.</summary>
     public static string? FirstSearchTitle(string json)
     {
+        var all = SearchTitles(json);
+        return all.Count > 0 ? all[0] : null;
+    }
+
+    /// <summary>Ключи всех страниц поисковой выдачи по порядку (без ключа — пропускаются).</summary>
+    public static List<string> SearchTitles(string json)
+    {
+        var result = new List<string>();
         try
         {
-            if (JsonNode.Parse(json)?["pages"] is not JsonArray pages || pages.Count == 0) return null;
-            string key = Str(pages[0]?["key"]);
-            return key.Length > 0 ? key : null;
+            if (JsonNode.Parse(json)?["pages"] is not JsonArray pages) return result;
+            foreach (JsonNode? page in pages)
+            {
+                string key = Str(page?["key"]);
+                if (key.Length > 0) result.Add(key);
+            }
         }
-        catch { return null; }
+        catch { }
+        return result;
     }
 
     private static readonly Regex Square = new(@"\s*\[[^\[\]]*\]", RegexOptions.Compiled);
