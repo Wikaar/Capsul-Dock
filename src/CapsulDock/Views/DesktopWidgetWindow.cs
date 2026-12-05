@@ -20,15 +20,7 @@ public sealed class DesktopWidgetWindow : Window
     private IntPtr _hwnd;
     private bool _dragging;
 
-    public static readonly (string Kind, string Title)[] Kinds =
-    {
-        ("clock", "Часы"),
-        ("calendar", "Календарь"),
-        ("weather", "Погода"),
-        ("music", "Музыка"),
-        ("system", "Система"),
-        ("claude", "Расход Claude"),
-    };
+    public static (string Kind, string Title)[] Kinds => WidgetFactory.Kinds;
 
     public DesktopWidgetWindow(DesktopWidgetConfig config)
     {
@@ -53,7 +45,7 @@ public sealed class DesktopWidgetWindow : Window
             BorderBrush = (Brush)Application.Current.Resources["GlassBorderBrush"],
             BorderThickness = new Thickness(1),
             Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["SoftShadow"],
-            Child = Build(config.Kind),
+            Child = WidgetFactory.Build(config.Kind),
         };
         Content = card;
         ContextMenu = Menu();
@@ -73,16 +65,6 @@ public sealed class DesktopWidgetWindow : Window
             if (!_dragging) SendToBottom();
         };
     }
-
-    private static UIElement Build(string kind) => kind switch
-    {
-        "calendar" => new MonthView(),
-        "weather" => new WeatherPanel(withSearch: false),
-        "music" => new MusicPanel(coverSize: 180),
-        "system" => new SystemPanel(withVolume: false),
-        "claude" => new ClaudeUsagePanel(),
-        _ => new ClockPanel(),
-    };
 
     protected override void OnSourceInitialized(EventArgs e)
     {

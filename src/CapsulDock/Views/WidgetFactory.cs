@@ -1,0 +1,27 @@
+using System.Windows;
+
+namespace CapsulDock.Views;
+
+/// <summary>Все виды виджетов Дока: для рабочего стола и для Капс-экрана.</summary>
+public static class WidgetFactory
+{
+    public static readonly (string Kind, string Title)[] Kinds =
+    {
+        ("clock", "Часы"),
+        ("calendar", "Календарь"),
+        ("weather", "Погода"),
+        ("music", "Музыка"),
+        ("system", "Система"),
+        ("claude", "Расход Claude"),
+    };
+
+    public static UIElement Build(string kind) => kind switch
+    {
+        "calendar" => new MonthView(),
+        "weather" => new WeatherPanel(withSearch: false),
+        "music" => new MusicPanel(coverSize: 180),
+        "system" => new SystemPanel(withVolume: false),
+        "claude" => new ClaudeUsagePanel(),
+        _ => new ClockPanel(),
+    };
+}

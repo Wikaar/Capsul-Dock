@@ -237,7 +237,7 @@ public sealed class WidgetGalleryWindow : GlassWindow
             ["system"] = "Процессор, память, видеокарта, сеть",
             ["claude"] = "Расход Claude API: сегодня, месяц, остаток, токены и лимиты",
         };
-        foreach ((string kind, string title) in DesktopWidgetWindow.Kinds)
+        foreach ((string kind, string title) in WidgetFactory.Kinds)
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
             string k = kind;
