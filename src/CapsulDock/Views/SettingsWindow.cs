@@ -358,7 +358,7 @@ public sealed class SettingsWindow : GlassWindow
         }
         foreach ((string st, string title) in new[]
                  {
-                     (CapsHudLook.StyleCyber, "Киберпанк — видео-ядро, неон меняет цвет: ожидание, слушаю, говорю"),
+                     (CapsHudLook.StyleCyber, "Киберпанк — неоновый город, видео-ядро на стойке, цвет меняется: ожидание, слушаю, говорю"),
                      (CapsHudLook.StyleSpace, "Космос — звёзды, планета и нарисованное ядро"),
                  })
         {
