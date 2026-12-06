@@ -103,6 +103,7 @@ public sealed class CyberHud : IDisposable
     private readonly Dictionary<string, MediaElement> _videos = new();
     private readonly Grid _videoHost = new() { IsHitTestVisible = false };
     private MediaElement? _active;
+    private readonly Dictionary<MediaElement, double> _loopStarts = new();
     private bool _useFallback;
 
     private readonly Canvas _coreBox = new() { IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
@@ -205,9 +206,9 @@ public sealed class CyberHud : IDisposable
             GradientStops =
             {
                 new GradientStop(Colors.Black, 0),
-                new GradientStop(Colors.Black, 0.6),
-                new GradientStop(Color.FromArgb(0x80, 0, 0, 0), 0.7),
-                new GradientStop(Colors.Transparent, 0.8),
+                new GradientStop(Colors.Black, 0.7),
+                new GradientStop(Color.FromArgb(0x80, 0, 0, 0), 0.8),
+                new GradientStop(Colors.Transparent, 0.9),
             },
         };
         _coreBox.Children.Add(_videoHost);
@@ -402,9 +403,12 @@ public sealed class CyberHud : IDisposable
                 IsHitTestVisible = false,
                 Source = new Uri(path, UriKind.Absolute),
             };
+            double loopStart = CapsHudLook.LoopStart(name);
+            _loopStarts[me] = loopStart;
+            // запасной путь: обычно петля замыкается раньше, в WrapLoop
             me.MediaEnded += (_, _) =>
             {
-                me.Position = TimeSpan.Zero;
+                me.Position = TimeSpan.FromSeconds(loopStart);
                 if (ReferenceEquals(me, _active) && !_paused) me.Play();
             };
             me.MediaFailed += (_, e) =>
@@ -479,7 +483,8 @@ public sealed class CyberHud : IDisposable
         _coreBox.Margin = new Thickness(w / 2 - c, CoreCenterY - c, 0, 0);
 
         Place(_halo, s * 1.05, s * 1.05, c, c);
-        Place(_videoHost, s * 1.15, s * 1.15, c, c - s * 0.02);
+        // ролики квадратные, сфера в них ровно по центру и занимает ~82% кадра — по центру колец, внутри пунктирного
+        Place(_videoHost, s * 1.12, s * 1.12, c, c);
         Place(_fallbackHost, s, s, c, c);
         _fallbackCore.Width = _fallbackCore.Height = s;
         foreach (var (shape, frac, th, arcs) in _rings)
@@ -612,6 +617,7 @@ public sealed class CyberHud : IDisposable
     private void OnRendering(object? sender, EventArgs e)
     {
         if (_paused || _disposed) return;
+        WrapLoop();
         TimeSpan now = e is RenderingEventArgs r ? r.RenderingTime : TimeSpan.FromMilliseconds(Environment.TickCount64);
         double dt = (now - _lastFrame).TotalSeconds;
         if (dt < 0.033) return;
@@ -631,6 +637,19 @@ public sealed class CyberHud : IDisposable
         Geometry wave = WaveGeometry(_wavePhase, amp);
         _waveL.Data = wave;
         _waveR.Data = wave;
+    }
+
+    /// <summary>
+    /// Петля без провала: у конца ролика перескакиваем к точке, куда склеен его хвост, не дожидаясь конца файла
+    /// (на конце плеер на мгновение показывает пустой кадр — ядро «исчезало»).
+    /// </summary>
+    private void WrapLoop()
+    {
+        MediaElement? me = _active;
+        if (me == null || !me.NaturalDuration.HasTimeSpan) return;
+        double end = me.NaturalDuration.TimeSpan.TotalSeconds - CapsHudLook.LoopLead;
+        if (me.Position.TotalSeconds >= end && _loopStarts.TryGetValue(me, out double start))
+            me.Position = TimeSpan.FromSeconds(start);
     }
 
     public bool Paused
