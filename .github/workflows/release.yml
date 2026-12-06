@@ -108,7 +108,9 @@ jobs:
         shell: pwsh
         run: |
           # без них Капс-экран в киберпанк-оформлении покажет только нарисованное ядро
-          foreach ($v in 'idle','listen','speak') { if (-not (Test-Path "publish/Assets/CapsCore/$v.mp4")) { throw "publish/Assets/CapsCore/$v.mp4 missing" } }
+          foreach ($v in 'idle','listen','speak') {
+            foreach ($f in "$v.mp4", "plate-$v.jpg") { if (-not (Test-Path "publish/Assets/CapsCore/$f")) { throw "publish/Assets/CapsCore/$f missing" } }
+          }
 
       - name: Zip
         shell: pwsh

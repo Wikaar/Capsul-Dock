@@ -46,6 +46,33 @@ public static class CapsHudLook
     /// <summary>Перескакивать к началу петли чуть раньше конца файла — до того, как плеер дойдёт до пустого кадра.</summary>
     public const double LoopLead = 0.08;
 
+    /// <summary>
+    /// Неоновый фон Капс-экрана (город, мокрая улица, стойка под ядро) — картинка оригинального дизайна в трёх
+    /// цветах. Ожидание — синий, слушаю и думаю — бело-голубой, говорю и сбой — красный.
+    /// </summary>
+    public static string PlateFile(CapsHudMode mode) => mode switch
+    {
+        CapsHudMode.Listening or CapsHudMode.Thinking => "plate-listen.jpg",
+        CapsHudMode.Speaking or CapsHudMode.Error => "plate-speak.jpg",
+        _ => "plate-idle.jpg",
+    };
+
+    public static readonly string[] PlateFiles = { "plate-idle.jpg", "plate-listen.jpg", "plate-speak.jpg" };
+
+    /// <summary>Размер картинки фона: по нему считаются стойка, ядро и рамка статуса.</summary>
+    public const double PlateWidth = 1280, PlateHeight = 720;
+    /// <summary>Центр ядра над стойкой и размер квадрата видео — в точках картинки фона.</summary>
+    public const double PlateCoreX = 640, PlateCoreY = 285, PlateCoreSize = 540;
+    /// <summary>Рамка статуса под стойкой (центр) и эквалайзеры по бокам от неё — в точках картинки фона.</summary>
+    public const double PlateStatusX = 632, PlateStatusY = 625, PlateBarsLeftX = 403, PlateBarsRightX = 858;
+
+    /// <summary>Картинка растягивается на экран с обрезкой краёв (как обои «Заполнение»): масштаб и сдвиг.</summary>
+    public static (double Scale, double OffsetX, double OffsetY) PlateFit(double screenW, double screenH)
+    {
+        double k = Math.Max(screenW / PlateWidth, screenH / PlateHeight);
+        return (k, (screenW - PlateWidth * k) / 2, (screenH - PlateHeight * k) / 2);
+    }
+
     /// <summary>Видео ядра лежат рядом с программой в этой папке.</summary>
     public static readonly string[] VideoFolder = { "Assets", "CapsCore" };
 

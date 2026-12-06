@@ -82,6 +82,45 @@ public class CapsHudLookTests
             Assert.InRange(CapsHudLook.LoopStart(v), 0.1, 4.0);
     }
 
+    [Theory]
+    [InlineData(CapsHudMode.Idle, "plate-idle.jpg")]
+    [InlineData(CapsHudMode.Listening, "plate-listen.jpg")]
+    [InlineData(CapsHudMode.Thinking, "plate-listen.jpg")]
+    [InlineData(CapsHudMode.Speaking, "plate-speak.jpg")]
+    [InlineData(CapsHudMode.Error, "plate-speak.jpg")]
+    public void PlateFile_FollowsMode(CapsHudMode mode, string file)
+    {
+        Assert.Equal(file, CapsHudLook.PlateFile(mode));
+        Assert.Contains(file, CapsHudLook.PlateFiles);
+    }
+
+    [Fact]
+    public void PlateFit_FullHd_ScalesExactly()
+    {
+        var (k, ox, oy) = CapsHudLook.PlateFit(1920, 1080);
+        Assert.Equal(1.5, k, 6);
+        Assert.Equal(0, ox, 6);
+        Assert.Equal(0, oy, 6);
+    }
+
+    [Fact]
+    public void PlateFit_Ultrawide_FillsWidthAndCropsTopBottom()
+    {
+        var (k, ox, oy) = CapsHudLook.PlateFit(2560, 1080);
+        Assert.Equal(2, k, 6);
+        Assert.Equal(0, ox, 6);
+        Assert.Equal((1080 - 1440) / 2.0, oy, 6);
+    }
+
+    [Fact]
+    public void PlateFit_Portrait_FillsHeightAndCropsSides()
+    {
+        var (k, ox, oy) = CapsHudLook.PlateFit(1080, 1920);
+        Assert.Equal(1920 / 720.0, k, 6);
+        Assert.True(ox < 0);
+        Assert.Equal(0, oy, 6);
+    }
+
     [Fact]
     public void Spaced_PutsThinSpacesBetweenLetters()
     {

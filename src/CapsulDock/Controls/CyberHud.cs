@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using CapsulDock.Services;
@@ -124,6 +125,16 @@ public sealed class CyberHud : IDisposable
     private readonly List<(Rectangle Bar, ScaleTransform Scale, double Base)> _bars = new();
     private readonly DispatcherTimer _clockTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly Random _rnd = new();
+
+    // оригинальный дизайн: неоновый фон-картинка в трёх цветах, видео ядра стоит на нарисованной стойке
+    private readonly bool _plateMode;
+    private readonly Dictionary<string, Image> _plates = new();
+    private readonly Canvas _plateCanvas = new() { IsHitTestVisible = false };
+    private readonly Grid _videoFade = new() { IsHitTestVisible = false };
+    private readonly Grid _labelBox = new() { IsHitTestVisible = false };
+    private readonly Viewbox _barsBoxL = new() { Stretch = Stretch.Uniform, IsHitTestVisible = false };
+    private readonly Viewbox _barsBoxR = new() { Stretch = Stretch.Uniform, IsHitTestVisible = false };
+    private StackPanel _barsL = null!, _barsR = null!;
 
     private CapsHudMode _mode = CapsHudMode.Idle;
     private bool _paused, _frames, _disposed;
@@ -323,19 +334,157 @@ public sealed class CyberHud : IDisposable
         var pill = new Grid { MinWidth = 320, Children = { hex, pillContent } };
         pill.SizeChanged += (_, e) => hex.Data = HexGeometry(e.NewSize.Width, e.NewSize.Height);
         _statusRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top };
-        _statusRow.Children.Add(Bars());
+        _barsL = Bars();
+        _barsR = Bars();
+        _statusRow.Children.Add(_barsL);
         _statusRow.Children.Add(new Border { Width = 18 });
         _statusRow.Children.Add(pill);
         _statusRow.Children.Add(new Border { Width = 18 });
-        _statusRow.Children.Add(Bars());
+        _statusRow.Children.Add(_barsR);
         Front.Children.Add(_statusRow);
 
         _clockTimer.Tick += (_, _) => UpdateClock();
         UpdateClock();
         _clockTimer.Start();
 
+        _plateMode = TryBuildPlate();
+
         SetMode(CapsHudMode.Idle, animate: false);
         StartMotion();
+    }
+
+    /// <summary>
+    /// Оригинальный дизайн: вместо нарисованного кодом фона — картинка (неоновый город, мокрая улица, стойка),
+    /// видео ядра ровно на стойке, подпись — в рамке статуса с картинки, эквалайзеры — по бокам от неё.
+    /// Нет картинок — остаётся оформление, нарисованное кодом.
+    /// </summary>
+    private bool TryBuildPlate()
+    {
+        string folder = System.IO.Path.Combine(AppContext.BaseDirectory, System.IO.Path.Combine(CapsHudLook.VideoFolder));
+        var loaded = new Dictionary<string, Image>();
+        try
+        {
+            foreach (string name in CapsHudLook.PlateFiles)
+            {
+                string path = System.IO.Path.Combine(folder, name);
+                if (!System.IO.File.Exists(path))
+                {
+                    Log.Write("Капс-экран: нет фона " + path + " — оформление рисуется кодом");
+                    return false;
+                }
+                var bmp = new BitmapImage();
+                bmp.BeginInit();
+                bmp.UriSource = new Uri(path, UriKind.Absolute);
+                bmp.CacheOption = BitmapCacheOption.OnLoad;
+                bmp.EndInit();
+                bmp.Freeze();
+                loaded[name] = new Image
+                {
+                    Source = bmp,
+                    Stretch = Stretch.UniformToFill,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Opacity = 0,
+                    IsHitTestVisible = false,
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("Капс-экран: фон не загрузился: " + ex.Message);
+            return false;
+        }
+
+        // нарисованное кодом не нужно: фон, город, кольца и логотип уже на картинке
+        Back.Children.Clear();
+        Front.Children.Clear();
+        _spins.Clear();
+        foreach (string name in CapsHudLook.PlateFiles)
+        {
+            _plates[name] = loaded[name];
+            Back.Children.Add(loaded[name]);
+        }
+        Back.Children.Add(new Rectangle { Fill = Scanlines(), CacheMode = new BitmapCache(), Opacity = 0.6 });
+
+        // видео: края гаснут по кругу и сверху — за ними та же сцена с картинки, стык не виден
+        _coreBox.Children.Remove(_videoHost);
+        _coreBox.Children.Remove(_fallbackHost);
+        _videoHost.Width = double.NaN;
+        _videoHost.Height = double.NaN;
+        _videoHost.OpacityMask = new RadialGradientBrush
+        {
+            GradientStops =
+            {
+                new GradientStop(Colors.Black, 0),
+                new GradientStop(Colors.Black, 0.68),
+                new GradientStop(Color.FromArgb(0x80, 0, 0, 0), 0.8),
+                new GradientStop(Colors.Transparent, 0.93),
+            },
+        };
+        _videoFade.OpacityMask = new LinearGradientBrush(new GradientStopCollection
+        {
+            new GradientStop(Colors.Transparent, 0),
+            new GradientStop(Colors.Transparent, 0.1),
+            new GradientStop(Colors.Black, 0.22),
+            new GradientStop(Colors.Black, 1),
+        }, 90);
+        _videoFade.Children.Add(_videoHost);
+
+        if (_label.Parent is Panel lp) lp.Children.Remove(_label);
+        _label.Margin = new Thickness(0);
+        _label.HorizontalAlignment = HorizontalAlignment.Center;
+        _labelBox.Children.Add(_label);
+        _statusRow.Children.Remove(_barsL);
+        _statusRow.Children.Remove(_barsR);
+        _barsBoxL.Child = _barsL;
+        _barsBoxR.Child = _barsR;
+
+        _plateCanvas.Children.Add(_videoFade);
+        _plateCanvas.Children.Add(_fallbackHost);
+        _plateCanvas.Children.Add(_barsBoxL);
+        _plateCanvas.Children.Add(_barsBoxR);
+        _plateCanvas.Children.Add(_labelBox);
+        Front.Children.Add(_plateCanvas);
+        return true;
+    }
+
+    /// <summary>Раскладка поверх картинки: всё в её точках, пересчитанных на экран.</summary>
+    private void LayoutPlate(double w, double h)
+    {
+        var (k, ox, oy) = CapsHudLook.PlateFit(w, h);
+        double X(double x) => ox + x * k;
+        double Y(double y) => oy + y * k;
+        _plateCanvas.Width = w;
+        _plateCanvas.Height = h;
+
+        CoreSize = CapsHudLook.PlateCoreSize * 0.85 * k;
+        CoreCenterY = Y(CapsHudLook.PlateCoreY);
+        double v = CapsHudLook.PlateCoreSize * k;
+        Place(_videoFade, v, v, X(CapsHudLook.PlateCoreX), CoreCenterY);
+        double f = v * 0.78;
+        Place(_fallbackHost, f, f, X(CapsHudLook.PlateCoreX), CoreCenterY);
+        _fallbackCore.Width = _fallbackCore.Height = f;
+
+        _label.FontSize = Math.Max(11, 19 * k);
+        Place(_labelBox, 300 * k, 46 * k, X(CapsHudLook.PlateStatusX), Y(CapsHudLook.PlateStatusY));
+        Place(_barsBoxL, 112 * k, 56 * k, X(CapsHudLook.PlateBarsLeftX), Y(CapsHudLook.PlateStatusY));
+        Place(_barsBoxR, 112 * k, 56 * k, X(CapsHudLook.PlateBarsRightX), Y(CapsHudLook.PlateStatusY));
+    }
+
+    /// <summary>Фон плавно перетекает в картинку нужного цвета.</summary>
+    private void ShowPlate(CapsHudMode mode, bool animate)
+    {
+        string want = CapsHudLook.PlateFile(mode);
+        foreach (var (name, img) in _plates)
+        {
+            double to = name == want ? 1 : 0;
+            if (animate) img.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(to, new Duration(TimeSpan.FromMilliseconds(600))));
+            else
+            {
+                img.BeginAnimation(UIElement.OpacityProperty, null);
+                img.Opacity = to;
+            }
+        }
     }
 
     // ---------- режим ----------
@@ -374,6 +523,7 @@ public sealed class CyberHud : IDisposable
         }
 
         SwitchVideo(look.Video, animate);
+        if (_plateMode) ShowPlate(mode, animate);
         if (!_paused) StartMotion();
     }
 
@@ -474,6 +624,11 @@ public sealed class CyberHud : IDisposable
     public void Layout(double w, double h)
     {
         if (w <= 0 || h <= 0) return;
+        if (_plateMode)
+        {
+            LayoutPlate(w, h);
+            return;
+        }
         double s = Math.Min(w, h) * 0.46;
         CoreSize = s;
         CoreCenterY = h * 0.45;
@@ -623,6 +778,7 @@ public sealed class CyberHud : IDisposable
         if (dt < 0.033) return;
         if (dt > 0.2) dt = 0.033;
         _lastFrame = now;
+        if (_plateMode) return; // сетка и волны нарисованы на картинке фона
         double speed = CapsHudLook.For(_mode).Speed;
         _floor.Phase = (_floor.Phase + dt * 0.5 * speed) % 1.0;
         _floor.InvalidateVisual();
