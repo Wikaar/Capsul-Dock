@@ -67,6 +67,21 @@ public class CapsHudLookTests
             Assert.Contains(CapsHudLook.For(m).Video, videos);
     }
 
+    [Theory]
+    [InlineData(CapsHudLook.VideoIdle, 0.6)]
+    [InlineData(CapsHudLook.VideoListen, 3.2)]
+    [InlineData(CapsHudLook.VideoSpeak, 1.7)]
+    public void LoopStart_SkipsIntroOnRepeat(string video, double start) =>
+        Assert.Equal(start, CapsHudLook.LoopStart(video));
+
+    [Fact]
+    public void LoopStart_IsInsideEveryVideo()
+    {
+        // все ролики ~4.5–5 с: точка петли раньше конца с запасом
+        foreach (string v in new[] { CapsHudLook.VideoIdle, CapsHudLook.VideoListen, CapsHudLook.VideoSpeak })
+            Assert.InRange(CapsHudLook.LoopStart(v), 0.1, 4.0);
+    }
+
     [Fact]
     public void Spaced_PutsThinSpacesBetweenLetters()
     {

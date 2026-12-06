@@ -32,6 +32,20 @@ public static class CapsHudLook
     public const string VideoListen = "listen.mp4";
     public const string VideoSpeak = "speak.mp4";
 
+    /// <summary>
+    /// Откуда повторять ролик (секунды). Ролики склеены так, что конец плавно перетекает в эту точку, — ядро не
+    /// гаснет и не дёргается на стыке. Начало «слушаю» и «говорю» — переход из ожидания, он играет один раз.
+    /// </summary>
+    public static double LoopStart(string video) => video switch
+    {
+        VideoListen => 3.2,
+        VideoSpeak => 1.7,
+        _ => 0.6,
+    };
+
+    /// <summary>Перескакивать к началу петли чуть раньше конца файла — до того, как плеер дойдёт до пустого кадра.</summary>
+    public const double LoopLead = 0.08;
+
     /// <summary>Видео ядра лежат рядом с программой в этой папке.</summary>
     public static readonly string[] VideoFolder = { "Assets", "CapsCore" };
 
