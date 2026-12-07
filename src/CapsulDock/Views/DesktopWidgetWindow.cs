@@ -14,11 +14,14 @@ namespace CapsulDock.Views;
 /// Виджет на рабочем столе: стеклянная карточка, которая лежит под окнами программ (как гаджеты),
 /// не пропадает по Win+D, перетаскивается мышью на любой монитор. Положение запоминается.
 /// </summary>
-public sealed class DesktopWidgetWindow : Window
+public sealed class DesktopWidgetWindow : Window, ITypingHost
 {
     public DesktopWidgetConfig Config { get; }
     private IntPtr _hwnd;
     private bool _dragging;
+
+    /// <summary>В виджете печатают (чат): окно держит фокус и не уходит вниз, пока не потеряет его.</summary>
+    private bool _typing;
 
     public static (string Kind, string Title)[] Kinds => WidgetFactory.Kinds;
 
@@ -53,7 +56,7 @@ public sealed class DesktopWidgetWindow : Window
         // перетаскивание за любое место карточки (кроме кнопок и ползунков)
         card.MouseLeftButtonDown += (_, e) =>
         {
-            if (Config.Locked || e.ButtonState != MouseButtonState.Pressed) return;
+            if (Config.Locked || e.ButtonState != MouseButtonState.Pressed || TypingHost.IsInteractive(e.OriginalSource)) return;
             _dragging = true;
             try { DragMove(); } catch { /* кнопку отпустили раньше */ }
             _dragging = false;
@@ -62,7 +65,13 @@ public sealed class DesktopWidgetWindow : Window
         };
         Activated += (_, _) =>
         {
-            if (!_dragging) SendToBottom();
+            if (!_dragging && !_typing) SendToBottom();
+        };
+        Deactivated += (_, _) =>
+        {
+            if (!_typing) return;
+            _typing = false;
+            SendToBottom();
         };
     }
 
@@ -121,13 +130,20 @@ public sealed class DesktopWidgetWindow : Window
         App.Config.Save();
     }
 
+    /// <summary>Начать печатать в виджете: окно берёт фокус клавиатуры (обычно виджет его не держит).</summary>
+    public void BeginTyping()
+    {
+        _typing = true;
+        Activate();
+    }
+
     private void SendToBottom() =>
         Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // WM_WINDOWPOSCHANGING: кто бы ни поднимал окно — оставляем его внизу, над рабочим столом
-        if (msg == 0x0046 && !_dragging)
+        if (msg == 0x0046 && !_dragging && !_typing)
         {
             var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
             if ((pos.flags & Native.SWP_NOZORDER) == 0)
