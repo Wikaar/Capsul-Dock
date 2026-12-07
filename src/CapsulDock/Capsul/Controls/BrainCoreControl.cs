@@ -42,7 +42,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     {
         Focusable = false;
         IsHitTestVisible = false;
-        ClipToBounds = true;
+        ClipToBounds = false; // облако точек шире квадрата ядра на Капс-экране — не обрезаем
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
