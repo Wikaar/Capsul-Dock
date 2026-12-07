@@ -23,6 +23,7 @@ public sealed class NeuralCoreWindow : Window
     private static NeuralCoreWindow? _instance;
 
     private readonly BrainCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly CapsulDock.Controls.SpaceBackground _space = new();
     private readonly MatrixOverlay _matrix = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock _status;
     private readonly Grid _root;
@@ -68,7 +69,7 @@ public sealed class NeuralCoreWindow : Window
         Height = 660;
         MinWidth = 280;
         MinHeight = 300;
-        Background = new SolidColorBrush(Color.FromRgb(4, 6, 10)); // почти чёрный
+        Background = new SolidColorBrush(Color.FromRgb(2, 4, 12)); // ночное небо (под ним — SpaceBackground)
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         UseLayoutRounding = true;
 
@@ -98,7 +99,7 @@ public sealed class NeuralCoreWindow : Window
         TextOptions.SetTextFormattingMode(_status, TextFormattingMode.Display);
         _matrix.Mode = App.Settings.NeuralCoreEffect;
         // символы Матрицы — за ядром; текст запроса и ответа здесь не выводится
-        _root = new Grid { Children = { _matrix, _core, _status } };
+        _root = new Grid { Children = { _space, _matrix, _core, _status } };
         Content = _root;
         _driver = new CoreDriver(_core, _matrix, _status);
 
@@ -182,6 +183,7 @@ public sealed class NeuralCoreWindow : Window
     private void OnStateChanged(object? sender, EventArgs e)
     {
         _driver.Paused = WindowState == WindowState.Minimized;
+        _space.Paused = _driver.Paused;
         // окно без рамки при развороте выходит за край экрана на толщину рамки — компенсируем отступом
         _root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
     }
