@@ -1,26 +1,30 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using CapsulDock.Services;
 
 namespace WikarIsland.Controls;
 
 /// <summary>
-/// Ядро Капсуля — светящийся мозг (вид сбоку), от которого линии идут к точкам вокруг.
+/// Ядро Капсуля — вращающийся светящийся мозг (ролик Assets\brain.mp4, сделан автором в KlingAI),
+/// вокруг облако точек, линии от точек уходят к краю и внутрь мозга и едут вместе с его поворотом
+/// (силуэт по кадрам — <see cref="BrainRim"/>). Чёрный фон ролика убирает <see cref="BrainVideoEffect"/>.
 /// Точки движутся по фазе помощника (<see cref="BrainMotion"/>): ожидание — медленно плавают,
-/// слушаю — замирают, думаю — стоят, по линиям бегут искры, говорю — быстро и хаотично пульсируют
-/// в такт голосу, сбой — красная вспышка. Набор команд тот же, что был у сферы, — <see cref="CoreDriver"/> не меняется.
-/// Мозг — картинка (сгенерирована ChatGPT, прозрачный фон) из ресурса Capsul.Brain.png; узлы для линий —
-/// самые яркие места извилин. Во время ответа отдельные точки с линиями вспыхивают красным (<see cref="BrainFlashes"/>).
+/// слушаю — замирают, мозг уходит в белое сияние, думаю — по линиям бегут искры, говорю — пульсируют
+/// в такт голосу, отдельные точки с линиями вспыхивают красным (<see cref="BrainFlashes"/>), сбой — мозг краснеет.
+/// Слои: линии и ореол (этот элемент) → ролик → точки и сияние (верхний слой). Набор команд тот же, что был у сферы.
 /// </summary>
 public sealed class BrainCoreControl : FrameworkElement, IDisposable
 {
     private const int CloudCount = 150;
     private const int AlphaLevels = 24;
+    /// <summary>Соотношение сторон ролика (720×648).</summary>
+    private const double Aspect = 720.0 / 648.0;
 
     private static readonly Color Ice = Color.FromRgb(0xE8, 0xF6, 0xFF);
     private static readonly Color Light = Color.FromRgb(0xBF, 0xE6, 0xFF);
@@ -28,30 +32,86 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     private static readonly Color Deep = Color.FromRgb(0x2A, 0x7B, 0xFF);
     private static readonly Color Red = Color.FromRgb(0xFF, 0x3B, 0x4B);
 
-    // общая геометрия — строится один раз на процесс
-    private static readonly BrainShape Shape = BrainShape.Build();
+    private static readonly BrainRim? Rim = LoadRim();
+    private static readonly CloudShape Shape = CloudShape.Build();
 
     private readonly BrainMotion _motion = new();
     private readonly BrainFlashes _flashes = new(CloudCount, new Random(7));
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private double _lastFrame;
+    private readonly MediaElement _video;
+    private readonly BrainVideoEffect? _effect;
+    private readonly ScaleTransform _videoScale = new(1, 1);
+    private readonly Overlay _top;
+    private double _lastFrame, _now;
     private double _audio, _bass, _mid, _high;
-    private double _errorMix, _thinkMix;
+    private double _errorMix, _thinkMix, _listenMix;
     private NeuralCoreState _state = NeuralCoreState.Standby;
-    private bool _subscribed, _disposed, _paused;
+    private bool _subscribed, _disposed, _paused, _videoReady;
     private readonly Point[] _cloud = new Point[CloudCount];
-    private Point[] _nodePx = Array.Empty<Point>();
+    private readonly Point[] _nodePx = new Point[Shape.Anchors.Length];
+
+    // кадр: размеры сцены, считаются в OnRendering и общие для обоих слоёв
+    private double _s, _cx, _cy, _breathe, _voice, _glow;
 
     public BrainCoreControl()
     {
         Focusable = false;
         IsHitTestVisible = false;
         ClipToBounds = false; // облако точек шире квадрата ядра на Капс-экране — не обрезаем
+
+        _video = new MediaElement
+        {
+            LoadedBehavior = MediaState.Manual,
+            UnloadedBehavior = MediaState.Manual,
+            IsMuted = true,
+            Volume = 0,
+            Stretch = Stretch.Fill,
+            IsHitTestVisible = false,
+            RenderTransform = _videoScale,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+        };
+        if (BrainVideoEffect.Available)
+        {
+            _effect = new BrainVideoEffect();
+            _video.Effect = _effect;
+        }
+        _video.MediaOpened += (_, _) => _videoReady = true;
+        _video.MediaEnded += (_, _) => { _video.Position = TimeSpan.Zero; if (!_paused) _video.Play(); };
+        _video.MediaFailed += (_, _) => _videoReady = false;
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "brain.mp4");
+        if (File.Exists(path)) _video.Source = new Uri(path, UriKind.Absolute);
+
+        _top = new Overlay(this);
+        AddVisualChild(_video);
+        AddVisualChild(_top);
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
 
     public NeuralCoreState State => _state;
+
+    protected override int VisualChildrenCount => 2;
+
+    protected override Visual GetVisualChild(int index) => index == 0 ? _video : _top;
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        _video.Measure(availableSize);
+        _top.Measure(availableSize);
+        return new Size(0, 0);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        double s = Scale(finalSize.Width, finalSize.Height);
+        double cx = finalSize.Width / 2, cy = finalSize.Height / 2;
+        _video.Arrange(new Rect(cx - s * Aspect, cy - s, s * Aspect * 2, s * 2));
+        _top.Arrange(new Rect(finalSize));
+        return finalSize;
+    }
+
+    /// <summary>Половина высоты ролика в пикселях: мозг и облако точек целиком помещаются.</summary>
+    private static double Scale(double w, double h) => Math.Max(0, Math.Min(w / (Aspect * 2.6), h / 2.9));
 
     /// <summary>Громкость голоса Капсулки 0..1. Можно звать не из потока окна.</summary>
     public void SetAudioLevel(float level)
@@ -75,7 +135,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         _state = state;
     }
 
-    /// <summary>Пауза: отписка от кадров целиком (окно свёрнуто, монитор закрыт игрой).</summary>
+    /// <summary>Пауза: ни кадров, ни видео (окно свёрнуто, монитор закрыт игрой).</summary>
     public bool Paused
     {
         get => _paused;
@@ -94,6 +154,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         _lastFrame = _clock.Elapsed.TotalSeconds; // после паузы — без скачка времени
         CompositionTarget.Rendering += OnRendering;
         _subscribed = true;
+        if (_video.Source != null) _video.Play();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) => StopRendering();
@@ -103,12 +164,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         if (!_subscribed) return;
         CompositionTarget.Rendering -= OnRendering;
         _subscribed = false;
-    }
-
-    private void OnRendering(object? sender, EventArgs e)
-    {
-        if (_disposed || !IsVisible) return;
-        InvalidateVisual();
+        if (_video.Source != null) _video.Pause();
     }
 
     private static BrainPhase Phase(NeuralCoreState s) => s switch
@@ -120,114 +176,144 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         _ => BrainPhase.Idle,
     };
 
-    protected override void OnRender(DrawingContext dc)
+    /// <summary>Шаг кадра: движение, вспышки, смешивание состояний, позиции точек и концов линий.</summary>
+    private void OnRendering(object? sender, EventArgs e)
     {
-        base.OnRender(dc);
+        if (_disposed || !IsVisible) return;
         double w = ActualWidth, h = ActualHeight;
         if (w < 8 || h < 8) return;
 
         double now = _clock.Elapsed.TotalSeconds;
-        double dt = now - _lastFrame;
+        double dt = Math.Clamp(now - _lastFrame, 0, BrainMotion.MaxStep);
         _lastFrame = now;
+        _now = now;
         bool speaking = _state == NeuralCoreState.Speaking;
         _motion.Step(dt, Phase(_state), _audio, _bass, _high);
         _flashes.Step(dt, speaking, _audio);
-        double k = Math.Exp(-8 * Math.Clamp(dt, 0, BrainMotion.MaxStep));
-        _errorMix = (_state == NeuralCoreState.Error ? 1 : 0) + (_errorMix - (_state == NeuralCoreState.Error ? 1 : 0)) * k;
-        _thinkMix = (_state == NeuralCoreState.Thinking ? 1 : 0) + (_thinkMix - (_state == NeuralCoreState.Thinking ? 1 : 0)) * k;
-        bool red = _errorMix > 0.5;
+        double k = Math.Exp(-8 * dt);
+        _errorMix = Mix(_errorMix, _state == NeuralCoreState.Error, k);
+        _thinkMix = Mix(_thinkMix, _state == NeuralCoreState.Thinking, k);
+        _listenMix = Mix(_listenMix, _state == NeuralCoreState.Listening, Math.Exp(-7 * dt));
 
-        double aspect = Shape.Aspect;
-        double s = Math.Min(w / (aspect * 2.6), h / 2.9);
-        double cx = w * 0.5, cy = h * 0.5;
-        double voice = speaking ? _audio : 0;
-        double breathe = 1 + Math.Sin(now * 0.8) * 0.008 + voice * 0.035 + (speaking ? _bass * 0.02 : 0);
-        double glow = _motion.Glow;
+        _s = Scale(w, h);
+        _cx = w * 0.5;
+        _cy = h * 0.5;
+        _voice = speaking ? _audio : 0;
+        _breathe = 1 + Math.Sin(now * 0.8) * 0.008 + _voice * 0.035 + (speaking ? _bass * 0.02 : 0);
+        _glow = _motion.Glow;
+        _videoScale.ScaleX = _videoScale.ScaleY = _breathe;
 
-        // ореол за мозгом
-        Color haloColor = Lerp(Deep, Red, _errorMix);
-        double haloA = 0.10 + glow * 0.16 + voice * 0.12;
-        dc.DrawEllipse(new RadialGradientBrush(
-                Color.FromArgb((byte)(Math.Min(1, haloA) * 255), haloColor.R, haloColor.G, haloColor.B),
-                Color.FromArgb(0, haloColor.R, haloColor.G, haloColor.B)),
-            null, new Point(cx, cy), s * aspect * 1.25 * breathe, s * 1.15 * breathe);
+        if (_effect != null)
+        {
+            double pulse = _listenMix * (0.85 + 0.15 * Math.Sin(now * 2.4));
+            _effect.Tint = _errorMix;
+            _effect.Whiten = pulse * 0.45;
+            _effect.Gain = (0.6 + _glow * 0.4) * (1 + pulse * 0.55);
+        }
 
-        // облако точек: база + плавный хаос × размах + толчок от голоса наружу
-        double amp = _motion.Amplitude * s;
+        // облако: база + плавный хаос × размах + толчок от голоса наружу
+        double s = _s, amp = _motion.Amplitude * s;
         for (int i = 0; i < CloudCount; i++)
         {
             Point b = Shape.Cloud[i];
             (double ox, double oy) = BrainMotion.Offset(i, _motion.Time);
             double len = Math.Sqrt(b.X * b.X + b.Y * b.Y) + 1e-6;
-            double push = voice * (0.07 + _mid * 0.06) * s * (0.5 + 0.5 * Math.Sin(i * 2.3 + now * 9));
-            _cloud[i] = new Point(cx + b.X * s * breathe + ox * amp + b.X / len * push,
-                                  cy + b.Y * s * breathe + oy * amp + b.Y / len * push);
+            double push = _voice * (0.07 + _mid * 0.06) * s * (0.5 + 0.5 * Math.Sin(i * 2.3 + now * 9));
+            _cloud[i] = new Point(_cx + b.X * s * _breathe + ox * amp + b.X / len * push,
+                                  _cy + b.Y * s * _breathe + oy * amp + b.Y / len * push);
         }
 
-        // узлы мозга в пикселях
-        var nodes = Shape.Nodes;
-        if (_nodePx.Length != nodes.Length) _nodePx = new Point[nodes.Length];
-        Point[] nodePx = _nodePx;
-        for (int i = 0; i < nodes.Length; i++)
-            nodePx[i] = new Point(cx + nodes[i].X * s * breathe, cy + nodes[i].Y * s * breathe);
-
-        // линии: чем длиннее, тем бледнее
-        Pen[] linePens = red ? RedLinePens : BlueLinePens;
-        double maxLen = s * 1.2;
-        double lineGain = 0.55 + glow * 0.45 + voice * 0.3;
-        // красная вспышка точки красит и её линии
-        foreach ((int a, int bIdx) in Shape.BrainLinks)
-            DrawLink(dc, linePens, nodePx[bIdx], _cloud[a], maxLen, lineGain * 0.9, _flashes[a]);
-        foreach ((int a, int bIdx) in Shape.CloudLinks)
-            DrawLink(dc, linePens, _cloud[a], _cloud[bIdx], s * 0.7, lineGain * 0.7, Math.Max(_flashes[a], _flashes[bIdx]));
-
-        // мозг: картинка с прозрачным фоном, при сбое плавно сменяется красной копией
-        if (Shape.Blue != null)
+        // концы линий на мозге: по силуэту текущего кадра ролика (без данных — по эллипсу)
+        double vt = _videoReady ? _video.Position.TotalSeconds : now;
+        (double ccx, double ccy) = Rim?.Center(vt) ?? (0, 0);
+        for (int i = 0; i < Shape.Anchors.Length; i++)
         {
-            var rect = new Rect(cx - s * aspect * breathe, cy - s * breathe, s * aspect * 2 * breathe, s * 2 * breathe);
-            if (_errorMix < 0.99)
-            {
-                dc.PushOpacity((0.55 + glow * 0.45) * (1 - _errorMix));
-                dc.DrawImage(Shape.Blue, rect);
-                dc.Pop();
-            }
-            if (_errorMix > 0.01 && Shape.Red != null)
-            {
-                dc.PushOpacity(_errorMix);
-                dc.DrawImage(Shape.Red, rect);
-                dc.Pop();
-            }
+            var a = Shape.Anchors[i];
+            double r = (Rim?.Radius(vt, a.Angle) ?? 0.8) * a.Depth;
+            _nodePx[i] = new Point(_cx + (ccx + Math.Cos(a.Angle) * r) * s * _breathe,
+                                   _cy + (ccy + Math.Sin(a.Angle) * r) * s * _breathe);
         }
 
-        // узлы на поверхности мозга
+        InvalidateVisual();
+        _top.InvalidateVisual();
+    }
+
+    private static double Mix(double v, bool on, double k) => (on ? 1 : 0) + (v - (on ? 1 : 0)) * k;
+
+    /// <summary>Нижний слой: ореол и линии (под роликом).</summary>
+    protected override void OnRender(DrawingContext dc)
+    {
+        base.OnRender(dc);
+        if (_s <= 0) return;
+        double s = _s;
+        bool red = _errorMix > 0.5;
+        Color haloColor = Lerp(Deep, Red, _errorMix);
+        double haloA = 0.10 + _glow * 0.16 + _voice * 0.12;
+        dc.DrawEllipse(new RadialGradientBrush(
+                Color.FromArgb((byte)(Math.Min(1, haloA) * 255), haloColor.R, haloColor.G, haloColor.B),
+                Color.FromArgb(0, haloColor.R, haloColor.G, haloColor.B)),
+            null, new Point(_cx, _cy), s * Aspect * 1.25 * _breathe, s * 1.15 * _breathe);
+
+        Pen[] linePens = red ? RedLinePens : BlueLinePens;
+        double lineGain = 0.55 + _glow * 0.45 + _voice * 0.3;
+        for (int i = 0; i < Shape.Anchors.Length; i++)
+        {
+            int c = Shape.Anchors[i].Cloud;
+            DrawLink(dc, linePens, _nodePx[i], _cloud[c], s * 1.5, lineGain * 0.9, _flashes[c]);
+        }
+        foreach ((int a, int b) in Shape.CloudLinks)
+            DrawLink(dc, linePens, _cloud[a], _cloud[b], s * 0.7, lineGain * 0.7, Math.Max(_flashes[a], _flashes[b]));
+    }
+
+    /// <summary>Верхний слой: белое сияние «слушаю», узлы на мозге, искры «думаю», точки облака.</summary>
+    private void RenderTop(DrawingContext dc)
+    {
+        if (_s <= 0) return;
+        double s = _s, now = _now, glow = _glow;
+        bool red = _errorMix > 0.5;
+
+        if (_listenMix > 0.01)
+        {
+            double pl = _listenMix * (0.85 + 0.15 * Math.Sin(now * 2.4));
+            (double ccx, double ccy) = Rim?.Center(_videoReady ? _video.Position.TotalSeconds : now) ?? (0, 0);
+            var center = new Point(_cx + ccx * s * _breathe, _cy + ccy * s * _breathe);
+            var white = new RadialGradientBrush
+            {
+                GradientStops =
+                {
+                    new GradientStop(Color.FromArgb((byte)(255 * 0.30 * pl), 255, 255, 255), 0),
+                    new GradientStop(Color.FromArgb((byte)(255 * 0.16 * pl), 230, 244, 255), 0.45),
+                    new GradientStop(Color.FromArgb(0, 200, 230, 255), 1),
+                },
+            };
+            dc.DrawEllipse(white, null, center, s * 1.25 * Aspect * _breathe, s * 1.25 * _breathe);
+        }
+
         Brush[] dots = red ? RedDots : BlueDots;
         double nodeR = Math.Max(1, s * 0.011);
-        for (int i = 0; i < nodePx.Length; i++)
+        for (int i = 0; i < _nodePx.Length; i += 2)
         {
             double tw = 0.55 + 0.45 * Math.Sin(now * 1.3 + i * 0.77);
-            dc.DrawEllipse(dots[Level((0.35 + glow * 0.5) * tw)], null, nodePx[i], nodeR, nodeR);
+            dc.DrawEllipse(dots[Level((0.35 + glow * 0.5) * tw)], null, _nodePx[i], nodeR, nodeR);
         }
 
-        // искры «думаю»: бегут от мозга к точкам
         if (_thinkMix > 0.02)
         {
             double sparkR = Math.Max(1.2, s * 0.012);
-            int n = 0;
-            foreach ((int a, int bIdx) in Shape.BrainLinks)
+            for (int i = 0; i < _nodePx.Length; i += 2)
             {
-                if (++n % 2 == 0) continue;
-                double p = Frac(now * 0.8 + a * 0.137);
-                Point from = nodePx[bIdx], to = _cloud[a];
+                int c = Shape.Anchors[i].Cloud;
+                double p = Frac(now * 0.8 + c * 0.137);
+                Point from = _nodePx[i], to = _cloud[c];
                 var pos = new Point(from.X + (to.X - from.X) * p, from.Y + (to.Y - from.Y) * p);
                 dc.DrawEllipse(IceDots[Level(_thinkMix * Math.Sin(p * Math.PI))], null, pos, sparkR, sparkR);
             }
         }
 
-        // точки облака: у части — мягкое свечение; в «говорю» мерцают от верхних частот
         double pr = Math.Max(1.1, s * 0.010);
         for (int i = 0; i < CloudCount; i++)
         {
-            double size = pr * (0.8 + Shape.Size[i]) * (1 + voice * 0.6);
+            double size = pr * (0.8 + Shape.Size[i]) * (1 + _voice * 0.6);
             double tw = 0.7 + 0.3 * Math.Sin(now * (0.9 + Shape.Size[i]) + i * 0.71);
             double flick = 1 - _motion.Flicker * 0.55 * (0.5 + 0.5 * Math.Sin(now * 23 + i * 5.1));
             double alpha = Math.Clamp((0.55 + glow * 0.4) * tw * flick, 0.08, 1);
@@ -321,118 +407,72 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         StopRendering();
         Loaded -= OnLoaded;
         Unloaded -= OnUnloaded;
+        _video.Close();
+    }
+
+    private static BrainRim? LoadRim()
+    {
+        try
+        {
+            using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capsul.BrainRim.bin");
+            if (stream == null) return null;
+            using var ms = new MemoryStream();
+            stream.CopyTo(ms);
+            return BrainRim.Parse(ms.ToArray());
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Верхний слой ядра — рисует его <see cref="RenderTop"/>.</summary>
+    private sealed class Overlay : FrameworkElement
+    {
+        private readonly BrainCoreControl _owner;
+
+        public Overlay(BrainCoreControl owner)
+        {
+            _owner = owner;
+            IsHitTestVisible = false;
+        }
+
+        protected override void OnRender(DrawingContext dc) => _owner.RenderTop(dc);
     }
 
     /// <summary>
-    /// Мозг из картинки: в долях по высоте (y −1…1, x −Aspect…Aspect). Узлы — яркие места извилин,
-    /// облако точек — вокруг силуэта, связи — к ближайшим узлам и соседям. Всё детерминированно.
-    /// Нет ресурса — мозг не рисуется, точки остаются вокруг пустого места (программа не падает).
+    /// Облако точек вокруг мозга (в долях высоты ролика), концы линий на мозге — угол и глубина
+    /// от края внутрь, связи между соседними точками. Всё детерминированно (фиксированный seed).
     /// </summary>
-    private sealed class BrainShape
+    private sealed class CloudShape
     {
-        public BitmapSource? Blue;
-        public BitmapSource? Red;
-        public double Aspect = 1.16;
-        public Point[] Nodes = Array.Empty<Point>();
         public Point[] Cloud = new Point[CloudCount];
         public double[] Size = new double[CloudCount];
-        public List<(int Cloud, int Node)> BrainLinks = new();
+        public (int Cloud, double Angle, double Depth)[] Anchors = Array.Empty<(int, double, double)>();
         public List<(int A, int B)> CloudLinks = new();
 
-        public static BrainShape Build()
+        public static CloudShape Build()
         {
-            var shape = new BrainShape();
+            var shape = new CloudShape();
             var rng = new Random(20261207);
-            int sw = 180, sh = 155;
-            byte[]? mask = null;
-            try
-            {
-                using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Capsul.Brain.png");
-                if (stream != null)
-                {
-                    var decoder = new PngBitmapDecoder(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-                    BitmapSource src = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgra32, null, 0);
-                    src.Freeze();
-                    shape.Blue = src;
-                    shape.Red = Tint(src);
-                    shape.Aspect = src.PixelWidth / (double)src.PixelHeight;
-                    sh = Math.Max(1, (int)Math.Round(sw / shape.Aspect));
-                    // уменьшенная копия: яркость с учётом прозрачности
-                    var small = new TransformedBitmap(src, new ScaleTransform(sw / (double)src.PixelWidth, sh / (double)src.PixelHeight));
-                    int stride = small.PixelWidth * 4;
-                    var px = new byte[stride * small.PixelHeight];
-                    small.CopyPixels(px, stride, 0);
-                    int smW = small.PixelWidth, smH = small.PixelHeight;
-                    var lum = new double[smW * smH];
-                    for (int i = 0; i < lum.Length; i++)
-                        lum[i] = (px[i * 4 + 2] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4] * 0.11) / 255.0 * (px[i * 4 + 3] / 255.0);
-
-                    mask = new byte[smW * smH];
-                    for (int y = 0; y < smH; y++)
-                        for (int x = 0; x < smW; x++)
-                        {
-                            bool hit = false;
-                            for (int dy = -3; dy <= 3 && !hit; dy++)
-                                for (int dx = -3; dx <= 3; dx++)
-                                {
-                                    int X = x + dx, Y = y + dy;
-                                    if (X >= 0 && Y >= 0 && X < smW && Y < smH && lum[Y * smW + X] > 0.1) { hit = true; break; }
-                                }
-                            mask[y * smW + x] = (byte)(hit ? 1 : 0);
-                        }
-
-                    var cand = new List<(int X, int Y, double L)>();
-                    for (int y = 0; y < smH; y++)
-                        for (int x = 0; x < smW; x++)
-                            if (lum[y * smW + x] > 0.42) cand.Add((x, y, lum[y * smW + x]));
-                    cand.Sort((a, b) => b.L.CompareTo(a.L));
-                    var nodes = new List<Point>();
-                    foreach (var c in cand)
-                    {
-                        var p = new Point((c.X / (double)smW - 0.5) * 2 * shape.Aspect, (c.Y / (double)smH - 0.5) * 2);
-                        bool far = true;
-                        foreach (var q in nodes) if (Dist(q, p) <= 0.11) { far = false; break; }
-                        if (far) nodes.Add(p);
-                        if (nodes.Count >= 120) break;
-                    }
-                    shape.Nodes = nodes.ToArray();
-                    sw = smW;
-                    sh = smH;
-                }
-            }
-            catch
-            {
-                shape.Blue = shape.Red = null;
-                mask = null;
-            }
-
-            bool Inside(Point p)
-            {
-                if (mask == null) return Math.Abs(p.X) < shape.Aspect * 0.9 && Math.Abs(p.Y) < 0.9;
-                int X = (int)Math.Round((p.X / shape.Aspect / 2 + 0.5) * sw), Y = (int)Math.Round((p.Y / 2 + 0.5) * sh);
-                return X >= 0 && Y >= 0 && X < sw && Y < sh && mask[Y * sw + X] == 1;
-            }
-
-            int made = 0, guard = 0;
-            while (made < CloudCount && guard++ < 50000)
-            {
-                double a = rng.NextDouble() * Math.PI * 2;
-                double r = 0.7 + Math.Sqrt(rng.NextDouble()) * 0.75;
-                var p = new Point(Math.Cos(a) * r * shape.Aspect * 1.15, Math.Sin(a) * r * 1.05);
-                if (Inside(p)) continue;
-                shape.Cloud[made] = p;
-                shape.Size[made] = rng.NextDouble();
-                made++;
-            }
-
             for (int i = 0; i < CloudCount; i++)
             {
-                if (shape.Nodes.Length > 0)
-                {
-                    (int n1, int n2) = NearestTwo(shape.Nodes, shape.Cloud[i], -1);
-                    shape.BrainLinks.Add((i, n1));
-                    if (n2 >= 0 && rng.NextDouble() < 0.6) shape.BrainLinks.Add((i, n2));
-                }
+                double a = rng.NextDouble() * Math.PI * 2;
+                double r = 0.95 + Math.Sqrt(rng.NextDouble()) * 0.6;
+                shape.Cloud[i] = new Point(Math.Cos(a) * r * Aspect * 0.92, Math.Sin(a) * r * 0.98);
+                shape.Size[i] = rng.NextDouble();
+            }
+            var anchors = new List<(int, double, double)>();
+            for (int i = 0; i < CloudCount; i++)
+            {
+                Point p = shape.Cloud[i];
+                double th = Math.Atan2(p.Y, p.X / Aspect);
+                anchors.Add((i, th, 0.55 + rng.NextDouble() * 0.4));
+                if (rng.NextDouble() < 0.6) anchors.Add((i, th + (rng.NextDouble() - 0.5) * 0.6, 0.5 + rng.NextDouble() * 0.45));
+            }
+            shape.Anchors = anchors.ToArray();
+            for (int i = 0; i < CloudCount; i++)
+            {
                 (int c1, int c2) = NearestTwo(shape.Cloud, shape.Cloud[i], i);
                 foreach (int c in new[] { c1, c2 })
                 {
@@ -441,24 +481,6 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
                 }
             }
             return shape;
-        }
-
-        /// <summary>Красная копия картинки для сбоя (прозрачность та же).</summary>
-        private static BitmapSource Tint(BitmapSource src)
-        {
-            int w = src.PixelWidth, h = src.PixelHeight, stride = w * 4;
-            var px = new byte[stride * h];
-            src.CopyPixels(px, stride, 0);
-            for (int i = 0; i < px.Length; i += 4)
-            {
-                double l = px[i + 2] * 0.3 + px[i + 1] * 0.59 + px[i] * 0.11;
-                px[i + 2] = (byte)Math.Min(255, l * 1.6);
-                px[i + 1] = (byte)(l * 0.35);
-                px[i] = (byte)(l * 0.45);
-            }
-            var red = BitmapSource.Create(w, h, src.DpiX, src.DpiY, PixelFormats.Bgra32, null, px, stride);
-            red.Freeze();
-            return red;
         }
 
         private static bool Contains(List<(int A, int B)> links, int a, int b)
