@@ -66,6 +66,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
             IsMuted = true,
             Volume = 0,
             Stretch = Stretch.Fill,
+            StretchDirection = StretchDirection.Both,
             IsHitTestVisible = false,
             RenderTransform = _videoScale,
             RenderTransformOrigin = new Point(0.5, 0.5),
@@ -96,18 +97,29 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        _video.Measure(availableSize);
+        // ролик меряем ровно под его место, а не по своему размеру 720×648: иначе WPF рисует его
+        // крупнее отведённого прямоугольника и обрезает справа и снизу
+        _video.Measure(VideoSize(availableSize));
         _top.Measure(availableSize);
         return new Size(0, 0);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        double s = Scale(finalSize.Width, finalSize.Height);
+        Size v = VideoSize(finalSize);
         double cx = finalSize.Width / 2, cy = finalSize.Height / 2;
-        _video.Arrange(new Rect(cx - s * Aspect, cy - s, s * Aspect * 2, s * 2));
+        _video.Measure(v);
+        _video.Arrange(new Rect(cx - v.Width / 2, cy - v.Height / 2, v.Width, v.Height));
         _top.Arrange(new Rect(finalSize));
         return finalSize;
+    }
+
+    /// <summary>Размер ролика для места <paramref name="room"/> (бесконечное или пустое место — ноль).</summary>
+    private static Size VideoSize(Size room)
+    {
+        double w = double.IsFinite(room.Width) ? room.Width : 0, h = double.IsFinite(room.Height) ? room.Height : 0;
+        double s = Scale(w, h);
+        return new Size(s * Aspect * 2, s * 2);
     }
 
     /// <summary>Половина высоты ролика в пикселях: мозг и облако точек целиком помещаются.</summary>
