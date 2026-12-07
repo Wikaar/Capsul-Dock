@@ -160,4 +160,12 @@ public class CapsMonitorMatchTests
     [Fact]
     public void Find_NoDevice_ReturnsNull() =>
         Assert.Null(CapsMonitorMatch.Find(Two, null, null));
+
+    [Fact]
+    public void OldConfigWithCyberStyle_Loads()
+    {
+        var cfg = System.Text.Json.JsonSerializer.Deserialize<CapsScreenConfig>("{\"Enabled\":true,\"Style\":\"cyber\"}");
+        Assert.NotNull(cfg);
+        Assert.True(cfg!.Enabled);
+    }
 }
