@@ -29,7 +29,7 @@ public sealed class CoreDriver : IDisposable
 
     public NeuralCoreState Shown => _shown;
 
-    /// <summary>Фаза ядра сменилась (поток окна). Киберпанк-оформление Капс-экрана перекрашивается по ней.</summary>
+    /// <summary>Фаза ядра сменилась (поток окна).</summary>
     public event Action<NeuralCoreState>? StateChanged;
 
     /// <summary>

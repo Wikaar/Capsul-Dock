@@ -21,8 +21,8 @@ namespace CapsulDock.Views;
 /// <summary>
 /// Капс-экран: одно окно на весь выбранный монитор, всегда под окнами программ (как виджеты рабочего стола:
 /// владелец Progman, WM_WINDOWPOSCHANGING → HWND_BOTTOM, не пропадает по Win+D, не забирает фокус).
-/// Внутри: оформление (киберпанк с видео-ядром или космос с нарисованным ядром), холст виджетов и слой
-/// карточки знаний. Монитор закрыт развёрнутым или полноэкранным окном — анимации и видео на паузе.
+/// Внутри: ночное небо с ядром-мозгом, холст виджетов и слой карточки знаний.
+/// Монитор закрыт развёрнутым или полноэкранным окном — анимации на паузе.
 /// </summary>
 public sealed class CapsScreenWindow : Window
 {
@@ -41,8 +41,6 @@ public sealed class CapsScreenWindow : Window
     private readonly Ellipse _coreHit = new() { Fill = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
     private readonly CoreDriver _driver;
     private readonly CapsWidgetHost _widgets;
-    /// <summary>Киберпанк-оформление (null — космос).</summary>
-    private readonly CyberHud? _hud;
     private readonly DispatcherTimer _coverTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly uint _ownPid = (uint)Environment.ProcessId;
     private IntPtr _hwnd;
@@ -66,7 +64,7 @@ public sealed class CapsScreenWindow : Window
         ShowInTaskbar = false;
         ShowActivated = false;
         Topmost = false;
-        Background = new SolidColorBrush(Color.FromRgb(3, 6, 18));
+        Background = new SolidColorBrush(Color.FromRgb(2, 4, 12));
         UseLayoutRounding = true;
         FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
         TextElement.SetForeground(this, (Brush)Application.Current.Resources["TextBrush"]);
@@ -84,23 +82,8 @@ public sealed class CapsScreenWindow : Window
         _matrix.IsHitTestVisible = false;
         _driver = new CoreDriver(_core, _matrix, _status);
 
-        CyberPalette? palette = null;
-        if (CapsHudLook.IsCyber(App.Config.CapsScreen.Style))
-        {
-            // киберпанк: видео-ядро по центру; нарисованное ядро — запасное, если видео не играет
-            Background = new SolidColorBrush(Color.FromRgb(1, 5, 13));
-            palette = new CyberPalette();
-            var hud = new CyberHud(palette, _core);
-            _hud = hud;
-            _status.Visibility = Visibility.Collapsed; // статус пишет сам HUD в неоновой рамке
-            _coreHit.VerticalAlignment = VerticalAlignment.Top;
-            _driver.StateChanged += st => hud.SetMode(CyberHud.Map(st));
-            SceneLayer = new Grid { Children = { hud.Back, _matrix, hud.Front, _status } };
-        }
-        else
-        {
-            SceneLayer = new Grid { Children = { _space, _matrix, _core, _status } };
-        }
+        // ночное небо, символы Матрицы при ответе, ядро-мозг по центру
+        SceneLayer = new Grid { Children = { _space, _matrix, _core, _status } };
         _coreHit.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
@@ -111,7 +94,7 @@ public sealed class CapsScreenWindow : Window
         Content = Root;
         SizeChanged += (_, _) => LayoutCore();
 
-        _widgets = new CapsWidgetHost(WidgetLayer, App.Config.CapsScreen, palette);
+        _widgets = new CapsWidgetHost(WidgetLayer, App.Config.CapsScreen);
         _widgets.Rebuild();
         Root.ContextMenu = _widgets.BuildAddMenu();
 
@@ -309,7 +292,6 @@ public sealed class CapsScreenWindow : Window
         _cardIdle.Stop();
         _coverTimer.Stop();
         _space.Paused = true;
-        _hud?.Dispose();
         _driver.Detach();
         _core.Dispose();
         if (ReferenceEquals(Instance, this)) Instance = null;
@@ -428,16 +410,7 @@ public sealed class CapsScreenWindow : Window
 
     private void LayoutCore()
     {
-        if (_hud != null)
-        {
-            _hud.Layout(ActualWidth, ActualHeight);
-            double hit = _hud.CoreSize * 0.6;
-            if (hit <= 0) return;
-            _coreHit.Width = _coreHit.Height = hit;
-            _coreHit.Margin = new Thickness(0, _hud.CoreCenterY - hit / 2, 0, 0);
-            return;
-        }
-        double side = Math.Min(ActualWidth, ActualHeight) * 0.5;
+        double side = Math.Min(ActualWidth, ActualHeight) * 0.62;
         if (side <= 0) return;
         _core.Width = _core.Height = side;
         _coreHit.Width = _coreHit.Height = side * 0.6;
@@ -446,13 +419,6 @@ public sealed class CapsScreenWindow : Window
 
     /// <summary>Пересоздать виджеты по настройкам («Сбросить расстановку»).</summary>
     public static void RebuildWidgets() => Instance?._widgets.Rebuild();
-
-    /// <summary>Сменилось оформление в настройках — экран пересоздаётся в новом виде (виджеты на своих местах).</summary>
-    public static void ApplyStyle()
-    {
-        Instance?.Close();
-        Apply();
-    }
 
     /// <summary>Сменился вид символов в настройках — применяем к экрану.</summary>
     public static void ApplySettings()
@@ -497,7 +463,6 @@ public sealed class CapsScreenWindow : Window
         _covered = covered;
         // закрыт — ни кадра анимации: космос стоит, ядро не рисуется
         _space.Paused = covered;
-        if (_hud != null) _hud.Paused = covered;
         _driver.Paused = covered;
         RaiseVisibility();
     }
