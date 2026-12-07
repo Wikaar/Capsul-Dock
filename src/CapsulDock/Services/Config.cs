@@ -54,6 +54,9 @@ public sealed class DockConfig
     public bool Magnify { get; set; } = true;
     public double MagnifyScale { get; set; } = 1.6;
 
+    /// <summary>Виджет «Чат с Капсулкой»: озвучивать её ответы голосом.</summary>
+    public bool ChatVoice { get; set; }
+
     public bool ShowMusic { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
     public bool ShowTray { get; set; } = true;
