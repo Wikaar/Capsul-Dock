@@ -556,6 +556,7 @@ public static class App
         Voice?.Dispose();
         Music?.Dispose();
         SystemMonitor?.Dispose();
+        Services.CodexBrain.Shutdown();
     }
 
     /// <summary>Сервисы убирают старые модели: меняем их на актуальные, чтобы ИИ не отвечал 404.</summary>

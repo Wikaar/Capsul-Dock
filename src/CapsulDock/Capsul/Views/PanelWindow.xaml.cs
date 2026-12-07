@@ -2465,6 +2465,7 @@ public partial class PanelWindow : Window
                     AiChatModelBox.Text = preset.Key == "claude" ? "claude-sonnet-5-5" : "";
                 }
                 SetAiKeyButton(preset);
+                ShowAiPresetFields(preset);
             };
             AiPresetsPanel.Children.Add(radio);
         }
@@ -2476,6 +2477,7 @@ public partial class PanelWindow : Window
         BackupBox.IsChecked = s.GroqBackup;
         BackupModelBox.Text = s.GroqBackupModel;
         SetAiKeyButton(AssistantService.Preset);
+        ShowAiPresetFields(AssistantService.Preset);
         UpdateVoiceStatus();
     }
 
