@@ -12,7 +12,7 @@ namespace WikarIsland.Controls;
 /// </summary>
 public sealed class CoreDriver : IDisposable
 {
-    private readonly NeuralCoreControl _core;
+    private readonly BrainCoreControl _core;
     private readonly MatrixOverlay _matrix;
     private readonly TextBlock _status;
     private bool _attached;
@@ -20,7 +20,7 @@ public sealed class CoreDriver : IDisposable
     private DateTime _errorUntil = DateTime.MinValue;
     private NeuralCoreState _shown = (NeuralCoreState)(-1);
 
-    public CoreDriver(NeuralCoreControl core, MatrixOverlay matrix, TextBlock status)
+    public CoreDriver(BrainCoreControl core, MatrixOverlay matrix, TextBlock status)
     {
         _core = core;
         _matrix = matrix;

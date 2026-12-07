@@ -35,7 +35,7 @@ public sealed class CapsScreenWindow : Window
     public static bool IsVisibleOnScreen => _visibleOnScreen;
 
     private readonly SpaceBackground _space = new();
-    private readonly NeuralCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+    private readonly BrainCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly MatrixOverlay _matrix = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock _status;
     private readonly Ellipse _coreHit = new() { Fill = Brushes.Transparent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };

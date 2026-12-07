@@ -12,7 +12,7 @@ using WikarIsland.Services;
 namespace WikarIsland.Views;
 
 /// <summary>
-/// Окно Neural Core Капсуля: присланный визуализатор (<see cref="NeuralCoreControl"/>) крупно по центру на почти чёрном фоне.
+/// Окно Neural Core Капсуля: ядро-мозг (<see cref="BrainCoreControl"/>) крупно по центру на ночном небе.
 /// Фаза берётся из состояния голосового помощника, пульс — из настоящего звука Капсулки (<see cref="AssistantAudioMeter"/>).
 /// Без системной шапки: окно двигается перетаскиванием за любое место, размер меняется за края,
 /// двойной клик разворачивает, правый клик — меню (свернуть, развернуть, закрыть), Esc закрывает.
@@ -22,7 +22,7 @@ public sealed class NeuralCoreWindow : Window
 {
     private static NeuralCoreWindow? _instance;
 
-    private readonly NeuralCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly BrainCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly MatrixOverlay _matrix = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly TextBlock _status;
     private readonly Grid _root;
