@@ -13,6 +13,7 @@ public static class WidgetFactory
         ("music", "Музыка"),
         ("system", "Система"),
         ("claude", "Расход Claude"),
+        ("chat", "Чат с Капсулкой"),
     };
 
     public static UIElement Build(string kind) => kind switch
@@ -22,6 +23,7 @@ public static class WidgetFactory
         "music" => new MusicPanel(coverSize: 180),
         "system" => new SystemPanel(withVolume: false),
         "claude" => new ClaudeUsagePanel(),
+        "chat" => new ChatPanel(),
         _ => new ClockPanel(),
     };
 
