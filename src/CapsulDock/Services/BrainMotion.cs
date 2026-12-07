@@ -93,3 +93,37 @@ public sealed class BrainMotion
         return s - Math.Floor(s);
     }
 }
+
+/// <summary>
+/// Красные вспышки отдельных точек во время ответа: чем громче голос, тем чаще точка
+/// (вместе со своими линиями) вспыхивает красным; вспышка гаснет за ~0,4 с. Вне «говорю» новых нет.
+/// </summary>
+public sealed class BrainFlashes
+{
+    private readonly double[] _v;
+    private readonly Random _rng;
+
+    public BrainFlashes(int count, Random rng)
+    {
+        _v = new double[count];
+        _rng = rng;
+    }
+
+    /// <summary>Яркость вспышки точки 0..1.</summary>
+    public double this[int i] => _v[i];
+
+    public void Step(double dt, bool speaking, double audio)
+    {
+        if (double.IsNaN(dt) || dt <= 0) return;
+        dt = Math.Min(dt, BrainMotion.MaxStep);
+        audio = double.IsNaN(audio) ? 0 : Math.Clamp(audio, 0, 1);
+        double fade = Math.Exp(-dt * 6);
+        double chance = speaking ? audio * dt * 3 : 0;
+        for (int i = 0; i < _v.Length; i++)
+        {
+            _v[i] *= fade;
+            if (_v[i] < 0.01) _v[i] = 0;
+            if (chance > 0 && _rng.NextDouble() < chance) _v[i] = 1;
+        }
+    }
+}
