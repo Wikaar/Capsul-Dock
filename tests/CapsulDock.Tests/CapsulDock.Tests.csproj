@@ -13,7 +13,7 @@
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\SleepPhrases.cs" Link="SleepPhrases.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\CapsLayout.cs" Link="CapsLayout.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\CapsCoverage.cs" Link="CapsCoverage.cs" />
-    <Compile Include="..\..\src\CapsulDock\Services\CapsHudLook.cs" Link="CapsHudLook.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\BrainMotion.cs" Link="BrainMotion.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\KnowledgeCard.cs" Link="KnowledgeCard.cs" />
   </ItemGroup>
 
