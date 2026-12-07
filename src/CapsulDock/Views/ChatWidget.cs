@@ -88,6 +88,8 @@ public sealed class ChatPanel : LivePanel
             ToolTip = "Enter — отправить, Shift+Enter — новая строка",
         };
         _input.PreviewKeyDown += OnInputKey;
+        // виджет обычно не берёт фокус (лежит под окнами) — по клику в поле он берёт клавиатуру, пока не потеряет фокус
+        _input.PreviewMouseLeftButtonDown += (_, _) => FocusInput();
         row.Children.Add(_input);
         Children.Add(row);
     }
@@ -174,6 +176,16 @@ public sealed class ChatPanel : LivePanel
         };
         menu.Items.Add(copy);
         return menu;
+    }
+
+    private void FocusInput()
+    {
+        (Window.GetWindow(this) as ITypingHost)?.BeginTyping();
+        Dispatcher.BeginInvoke(() =>
+        {
+            _input.Focus();
+            Keyboard.Focus(_input);
+        }, DispatcherPriority.Input);
     }
 
     private void OnInputKey(object sender, KeyEventArgs e)
@@ -267,7 +279,7 @@ public sealed class ChatPanel : LivePanel
             sentences?.Writer.TryComplete();
             _busy = false;
             HistoryChanged?.Invoke();
-            _input.Focus();
+            if (_input.IsKeyboardFocusWithin || Window.GetWindow(this)?.IsActive == true) _input.Focus();
         }
     }
 }

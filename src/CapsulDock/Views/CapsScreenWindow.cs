@@ -24,7 +24,7 @@ namespace CapsulDock.Views;
 /// Внутри: ночное небо с ядром-мозгом, холст виджетов и слой карточки знаний.
 /// Монитор закрыт развёрнутым или полноэкранным окном — анимации на паузе.
 /// </summary>
-public sealed class CapsScreenWindow : Window
+public sealed class CapsScreenWindow : Window, ITypingHost
 {
     public static CapsScreenWindow? Instance { get; private set; }
     private static volatile bool _visibleOnScreen;
@@ -117,7 +117,11 @@ public sealed class CapsScreenWindow : Window
         };
 
         Loaded += (_, _) => _driver.Attach();
-        Activated += (_, _) => SendToBottom();
+        Activated += (_, _) =>
+        {
+            if (!_typing) SendToBottom();
+        };
+        Deactivated += (_, _) => EndTyping();
         _coverTimer.Tick += (_, _) => CheckCovered();
     }
 
@@ -374,10 +378,32 @@ public sealed class CapsScreenWindow : Window
             Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, 0, 0, 0, 0, Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
     }
 
+    /// <summary>В чате на Капс-экране печатают: экран временно берёт фокус клавиатуры.</summary>
+    private bool _typing;
+
+    public void BeginTyping()
+    {
+        if (_typing || _hwnd == IntPtr.Zero) return;
+        _typing = true;
+        int ex = Native.GetWindowLong(_hwnd, Native.GWL_EXSTYLE);
+        Native.SetWindowLong(_hwnd, Native.GWL_EXSTYLE, ex & ~Native.WS_EX_NOACTIVATE);
+        Activate();
+    }
+
+    /// <summary>Фокус ушёл — экран снова не берёт фокус и уходит вниз, под рабочие окна.</summary>
+    private void EndTyping()
+    {
+        if (!_typing) return;
+        _typing = false;
+        int ex = Native.GetWindowLong(_hwnd, Native.GWL_EXSTYLE);
+        Native.SetWindowLong(_hwnd, Native.GWL_EXSTYLE, ex | Native.WS_EX_NOACTIVATE);
+        SendToBottom();
+    }
+
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // WM_WINDOWPOSCHANGING: кто бы ни поднимал окно — оставляем его внизу, над рабочим столом
-        if (msg == 0x0046)
+        if (msg == 0x0046 && !_typing)
         {
             var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
             if ((pos.flags & Native.SWP_NOZORDER) == 0)
@@ -392,7 +418,7 @@ public sealed class CapsScreenWindow : Window
             Dispatcher.BeginInvoke(new Action(ApplyBounds), DispatcherPriority.Background);
         }
         // WM_MOUSEACTIVATE → MA_NOACTIVATE: клик по экрану не активирует окно
-        else if (msg == 0x0021)
+        else if (msg == 0x0021 && !_typing)
         {
             handled = true;
             return new IntPtr(3);
