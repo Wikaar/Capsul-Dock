@@ -96,4 +96,27 @@ public class BrainMotionTests
         var rng = new Random(1);
         for (int i = 0; i < 1000; i++) Assert.InRange(BrainMotion.NextCometDelay(rng), 20, 60);
     }
+
+    [Fact]
+    public void Flashes_OnlyWhileSpeakingWithVoice()
+    {
+        var f = new BrainFlashes(150, new Random(3));
+        for (int i = 0; i < 120; i++) f.Step(Frame, speaking: false, audio: 1);
+        for (int i = 0; i < 150; i++) Assert.Equal(0, f[i]);
+        for (int i = 0; i < 120; i++) f.Step(Frame, speaking: true, audio: 0);
+        for (int i = 0; i < 150; i++) Assert.Equal(0, f[i]);
+        int lit = 0;
+        for (int i = 0; i < 60; i++) f.Step(Frame, speaking: true, audio: 1);
+        for (int i = 0; i < 150; i++) if (f[i] > 0.1) lit++;
+        Assert.InRange(lit, 5, 140);
+    }
+
+    [Fact]
+    public void Flashes_FadeWithinHalfSecond()
+    {
+        var f = new BrainFlashes(150, new Random(3));
+        for (int i = 0; i < 60; i++) f.Step(Frame, speaking: true, audio: 1);
+        for (int i = 0; i < 40; i++) f.Step(Frame, speaking: false, audio: 0);
+        for (int i = 0; i < 150; i++) Assert.True(f[i] < 0.1, $"{i}: {f[i]}");
+    }
 }
