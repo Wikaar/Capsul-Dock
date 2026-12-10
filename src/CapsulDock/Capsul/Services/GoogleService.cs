@@ -506,18 +506,5 @@ public sealed class GoogleService
         return Events.FirstOrDefault(e => !e.AllDay && (e.IsNow || (e.Start > now && e.Start - now <= TimeSpan.FromMinutes(60))));
     }
 
-    /// <summary>Фраза для голоса: «что у меня сегодня в календаре».</summary>
-    public string Describe(DateTime day)
-    {
-        if (!IsSignedIn) return "Google Календарь не подключён, сэр. Войдите в Google в настройках, раздел «Google».";
-        var items = Events.Where(e => e.AllDay ? e.Start.Date <= day.Date && e.End.Date > day.Date : e.Start.Date == day.Date).ToList();
-        string when = day.Date == DateTime.Today ? "Сегодня" : day.Date == DateTime.Today.AddDays(1) ? "Завтра" : day.ToString("d MMMM", new CultureInfo("ru-RU"));
-        if (day.Date == DateTime.Today) items = items.Where(e => e.AllDay || e.End > DateTime.Now).ToList();
-        if (items.Count == 0) return $"{when} в календаре ничего нет, сэр.";
-        string list = string.Join("; ", items.Take(6).Select(e => e.AllDay ? e.Title + " — весь день" : $"в {e.Start:HH:mm} {e.Title}"));
-        string more = items.Count > 6 ? $" И ещё {items.Count - 6}." : "";
-        return $"{when}: {list}.{more}";
-    }
-
     private static string Base64Url(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

@@ -19,6 +19,8 @@
     <Compile Include="..\..\src\CapsulDock\Services\BrainMotion.cs" Link="BrainMotion.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\BrainRim.cs" Link="BrainRim.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\KnowledgeCard.cs" Link="KnowledgeCard.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\CalendarDay.cs" Link="CalendarDay.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\DrawPhrases.cs" Link="DrawPhrases.cs" />
   </ItemGroup>
 
   <ItemGroup>
