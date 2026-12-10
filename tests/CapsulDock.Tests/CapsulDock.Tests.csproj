@@ -21,6 +21,9 @@
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\KnowledgeCard.cs" Link="KnowledgeCard.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\CalendarDay.cs" Link="CalendarDay.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\DrawPhrases.cs" Link="DrawPhrases.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\EWeLink\EWeLinkApi.cs" Link="EWeLink\EWeLinkApi.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\EWeLink\EWeLinkClient.cs" Link="EWeLink\EWeLinkClient.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\EWeLink\SmartHomeVoice.cs" Link="EWeLink\SmartHomeVoice.cs" />
   </ItemGroup>
 
   <ItemGroup>
