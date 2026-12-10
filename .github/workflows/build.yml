@@ -34,6 +34,11 @@ jobs:
           New-Item -ItemType Directory -Force -Path publish/plugin-samples/HelloPlugin | Out-Null
           Copy-Item plugin-out/HelloPlugin.dll publish/plugin-samples/HelloPlugin/
           if (-not (Test-Path publish/CapsulDock.PluginApi.dll)) { throw 'CapsulDock.PluginApi.dll missing next to CapsulDock.exe' }
+          # плагин Synology NAS — со своими библиотеками, но без контракта (он у Дока)
+          dotnet build plugins/SynologyPlugin/SynologyPlugin.csproj -c Release -o synology-out
+          New-Item -ItemType Directory -Force -Path publish/plugin-samples/SynologyPlugin | Out-Null
+          Get-ChildItem synology-out -Filter *.dll | Where-Object { $_.Name -ne 'CapsulDock.PluginApi.dll' } | Copy-Item -Destination publish/plugin-samples/SynologyPlugin/
+          if (-not (Test-Path publish/plugin-samples/SynologyPlugin/SynologyPlugin.dll)) { throw 'SynologyPlugin.dll missing' }
 
       - name: Check brain core (ролик и шейдер мозга в сборке)
         shell: pwsh
