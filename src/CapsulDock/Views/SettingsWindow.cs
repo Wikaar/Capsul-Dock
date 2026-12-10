@@ -85,6 +85,19 @@ public sealed class SettingsWindow : GlassWindow
         };
         p.Children.Add(assistant);
 
+        p.Children.Add(Section("Умный дом eWeLink"));
+        p.Children.Add(Hint("Устройства eWeLink (Sonoff и др.): вход через аккаунт eWeLink, список устройств и управление голосом — " +
+                            "«включи свет на кухне», «выключи чайник», «что включено»."));
+        var ewelink = new Button
+        {
+            Content = "Умный дом eWeLink…",
+            Style = (Style)Application.Current.Resources["PillButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        ewelink.Click += (_, _) => EWeLinkWindow.ShowSingle();
+        p.Children.Add(ewelink);
+
         p.Children.Add(Section("Календарь"));
         p.Children.Add(CalendarSettings());
 

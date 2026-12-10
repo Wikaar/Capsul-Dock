@@ -89,6 +89,7 @@ public static class PluginHost
     /// <summary>Найти плагины и запустить включённые. Повторный вызов — перечитать папку (новые плагины).</summary>
     public static void LoadAll()
     {
+        LoadBuiltIn();
         Directory.CreateDirectory(Folder);
         foreach (string dir in Directory.GetDirectories(Folder))
         {
@@ -102,6 +103,35 @@ public static class PluginHost
             }
         }
         Changed?.Invoke();
+    }
+
+    private static bool _builtInLoaded;
+
+    /// <summary>
+    /// Встроенные плагины — часть самого Дока (например, «Умный дом eWeLink»): те же команды, инструменты мозга
+    /// и галочка в списке плагинов, но без DLL в папке плагинов.
+    /// </summary>
+    private static void LoadBuiltIn()
+    {
+        if (_builtInLoaded) return;
+        _builtInLoaded = true;
+        string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
+        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin() })
+        {
+            var info = new PluginInfo
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Description = p.Description,
+                Folder = "",
+                Type = p.GetType(),
+                Version = version,
+                Instance = p,
+            };
+            info.Enabled = !App.Config.DisabledPlugins.Contains(info.Id);
+            lock (Lock) _plugins.Add(info);
+            if (info.Enabled) Start(info);
+        }
     }
 
     /// <summary>Классы ICapsulPlugin во всех DLL папки (каждая папка — свой контекст загрузки).</summary>
