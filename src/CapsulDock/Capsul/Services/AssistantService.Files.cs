@@ -30,24 +30,8 @@ public sealed partial class AssistantService
     public const string NeedChatGptForImages =
         "Картинки разбирает и рисует мозг ChatGPT — войдите в аккаунт ChatGPT в настройках Капсулки (раздел «Мозг»), ключ API не нужен.";
 
-    // «нарисуй кота в шляпе», «сгенерируй картинку с закатом», «создай изображение …»; по-немецки — «zeichne …», «erstelle ein Bild …»
-    [GeneratedRegex(@"^(?:пожалуйста\s+)?(?:нарисуй|изобрази)\s+(?:мне\s+)?(?:картинку|изображение|рисунок|иллюстрацию|арт)?\s*(?<what>.+)$|" +
-                    @"^(?:пожалуйста\s+)?(?:сгенерируй|создай|сделай)\s+(?:мне\s+)?(?:картинку|изображение|рисунок|иллюстрацию|арт|обои|логотип|аватарку)\s*(?<what>.*)$|" +
-                    @"^(?:bitte\s+)?(?:zeichne|male|generiere|erstelle)\s+(?:mir\s+)?(?:ein\s+|eine\s+)?(?:bild|foto|illustration|logo)?\s*(?<what>.+)$",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex DrawRegex();
-
-    /// <summary>Фраза — просьба нарисовать? Возвращает, что рисовать (без «нарисуй»), иначе null.</summary>
-    public static string? ImageRequest(string text)
-    {
-        string t = Regex.Replace(text.ToLowerInvariant().Replace('ё', 'е'), @"\s+", " ").Trim().TrimEnd('.', '!', '?');
-        t = AssistantName.LeadingName.Replace(t, "");
-        Match m = DrawRegex().Match(t);
-        if (!m.Success) return null;
-        string what = m.Groups["what"].Value.Trim();
-        // «сгенерируй картинку» без описания — рисовать нечего, пусть мозг переспросит
-        return what.Length >= 2 ? what : null;
-    }
+    /// <summary>Фраза — просьба нарисовать? Возвращает, что рисовать (без «нарисуй»), иначе null. Разбор — в DrawPhrases.</summary>
+    public static string? ImageRequest(string text) => DrawPhrases.Request(text);
 
     /// <summary>Спросить мозг напрямую, мимо быстрых команд (для плагинов). Ответ — текстом.</summary>
     public async Task<string> AskBrainAsync(string prompt)

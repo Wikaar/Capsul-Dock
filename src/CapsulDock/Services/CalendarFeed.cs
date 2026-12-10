@@ -250,6 +250,26 @@ public static class CalendarFeed
         _ = LoadAsync(from, to);
     }
 
+    /// <summary>
+    /// События одного дня из выбранного источника — для вопроса Капсулке «что у меня в пятницу».
+    /// Если день уже загружен для виджета и данные свежие — без запроса в сеть.
+    /// Не вошли в источник — InvalidOperationException с причиной по-русски.
+    /// </summary>
+    public static async Task<List<FeedEvent>> DayAsync(DateTime day)
+    {
+        day = day.Date;
+        if (!Ready)
+            throw new InvalidOperationException(UsesWCalendar
+                ? "Календарь WCalendar не подключён, сэр. Войдите в него в настройках Дока, раздел «Календарь»."
+                : "Google Календарь не подключён, сэр. Войдите в Google в настройках, раздел «Google».");
+        if (day >= _from && day.AddDays(1) <= _to && (DateTime.Now - LastUpdate).TotalMinutes < 5)
+            return _events.Where(e => e.On(day)).ToList();
+        return UsesWCalendar
+            ? await WCalendarClient.RangeAsync(day, day.AddDays(1))
+            : (await WikarIsland.App.Google.RangeAsync(day, day.AddDays(1)))
+                .Select(e => new FeedEvent(e.Title, e.Start, e.End, e.AllDay, e.Calendar, e.Location, null)).ToList();
+    }
+
     /// <summary>Сменили источник или вошли — перечитать.</summary>
     public static void Reload()
     {

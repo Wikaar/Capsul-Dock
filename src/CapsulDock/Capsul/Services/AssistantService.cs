@@ -1008,14 +1008,12 @@ public sealed partial class AssistantService
         if (CalendarWrite.IsWriteRequest(t)) return null;
         if (CalendarWrite.IsUndo(t)) return new AssistantReply(await CalendarUndoAsync());
 
-        // «что у меня сегодня в календаре», «какие планы на завтра», «что запланировано на завтра»
-        if (!Regex.IsMatch(t, @"^(открой|запусти|закрой|включи)\s") && Regex.IsMatch(t, @"(календар|запланирован|(какие|что за) (у меня )?(планы|встречи|события)|что у меня (сегодня|завтра|на сегодня|на завтра))"))
+        // «что у меня сегодня в календаре», «какие планы на завтра», «что записано на 15 декабря», «что у меня в пятницу»
+        if (CalendarDay.IsReadRequest(t, DateTime.Today))
         {
-            if (Regex.IsMatch(t, @"(следующ|ближайш)"))
+            if (Regex.IsMatch(t, @"(следующ\w* (событи|встреч)|ближайш)"))
                 return new AssistantReply(NextEventText());
-            await g.RefreshAsync();
-            DateTime day = Regex.IsMatch(t, @"послезавтра") ? DateTime.Today.AddDays(2) : Regex.IsMatch(t, @"завтра") ? DateTime.Today.AddDays(1) : DateTime.Today;
-            return new AssistantReply(g.Describe(day));
+            return new AssistantReply(await CalendarDayAsync(CalendarDay.Parse(t, DateTime.Today) ?? DateTime.Today));
         }
         if (Regex.IsMatch(t, @"^(какое |какая )?(следующ\w+|ближайш\w+) (событие|встреча)"))
             return new AssistantReply(NextEventText());
@@ -1074,6 +1072,28 @@ public sealed partial class AssistantService
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// Что в календаре в этот день — из того же источника, что виджет календаря Дока (Google или WCalendar,
+    /// Настройки дока → «Календарь»), за любой день: прошлый или будущий.
+    /// </summary>
+    private static async Task<string> CalendarDayAsync(DateTime day)
+    {
+        try
+        {
+            List<CapsulDock.Services.FeedEvent> events = await CapsulDock.Services.CalendarFeed.DayAsync(day);
+            return CalendarDay.Describe(day, events.Select(e => new CalendarDayItem(e.Title, e.Start, e.End, e.AllDay)), DateTime.Now);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return ex.Message;
+        }
+        catch (Exception ex)
+        {
+            App.LogError(new InvalidOperationException("Календарь не прочитался", ex));
+            return "Не получилось прочитать календарь, сэр: " + ex.Message;
+        }
     }
 
     // ---------- запись в календарь голосом («запиши в календарь …») ----------
@@ -1300,6 +1320,7 @@ public sealed partial class AssistantService
         "radio" => await RadioVoice.ToolAsync(args["action"]?.ToString() ?? "play", args["query"]?.ToString()),
         "program_files" => await ProgramFilesToolAsync(args),
         "add_task" => await AddTaskToolAsync(args),
+        "calendar" => await CalendarDayAsync(CalendarDay.FromArgument(args["date"]?.ToString() ?? args["day"]?.ToString(), DateTime.Today) ?? DateTime.Today),
         "calendar_add" => await CalendarAddToolAsync(args),
         "calendar_undo" => await CalendarUndoAsync(),
         "research" => StartResearch(args),
@@ -1411,13 +1432,14 @@ public sealed partial class AssistantService
     /// <summary>Выполнить инструмент по просьбе Gemini Live (в потоке интерфейса); музыка — с ожиданием и проверкой.</summary>
     public async Task<string> RunLiveToolAsync(string name, JsonObject args)
     {
-        string result = name is "play_music" or "open_app" or "find_files" or "program_files" or "youtube" or "radio" or "write_document" or "document" or "research" or "news" or "monitor" or "calendar_add" or "calendar_undo" or "show_card"
-            ? await RunToolAsync(name, args) : RunLiveTool(name, args);
+        // все инструменты — через общий RunToolAsync: раньше сюда шёл только список «долгих», и draw_image, add_task,
+        // инструменты плагинов из живого разговора и из ChatGPT отвечали «Нет такого инструмента»
+        string result = await RunLiveToolCoreAsync(name, args);
         App.LogVoice($"  Live → {name}({args.ToJsonString()}) = {result[..Math.Min(result.Length, 300)]}");
         return result;
     }
 
-    private string RunLiveTool(string name, JsonObject args)
+    private async Task<string> RunLiveToolCoreAsync(string name, JsonObject args)
     {
         if (name == "confirm_pending")
         {
@@ -1429,7 +1451,7 @@ public sealed partial class AssistantService
         }
         try
         {
-            return RunTool(name, args);
+            return await RunToolAsync(name, args);
         }
         catch (Exception ex)
         {
@@ -1665,7 +1687,9 @@ public sealed partial class AssistantService
             Fn("system_info", "Загрузка и температура процессора, видеокарты, память.", new JsonObject()),
             Fn("weather", "Текущая погода в городе пользователя.", new JsonObject()),
             Fn("device_battery", "Заряд беспроводных наушников, мыши и других устройств.", new JsonObject()),
-            Fn("calendar", "События Google Календаря пользователя на день.", new JsonObject { ["day"] = Enum("День", "today", "tomorrow") }),
+            Fn("calendar", $"Что записано в календаре пользователя на любой день — прошлый или будущий («что у меня в пятницу», «что записано на 15 декабря», «какие планы на завтра»). " +
+                $"Сегодня {DateTime.Today.ToString("dddd, yyyy-MM-dd", new CultureInfo("ru-RU"))}. Ответ инструмента перескажи.",
+                new JsonObject { ["date"] = Str("Дата yyyy-MM-dd; можно today или tomorrow") }),
             Fn("tasks", "Список невыполненных Google Задач пользователя.", new JsonObject()),
             Fn("calendar_add", $"Добавить событие в Google Календарь, когда пользователь говорит «запиши в календарь …». Сегодня {DateTime.Today.ToString("dddd, yyyy-MM-dd", new CultureInfo("ru-RU"))}. " +
                 "Даты местные, без часового пояса: start «yyyy-MM-dd» — на весь день (если время не названо), «yyyy-MM-ddTHH:mm» — со временем. Календарь не указывай, если пользователь его не назвал. Ответ инструмента перескажи дословно.",
@@ -1946,8 +1970,6 @@ public sealed partial class AssistantService
                 return WeatherText();
             case "device_battery":
                 return BatteryText("");
-            case "calendar":
-                return App.Google.Describe(S("day") == "tomorrow" ? DateTime.Today.AddDays(1) : DateTime.Today);
             case "tasks":
                 return App.Google.IsSignedIn
                     ? (App.Google.Tasks.Count == 0 ? "Задач нет" : string.Join("; ", App.Google.Tasks.Take(15).Select(x => x.Title + (x.Due is DateTime dd ? $" (срок {dd:dd.MM})" : ""))))
