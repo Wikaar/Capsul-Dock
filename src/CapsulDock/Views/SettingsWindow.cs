@@ -70,6 +70,24 @@ public sealed class SettingsWindow : GlassWindow
         gallery.Click += (_, _) => App.ShowWidgetGallery();
         p.Children.Add(gallery);
 
+        p.Children.Add(Section("Голосовой помощник"));
+        p.Children.Add(Hint("Микрофон, своё имя и пол помощника, язык ввода (русский или немецкий), долгая память, команды и плагины."));
+        var assistant = new Button
+        {
+            Content = "Голосовой помощник…",
+            Style = (Style)Application.Current.Resources["PillButton"],
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Margin = new Thickness(0, 8, 0, 0),
+        };
+        assistant.Click += (_, _) =>
+        {
+            if (WikarIsland.App.Started) AssistantSettingsWindow.ShowSingle();
+        };
+        p.Children.Add(assistant);
+
+        p.Children.Add(Section("Календарь"));
+        p.Children.Add(CalendarSettings());
+
         p.Children.Add(Section("Датчик температуры процессора"));
         p.Children.Add(SensorSettings());
 
@@ -208,6 +226,60 @@ public sealed class SettingsWindow : GlassWindow
     /// Помощник CapsulSensors: температуру Ryzen видно только с правами администратора и драйвером PawnIO,
     /// а сам Док от администратора запускать нельзя (перестанет работать перетаскивание файлов из Проводника).
     /// </summary>
+    /// <summary>Откуда виджет «Календарь» берёт события: Google или свой сервер WCalendar (только просмотр).</summary>
+    private static FrameworkElement CalendarSettings()
+    {
+        var box = new StackPanel();
+        box.Children.Add(Hint("Виджет «Календарь» показывает события WCalendar — месяц с отметками и ближайшие дела. Только просмотр: " +
+                              "записывать — в WCalendar или голосом («запиши в календарь …»)."));
+        var server = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        var status = new TextBlock { Style = (Style)Application.Current.Resources["Sub"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        void Status()
+        {
+            status.Text = App.Config.CalendarSource == "wcalendar"
+                ? (WCalendarClient.SignedIn ? $"Вход выполнен: {App.Config.WCalendarEmail} ({App.Config.WCalendarUrl})." : "Войдите в свой сервер WCalendar.")
+                : "События из Google — тех же календарей, что WCalendar видит при входе через Google. Вход — в настройках Капсулки, раздел Google.";
+            server.Visibility = App.Config.CalendarSource == "wcalendar" ? Visibility.Visible : Visibility.Collapsed;
+        }
+        box.Children.Add(UI.Row("Источник", UI.Choice(new[] { ("google", "Google (как в WCalendar)"), ("wcalendar", "Сервер WCalendar") },
+            App.Config.CalendarSource, v =>
+            {
+                App.Config.CalendarSource = v;
+                App.Config.Save();
+                Status();
+                CalendarFeed.Reload();
+            }), null));
+
+        var url = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.WCalendarUrl, Width = 220 };
+        var email = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.WCalendarEmail, Width = 220 };
+        PasswordBox password = UI.Password();
+        server.Children.Add(UI.Row("Адрес сервера", url, null));
+        server.Children.Add(UI.Row("Почта", email, null));
+        server.Children.Add(UI.Row("Пароль", password, null));
+        var buttons = new WrapPanel();
+        buttons.Children.Add(UI.Button("Войти", async () =>
+        {
+            status.Text = "Вхожу…";
+            string? err = await WCalendarClient.SignInAsync(url.Text, email.Text, password.Password);
+            password.Clear();
+            Status();
+            if (err != null) status.Text = err;
+            else CalendarFeed.Reload();
+        }, left: true));
+        buttons.Children.Add(UI.Button("Выйти", () =>
+        {
+            WCalendarClient.SignOut();
+            Status();
+            CalendarFeed.Reload();
+        }, left: true));
+        server.Children.Add(buttons);
+        server.Children.Add(Hint("Пароль не сохраняется: Док хранит только токен входа (зашифрованным для вашей учётной записи Windows)."));
+        box.Children.Add(server);
+        box.Children.Add(status);
+        Status();
+        return box;
+    }
+
     private static FrameworkElement SensorSettings()
     {
         var box = new StackPanel();

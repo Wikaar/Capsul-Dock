@@ -19,6 +19,7 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
     public DesktopWidgetConfig Config { get; }
     private IntPtr _hwnd;
     private bool _dragging;
+    private readonly FrameworkElement _sized;
 
     /// <summary>В виджете печатают (чат): окно держит фокус и не уходит вниз, пока не потеряет его.</summary>
     private bool _typing;
@@ -39,6 +40,8 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
         FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
         TextElement.SetForeground(this, (Brush)Application.Current.Resources["TextBrush"]);
 
+        // ручки размера: правый край — ширина, нижний — высота, угол — весь виджет (сохраняется в настройках)
+        _sized = WidgetSizer.Wrap((FrameworkElement)WidgetFactory.Build(config.Kind), config, () => Config.Locked, () => App.Config.Save(), 16);
         var card = new Border
         {
             Margin = new Thickness(14),
@@ -48,7 +51,7 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
             BorderBrush = (Brush)Application.Current.Resources["GlassBorderBrush"],
             BorderThickness = new Thickness(1),
             Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["SoftShadow"],
-            Child = WidgetFactory.Build(config.Kind),
+            Child = _sized,
         };
         Content = card;
         ContextMenu = Menu();
@@ -174,6 +177,11 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
             lockItem.Header = Config.Locked ? "Разрешить перемещение" : "Закрепить на месте";
         };
         menu.Items.Add(lockItem);
+        menu.Items.Add(DockWindow.Item("Обычный размер", () =>
+        {
+            WidgetSizer.Reset(_sized, Config);
+            App.Config.Save();
+        }));
         menu.Items.Add(DockWindow.Item("Добавить виджет…", App.ShowWidgetGallery));
         menu.Items.Add(new Separator());
         menu.Items.Add(DockWindow.Item("Убрать с рабочего стола", () => App.RemoveDesktopWidget(this)));

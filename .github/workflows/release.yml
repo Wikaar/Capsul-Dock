@@ -54,6 +54,14 @@ jobs:
       - name: Publish sensors helper (CapsulSensors.exe — датчик температуры с правами администратора)
         run: dotnet publish src/CapsulSensors/CapsulSensors.csproj -c Release -r win-x64 --self-contained true -o publish
 
+      - name: Sample plugin (пример DLL-плагина — plugin-samples\HelloPlugin)
+        shell: pwsh
+        run: |
+          dotnet build plugins/HelloPlugin/HelloPlugin.csproj -c Release -o plugin-out
+          New-Item -ItemType Directory -Force -Path publish/plugin-samples/HelloPlugin | Out-Null
+          Copy-Item plugin-out/HelloPlugin.dll publish/plugin-samples/HelloPlugin/
+          if (-not (Test-Path publish/CapsulDock.PluginApi.dll)) { throw 'CapsulDock.PluginApi.dll missing next to CapsulDock.exe' }
+
       - name: Check brain core (ролик и шейдер мозга в сборке)
         shell: pwsh
         run: |
@@ -105,12 +113,18 @@ jobs:
           New-Item -ItemType Directory -Force -Path publish/vosk | Out-Null
           Move-Item vosk-tmp/vosk-model-small-ru-0.22 publish/vosk/model
           Get-ChildItem publish/vosk/model
+          # немецкая модель — для языка ввода «Deutsch» (Настройки → Голосовой помощник)
+          Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-de-0.15.zip" -OutFile vosk-de.zip
+          Expand-Archive vosk-de.zip -DestinationPath vosk-de-tmp -Force
+          Move-Item vosk-de-tmp/vosk-model-small-de-0.15 publish/vosk/model-de
+          Get-ChildItem publish/vosk/model-de
 
       - name: Check voice model is in the package
         shell: pwsh
         run: |
           # без папки vosk\model Капсула в Доке не слышит микрофон
           if (-not (Test-Path publish/vosk/model/am/final.mdl)) { throw "Vosk model missing in publish/vosk/model" }
+          if (-not (Test-Path publish/vosk/model-de/am/final.mdl)) { throw "Vosk German model missing in publish/vosk/model-de" }
 
       - name: Zip
         shell: pwsh

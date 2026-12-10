@@ -17,12 +17,23 @@ public sealed class CapsScreenConfig
 }
 
 /// <summary>Виджет на Капс-экране. X/Y — левый верхний угол в долях экрана (0…1).</summary>
-public sealed class CapsWidgetPlacement
+/// <summary>Размер виджета: ширина и высота содержимого (0 — как задумано) и масштаб целиком (по диагонали).</summary>
+public interface IWidgetSize
+{
+    double Width { get; set; }
+    double Height { get; set; }
+    double Scale { get; set; }
+}
+
+public sealed class CapsWidgetPlacement : IWidgetSize
 {
     public string Kind { get; set; } = "";
     public double X { get; set; }
     public double Y { get; set; }
     public bool Locked { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public double Scale { get; set; } = 1;
 }
 
 /// <summary>Раскладка виджетов Капс-экрана — чистая логика без WPF.</summary>

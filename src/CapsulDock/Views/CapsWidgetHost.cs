@@ -109,6 +109,8 @@ public sealed class CapsWidgetHost
             return;
         }
         content.Effect = SkyGlow();
+        // ручки размера (правый край, низ, угол) — у незакреплённого виджета под мышью
+        FrameworkElement sized = WidgetSizer.Wrap((FrameworkElement)content, p, () => p.Locked, () => App.Config.Save(), 16);
         var card = new Border
         {
             Padding = new Thickness(18),
@@ -117,7 +119,7 @@ public sealed class CapsWidgetHost
             Background = Brushes.Transparent,
             BorderBrush = Brushes.Transparent,
             BorderThickness = new Thickness(1),
-            Child = content,
+            Child = sized,
             Tag = p,
         };
         Hook(card, p);
@@ -157,6 +159,11 @@ public sealed class CapsWidgetHost
             menu.Items.Add(new Separator());
         }
         menu.Items.Add(lockItem);
+        menu.Items.Add(DockWindow.Item("Обычный размер", () =>
+        {
+            if (_cards.TryGetValue(p, out Border? c) && c.Child is FrameworkElement f) WidgetSizer.Reset(f, p);
+            App.Config.Save();
+        }));
         menu.Items.Add(new Separator());
         menu.Items.Add(DockWindow.Item("Убрать", () => Remove(p)));
         return menu;

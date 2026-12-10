@@ -132,6 +132,14 @@ public sealed class AppSettings
     public bool MemoryEnabled { get; set; } = true;     // помнить о пользователе и подсказывать это мозгу
     public bool MemoryAuto { get; set; } = true;        // после разговора Groq сам выбирает факты во «Входящие»
     public bool MemoryAsk { get; set; } = true;         // важное переспрашивать голосом «запомнить, что …?»
+    public bool MemoryDirect { get; set; } = true;      // найденные факты — сразу в «Память», без «Входящих» и без переспроса
+
+    // голосовой помощник: своё имя (оно же слово-активатор), пол, язык ввода, микрофон
+    public string AssistantName { get; set; } = "";       // пусто — «Капсулка»
+    public bool AssistantKeepBuiltInName { get; set; } = true; // откликаться и на «Капсулка»
+    public string AssistantGender { get; set; } = "";     // "" — как в файле личности, male, female
+    public string InputLanguage { get; set; } = "ru";     // ru или de: на каком языке говорят с помощником
+    public bool MicMuted { get; set; }                    // микрофон выключен: помощник не слушает, пока не включат
 
     // голосовой помощник «Капсулка»
     public bool VoiceEnabled { get; set; }

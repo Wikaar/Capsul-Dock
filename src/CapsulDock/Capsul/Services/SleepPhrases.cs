@@ -17,14 +17,12 @@ public static class SleepPhrases
 
     private static readonly Regex ComputerWords = new(@"(?<!\w)(?:компьютер\w*|комп|пк|спящ\w*|гибернац\w*)(?!\w)", Opt);
 
-    private static readonly Regex Name = new(@"^(?:к[ао][пб] ?сул\w*|капс)(?: |$)|(?: |^)(?:к[ао][пб] ?сул\w*|капс)$", Opt);
-
     /// <summary>Нижний регистр, без знаков препинания и имени Капса в начале или в конце: «Засыпай, Капсулка!» → «засыпай».</summary>
     public static string Normalize(string? t)
     {
         string s = Regex.Replace((t ?? "").ToLowerInvariant().Replace('ё', 'е'), @"[,.!?:;\-—«»""]", " ");
         s = Regex.Replace(s, @"\s+", " ").Trim();
-        return Name.Replace(s, "").Trim();
+        return AssistantName.EdgeName.Replace(s, "").Trim(); // имя помощника (своё или «Капсулка»)
     }
 
     public static bool IsAssistantSleep(string t) => Assistant.IsMatch(Normalize(t));
