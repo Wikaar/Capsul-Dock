@@ -444,6 +444,18 @@ public partial class App : Application
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add("Launchpad", null, (_, _) => ToggleLaunchpad());
         menu.Items.Add("Настройки", null, (_, _) => ShowSettings());
+        // микрофон помощника — выключить/включить из трея
+        var mic = new WF.ToolStripMenuItem("Выключить микрофон");
+        mic.Click += (_, _) =>
+        {
+            if (WikarIsland.App.Started) WikarIsland.App.Voice.SetMuted(!WikarIsland.App.Settings.MicMuted);
+        };
+        menu.Opening += (_, _) =>
+        {
+            mic.Enabled = WikarIsland.App.Started;
+            mic.Text = WikarIsland.App.Started && WikarIsland.App.Settings.MicMuted ? "Включить микрофон" : "Выключить микрофон";
+        };
+        menu.Items.Add(mic);
         menu.Items.Add(new WF.ToolStripSeparator());
         WikarIsland.App.AddTrayItems(menu);
         menu.Items.Add(new WF.ToolStripSeparator());
@@ -463,6 +475,7 @@ public partial class App : Application
 
     public static void Quit()
     {
+        try { PluginHost.StopAll(); } catch (Exception ex) { Log.Error(ex); }
         try { WikarIsland.App.Shutdown(); } catch (Exception ex) { Log.Error(ex); }
         RestoreTaskbar();
         foreach (DockWindow d in Docks) d.ReleaseAppBar();

@@ -3,6 +3,7 @@ using Xunit;
 
 namespace CapsulDock.Tests;
 
+[Collection("AssistantName")]
 public class SleepPhrasesTests
 {
     [Theory]
@@ -34,6 +35,7 @@ public class SleepPhrasesTests
     public void ComputerSleep_NotForAssistantPhrases(string t) => Assert.False(SleepPhrases.IsComputerSleep(t));
 }
 
+[Collection("AssistantName")]
 public class SleepPhrasesReviewTests
 {
     [Theory]

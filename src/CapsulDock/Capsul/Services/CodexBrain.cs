@@ -485,7 +485,8 @@ public static class CodexBrain
     /// Задать вопрос. Текст ответа идёт в <paramref name="onDelta"/> кусками, как пишет модель, — голос начинает сразу.
     /// Диалог продолжается в той же ветке, пока разговор не прервался на 5 минут или не сменили модель или доступ.
     /// </summary>
-    public static async Task<string> AskAsync(string text, Func<string> instructions, Action<string>? onDelta, CancellationToken token)
+    public static async Task<string> AskAsync(string text, Func<string> instructions, Action<string>? onDelta, CancellationToken token,
+        IReadOnlyList<string>? images = null, Action<JsonObject>? onItem = null)
     {
         await TurnLock.WaitAsync(token);
         try
@@ -528,6 +529,9 @@ public static class CodexBrain
                         streamed.Append(piece);
                         onDelta?.Invoke(piece);
                         break;
+                    case "item/completed" when onItem != null && p["item"] is JsonObject { } any && any["type"]?.ToString() != "agentMessage":
+                        onItem(any); // картинки, файлы и прочее, что Codex сделал за ход (генерация изображения)
+                        break;
                     case "item/completed" when p["item"] is JsonObject { } item && item["type"]?.ToString() == "agentMessage":
                         string full = item["text"]?.ToString() ?? "";
                         if (full.Length > 0)
@@ -557,12 +561,16 @@ public static class CodexBrain
                     ["threadId"] = threadId,
                     ["input"] = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = input } },
                 };
+                // прикреплённые картинки — Codex передаёт их модели как изображения
+                if (images != null && turn["input"] is JsonArray inputs)
+                    foreach (string path in images)
+                        inputs.Add(new JsonObject { ["type"] = "localImage", ["path"] = path });
                 if (s.CodexEffort.Length > 0) turn["effort"] = s.CodexEffort;
                 JsonNode? started = await RequestAsync("turn/start", turn, TimeSpan.FromSeconds(30), token);
                 turnId = started?["turn"]?["id"]?.ToString();
 
                 using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-                cts.CancelAfter(TimeSpan.FromMinutes(s.CodexFullAccess ? 5 : 2));
+                cts.CancelAfter(TimeSpan.FromMinutes(s.CodexFullAccess || onItem != null ? 5 : 2)); // картинка рисуется дольше ответа
                 string? status;
                 using (cts.Token.Register(() => finished.TrySetCanceled()))
                 {

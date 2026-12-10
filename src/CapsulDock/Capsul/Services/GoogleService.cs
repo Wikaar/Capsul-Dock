@@ -316,6 +316,46 @@ public sealed class GoogleService
         return result.OrderBy(e => e.AllDay ? e.Start.Date : e.Start).ThenBy(e => e.AllDay ? 0 : 1).ToList();
     }
 
+    /// <summary>
+    /// События всех видимых календарей за период — для виджета календаря Дока (месяц целиком, с прошедшими).
+    /// Это те же календари, что видит WCalendar при входе через Google.
+    /// </summary>
+    public async Task<List<CalendarEvent>> RangeAsync(DateTime from, DateTime to)
+    {
+        var result = new List<CalendarEvent>();
+        JsonNode? cals = await SendAsync(HttpMethod.Get, "https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=reader");
+        var calendars = (cals?["items"] as JsonArray ?? new JsonArray())
+            .Where(c => c?["selected"]?.GetValue<bool>() == true || c?["primary"]?.GetValue<bool>() == true)
+            .Select(c => (id: c!["id"]!.ToString(), name: c["summaryOverride"]?.ToString() ?? c["summary"]?.ToString() ?? ""))
+            .Take(12).ToList();
+        string min = Uri.EscapeDataString(from.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
+        string max = Uri.EscapeDataString(to.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
+        foreach ((string id, string name) in calendars)
+        {
+            JsonNode? list;
+            try
+            {
+                list = await SendAsync(HttpMethod.Get, "https://www.googleapis.com/calendar/v3/calendars/" + Uri.EscapeDataString(id) +
+                    $"/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin={min}&timeMax={max}");
+            }
+            catch (InvalidOperationException) when (calendars.Count > 1)
+            {
+                continue;
+            }
+            foreach (JsonNode? e in list?["items"] as JsonArray ?? new JsonArray())
+            {
+                if (e == null || e["status"]?.ToString() == "cancelled") continue;
+                (DateTime start, bool allDay) = ParseTime(e["start"]);
+                (DateTime end, _) = ParseTime(e["end"]);
+                if (start == default) continue;
+                if (end == default) end = start.AddHours(1);
+                string title = e["summary"]?.ToString() is { Length: > 0 } t ? t : "(без названия)";
+                result.Add(new CalendarEvent(e["id"]?.ToString() ?? title + start, title, start, end, allDay, name, e["location"]?.ToString()));
+            }
+        }
+        return result;
+    }
+
     private static (DateTime, bool allDay) ParseTime(JsonNode? n)
     {
         if (n?["dateTime"]?.ToString() is { Length: > 0 } dt && DateTimeOffset.TryParse(dt, CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTimeOffset o))

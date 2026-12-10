@@ -45,13 +45,22 @@ internal sealed class DockEyes : Border
             App.LastEyes = this;
             WikarIsland.App.Panel.ShowTab("settings", activate: true);
         };
+        // микрофон помощника: выключить — он перестаёт слушать слово-активатор
+        var mic = new MenuItem();
+        mic.Click += (_, _) => WikarIsland.App.Voice.SetMuted(!WikarIsland.App.Settings.MicMuted);
+        var assistant = new MenuItem { Header = "Голосовой помощник…" };
+        assistant.Click += (_, _) => AssistantSettingsWindow.ShowSingle();
         var menu = new ContextMenu();
+        menu.Items.Add(mic);
+        menu.Items.Add(new Separator());
         menu.Items.Add(core);
+        menu.Items.Add(assistant);
         menu.Items.Add(settings);
         menu.Opened += (_, _) =>
         {
             bool ready = WikarIsland.App.Started;
-            core.IsEnabled = settings.IsEnabled = ready;
+            core.IsEnabled = settings.IsEnabled = mic.IsEnabled = assistant.IsEnabled = ready;
+            mic.Header = ready && WikarIsland.App.Settings.MicMuted ? "Включить микрофон" : "Выключить микрофон";
             core.Header = WikarIsland.Views.NeuralCoreWindow.IsOpen ? "Закрыть Neural Core" : "Neural Core (Капсуль)";
         };
         ContextMenu = menu;

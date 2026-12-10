@@ -34,7 +34,7 @@ public sealed class DockPlacement
 }
 
 /// <summary>Виджет на рабочем столе: вид и положение (в физических пикселях экрана).</summary>
-public sealed class DesktopWidgetConfig
+public sealed class DesktopWidgetConfig : IWidgetSize
 {
     /// <summary>clock, calendar, weather, music, system.</summary>
     public string Kind { get; set; } = "clock";
@@ -42,6 +42,10 @@ public sealed class DesktopWidgetConfig
     public int Y { get; set; }
     /// <summary>Положение закреплено — перетаскивание выключено.</summary>
     public bool Locked { get; set; }
+    /// <summary>Свой размер: ширина и высота (0 — как задумано), масштаб целиком.</summary>
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public double Scale { get; set; } = 1;
 }
 
 /// <summary>Все настройки дока. Хранятся в %AppData%\CapsulDock\config.json.</summary>
@@ -86,6 +90,14 @@ public sealed class DockConfig
     public bool AutoStart { get; set; }
 
     public List<DesktopWidgetConfig> DesktopWidgets { get; set; } = new();
+    /// <summary>Выключенные DLL-плагины (их Id).</summary>
+    public List<string> DisabledPlugins { get; set; } = new();
+    /// <summary>Календарь в виджете: google — события Google (как в WCalendar со входом Google), wcalendar — свой сервер WCalendar.</summary>
+    public string CalendarSource { get; set; } = "google";
+    public string WCalendarUrl { get; set; } = "https://calendar.wikar.org";
+    public string WCalendarEmail { get; set; } = "";
+    /// <summary>Токен обновления WCalendar, зашифрованный DPAPI текущего пользователя.</summary>
+    public string WCalendarRefreshProtected { get; set; } = "";
     /// <summary>Капс-экран: полноэкранный режим Капсуля на выбранном мониторе.</summary>
     public CapsScreenConfig CapsScreen { get; set; } = new();
     /// <summary>Открытый раздел Launchpad: apps или games.</summary>

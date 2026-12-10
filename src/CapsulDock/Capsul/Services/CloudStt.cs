@@ -49,7 +49,7 @@ public static class CloudStt
             file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
             form.Add(file, "file", "command.wav");
             form.Add(new StringContent(Model), "model");
-            form.Add(new StringContent("ru"), "language");
+            form.Add(new StringContent(AssistantIdentity.InputLanguage), "language"); // ru или de — из настроек помощника
             form.Add(new StringContent("0"), "temperature");
             form.Add(new StringContent("json"), "response_format");
             form.Add(new StringContent(Prompt()), "prompt");
@@ -68,7 +68,7 @@ public static class CloudStt
             if (text.Length == 0) return null;
             string lower = text.ToLowerInvariant();
             if (Hallucinations.Any(h => lower.Contains(h, StringComparison.Ordinal))) return null;
-            if (lower.Contains("названия:", StringComparison.Ordinal)) return null; // повторил подсказку вместо речи
+            if (lower.Contains("названия:", StringComparison.Ordinal) || lower.Contains("namen:", StringComparison.Ordinal)) return null; // повторил подсказку вместо речи
             return text;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !token.IsCancellationRequested)
@@ -81,7 +81,7 @@ public static class CloudStt
     /// <summary>Подсказка словаря: имя помощника и названия игр и программ этого компьютера (до ~200 токенов).</summary>
     private static string Prompt()
     {
-        var sb = new StringBuilder("Капсулка. Названия: Discord, Telegram, Steam, YouTube, ");
+        var sb = new StringBuilder(AssistantName.Name + (AssistantIdentity.German ? ". Namen: " : ". Названия: ") + "Discord, Telegram, Steam, YouTube, ");
         try
         {
             foreach (string name in AppIndex.Entries.Where(e => e.Kind != "Пуск").Select(e => e.Name)

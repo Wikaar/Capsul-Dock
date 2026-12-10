@@ -250,7 +250,11 @@ public static class LongMemory
         string known = sb.ToString().TrimEnd(' ', ';');
         return recent + (known.Length > 0 ? $"Ты помнишь о пользователе: {known}. Учитывай это, когда к месту, но не перечисляй без просьбы. " : "") +
                "Долгая память: «запомни …» — remember, «забудь …» — forget, «что ты обо мне помнишь» — recall. " +
-               "Сам без просьбы remember не вызывай. Пароли, ключи и номера карт не запоминай.";
+               (App.Settings.MemoryDirect
+                   ? "Если пользователь сам рассказал о себе что-то устойчивое (имя, семья, работа, привычки, вкусы, планы) — сразу вызови remember, " +
+                     "не переспрашивая и не спрашивая разрешения; вслух об этом не докладывай. "
+                   : "Сам без просьбы remember не вызывай. ") +
+               "Пароли, ключи и номера карт не запоминай.";
     }
 
     // ---------- разговор для разбора ----------
@@ -381,12 +385,14 @@ public static class LongMemory
         {
             string fact = Clean(raw);
             if (fact.Length < 3 || IsSecret(fact) || Known(fact)) continue;
-            Append(InboxFile, InboxHeader, fact);
+            // без «запомни» и без переспроса: найденное сразу в «Память» (так решено для Дока); иначе — во «Входящие»
+            if (App.Settings.MemoryDirect) Append(MainFile, MainHeader, fact);
+            else Append(InboxFile, InboxHeader, fact);
             added++;
-            if (important && App.Settings.MemoryAsk && !fromQueue)
+            if (important && App.Settings.MemoryAsk && !App.Settings.MemoryDirect && !fromQueue)
                 lock (TalkLock) _toAsk.Add((fact, DateTime.Now));
         }
-        App.LogVoice($"  память: разобрал разговор — новых фактов во «Входящих»: {added}");
+        App.LogVoice($"  память: разобрал разговор — новых фактов {(App.Settings.MemoryDirect ? "в «Памяти»" : "во «Входящих»")}: {added}");
         return true;
     }
 

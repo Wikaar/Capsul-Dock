@@ -189,7 +189,7 @@ public sealed partial class AssistantService
         string text = Regex.Replace(spoken.ToLowerInvariant().Replace('ё', 'е'), @"[^\w\s:,.\-]", " ").Trim();
         text = Regex.Replace(text, @"\s+", " ");
         // имя помощника в начале (Капсулка, Капсуль, Капсула, Капс, Capsule) и точки по краям — не часть команды
-        text = Regex.Replace(text, @"^(?:к[ао][пб]\s?сул\w*|капс|capsul\w*|kapsul\w*|kapsel\w*)[\s,.:!\-]*", "");
+        text = AssistantName.LeadingName.Replace(text, "");
         text = text.Trim('.', ',', ' ', ':', '-', '!');
         text = FixMishearing(text);
         if (text.Length == 0) return new AssistantReply("");
@@ -211,21 +211,51 @@ public sealed partial class AssistantService
 
         App.LogVoice($"Команда: «{spoken}»");
 
-        if (ChatSwitch(text) is { } chat)
+        // свои команды и свои фразы для встроенных (Настройки → Голосовой помощник → Команды) — раньше всего остального
+        if (await CustomCommands.TryHandleAsync(text, this, speak) is { } custom)
+        {
+            App.LogVoice($"  своя команда → «{custom.Text}»");
+            return custom;
+        }
+
+        // команды DLL-плагинов
+        if (await CapsulDock.Services.PluginHost.TryHandleAsync(text) is { } plugin)
+        {
+            App.LogVoice($"  плагин → «{plugin}»");
+            if (plugin.Length == 0 && App.Settings.VoiceAcknowledge) return new AssistantReply(Ack(), Silent: true);
+            return new AssistantReply(plugin, Silent: true);
+        }
+
+        // «выключи микрофон» — помощник перестаёт слушать (включить — кнопкой в меню глаз, в чате или горячей клавишей)
+        if (Regex.IsMatch(text, @"^(?:выключи|отключи|заглуши)\s+(?:свой\s+)?микрофон$|^(?:mikrofon\s+(?:aus|stumm)|schalte\s+(?:das\s+)?mikrofon\s+aus)$"))
+        {
+            App.Voice.SetMuted(true);
+            return new AssistantReply("Микрофон выключен, сэр. Включить — кнопкой в меню глаз, в чате или горячей клавишей.", Silent: true);
+        }
+
+        // «нарисуй …» — ChatGPT рисует в фоне, картинка придёт в чат
+        if (CustomCommands.GroupEnabled("draw") && ImageRequest(text) is { } draw)
+        {
+            if (!CanDraw) return new AssistantReply(NeedChatGptForImages, Silent: true);
+            CapsulDock.Views.ChatPanel.DrawFromVoice(draw);
+            return new AssistantReply("Рисую, сэр. Картинка появится в чате.", Silent: true);
+        }
+
+        if (CustomCommands.GroupEnabled("chat") && ChatSwitch(text) is { } chat)
         {
             App.LogVoice($"  режим беседы: {(ChatMode ? "вкл" : "выкл")}");
             return chat;
         }
 
         // музыка — до быстрых команд и с проверкой: говорим «играет …» только если медиапульт Windows это подтверждает
-        if (ParseMusic(text) is { } music)
+        if (CustomCommands.GroupEnabled("music") && ParseMusic(text) is { } music)
         {
             AppAutomation.MusicResult r = await AppAutomation.PlayMusicAsync(music.service, music.query);
             return new AssistantReply(r.Playing ? r.Message + " Приятного прослушивания, сэр." : "Не получилось, сэр: " + r.Message, Silent: true);
         }
 
         // видео YouTube: «включи на ютубе …», «следующее видео», «перемотай на 5:30», «на весь экран»
-        if (await VideoControl.TryHandleAsync(text) is { } video)
+        if (CustomCommands.GroupEnabled("video") && await VideoControl.TryHandleAsync(text) is { } video)
         {
             App.LogVoice($"  видео → «{video}»");
             if (video.Length == 0 && App.Settings.VoiceAcknowledge) return new AssistantReply(Ack(), Silent: true);
@@ -233,34 +263,34 @@ public sealed partial class AssistantService
         }
 
         // интернет-радио: «включи радио Европа Плюс», «следующая станция», «выключи радио»
-        if (await RadioVoice.TryHandleAsync(text) is { } radio)
+        if (CustomCommands.GroupEnabled("radio") && await RadioVoice.TryHandleAsync(text) is { } radio)
         {
             App.LogVoice($"  радио → «{radio}»");
             if (radio.Length == 0 && App.Settings.VoiceAcknowledge) return new AssistantReply(Ack(), Silent: true);
             return new AssistantReply(radio, Silent: true);
         }
 
-        if (SteamVoice.TryHandle(text) is { } steamReply)
+        if (CustomCommands.GroupEnabled("steam") && SteamVoice.TryHandle(text) is { } steamReply)
         {
             App.LogVoice($"  Steam → «{steamReply}»");
             return new AssistantReply(steamReply);
         }
 
-        if (await GoogleCommandAsync(text) is { } google)
+        if (CustomCommands.GroupEnabled("google") && await GoogleCommandAsync(text) is { } google)
         {
             App.LogVoice($"  Google → «{google.Text}»");
             return google;
         }
 
         // «запиши в календарь …» — сразу мозгу (инструмент calendar_add), мимо заметок и быстрых команд
-        if (CalendarWrite.IsWriteRequest(text))
+        if (CustomCommands.GroupEnabled("calendar") && CalendarWrite.IsWriteRequest(text))
         {
             App.LogVoice("  календарь → мозг");
             if (AiConfigured) return await AskAiAsync(spoken, speak);
             return new AssistantReply("Запись в календарь работает через мозг Капсулки, сэр. Подключите его в настройках.");
         }
 
-        if (await FileCommandAsync(text) is { } files)
+        if (CustomCommands.GroupEnabled("files") && await FileCommandAsync(text) is { } files)
         {
             App.LogVoice($"  файлы → «{files.Text}»");
             return files;
@@ -312,6 +342,8 @@ public sealed partial class AssistantService
         }
         if (Regex.IsMatch(t, @"^(привет|здравствуй|добрый (день|вечер)|доброе утро)\b") && t.Split(' ').Length <= 3)
             return new AssistantReply(Greeting());
+        // «стоп», «засыпай», «спасибо» работают всегда; остальные быстрые команды можно выключить в «Командах помощника»
+        if (!CustomCommands.GroupEnabled("quick")) return null;
 
         // --- время, дата, погода, железо ---
         if (Regex.IsMatch(t, @"(который час|сколько (сейчас )?времени|сколько время)"))
@@ -1249,6 +1281,15 @@ public sealed partial class AssistantService
         return "Открыта папка: " + path;
     }
 
+    /// <summary>Рисование — в фоне (минута-две), картинка придёт в чат; мозгу сразу отвечаем, что начали.</summary>
+    private static string DrawTool(string what)
+    {
+        if (what.Trim().Length < 2) return "Не сказано, что рисовать — переспроси";
+        if (!CanDraw) return NeedChatGptForImages;
+        CapsulDock.Views.ChatPanel.DrawFromVoice(what.Trim());
+        return "Начал рисовать, картинка появится в чате Дока через минуту-две";
+    }
+
     /// <summary>Инструменты, которые ждут результата: музыка и запуск программы (ждём окно, чтобы следующий шаг его нашёл).</summary>
     private async Task<string> RunToolAsync(string name, JsonObject args) => name switch
     {
@@ -1267,6 +1308,8 @@ public sealed partial class AssistantService
         "monitor" => await MonitorToolAsync(args),
         "write_document" => OfficeDocs.Write(args["title"]?.ToString() ?? "", args["text"]?.ToString() ?? ""),
         "document" => await OfficeDocs.ActionAsync(args["action"]?.ToString() ?? "open"),
+        "draw_image" => DrawTool(args["what"]?.ToString() ?? ""),
+        _ when CapsulDock.Services.PluginHost.HasTool(name) => await CapsulDock.Services.PluginHost.RunToolAsync(name, args),
         _ => RunTool(name, args),
     };
 
@@ -1357,8 +1400,8 @@ public sealed partial class AssistantService
     public static string LiveSystemPrompt() =>
         SystemPrompt() + " " +
         "Это живой голосовой разговор: слушаешь и отвечаешь голосом в реальном времени. Всегда говори по-русски, " +
-        "английские названия произноси по-английски. " + Personality.LiveVoice + " " +
-        "К тебе обращаются по имени «Капсулка» — это ты; само имя не повторяй. " +
+        "английские названия произноси по-английски. " + AssistantIdentity.InputLanguageRule() + Personality.LiveVoice + " " +
+        $"К тебе обращаются по имени «{AssistantName.Name}» — это ты; само имя не повторяй. " +
         "Команды на компьютере выполняй инструментами сразу и докладывай одной короткой фразой. " +
         "Если инструмент просит подтверждение — спроси, и только после «да» вызови confirm_pending. " +
         "Новости за период пересказывай через инструмент news, а не открывая сайты. " +
@@ -1403,7 +1446,7 @@ public sealed partial class AssistantService
         // коротко: бесплатный Groq считает токены в минуту, длинные списки съедали лимит за пару команд
         string games = string.Join(", ", AppIndex.GameNames.Take(40));
         return
-            "Ты — Капсулка, голосовой ассистент на Windows-компьютере пользователя. " +
+            AssistantIdentity.PromptIntro() +
             // характер, тон и длина ответов — из файла личности (personality.md), правится пользователем
             Personality.Character + " " + Personality.Liveliness + " " +
             (ChatMode ? Personality.ChatRule : Personality.ShortRule) + " " +
@@ -1468,7 +1511,7 @@ public sealed partial class AssistantService
             ["type"] = "string", ["description"] = d, ["enum"] = new JsonArray(values.Select(v => (JsonNode)v).ToArray()),
         };
 
-        return new JsonArray
+        var list = new JsonArray
         {
             Fn("chat_mode", "Режим беседы. on=true — пользователь просит рассказать подробнее, поболтать, поговорить: дальше отвечай развёрнуто. " +
                 "on=false — просит короче или «хватит болтать»: снова кратко.",
@@ -1608,8 +1651,11 @@ public sealed partial class AssistantService
                     ["date"] = Str("Только для разового: ГГГГ-ММ-ДД, today или tomorrow («завтра в 9 скажи …»)"),
                     ["what"] = Str("Для remove: ключевые слова или all"),
                 }, "action"),
-            Fn("remember", "Долгая память: запомнить факт о пользователе по его просьбе («запомни, что я люблю джаз»). " +
-                    "Коротко, от третьего лица: «любит джаз», «дочь зовут Олеся». Сам без просьбы не вызывай.",
+            Fn("remember", "Долгая память: запомнить факт о пользователе («запомни, что я люблю джаз»). " +
+                    "Коротко, от третьего лица: «любит джаз», «дочь зовут Олеся». " +
+                    (App.Settings.MemoryDirect
+                        ? "Вызывай и сам, без просьбы и без переспроса, когда пользователь рассказал о себе что-то устойчивое."
+                        : "Сам без просьбы не вызывай."),
                 new JsonObject { ["fact"] = Str("Факт") }, "fact"),
             Fn("forget", "Долгая память: забыть факт по просьбе («забудь, что я живу в Шверине»).",
                 new JsonObject { ["what"] = Str("Что забыть — ключевые слова") }, "what"),
@@ -1657,7 +1703,18 @@ public sealed partial class AssistantService
                 new JsonObject { ["title"] = Str("Короткое название по-русски, для имени файла"), ["text"] = Str("Полный текст; строки через \\n, пустая строка — отступ") }, "title", "text"),
             Fn("document", "Последний документ Капсулы: print — распечатать, pdf — сохранить в PDF, open — открыть, folder — показать папку.",
                 new JsonObject { ["action"] = Enum("Действие", "print", "pdf", "open", "folder") }, "action"),
+            Fn("draw_image", "Нарисовать картинку по описанию («нарисуй кота в шляпе», «сгенерируй обои с горами»). Рисует ChatGPT, " +
+                    "картинка появится в чате Дока и сохранится в «Изображения\\Капсула». Скажи коротко, что рисуешь.",
+                new JsonObject { ["what"] = Str("Что нарисовать — подробное описание") }, "what"),
         };
+        // инструменты DLL-плагинов — мозг вызывает их так же, как свои
+        foreach (CapsulDock.Services.PluginTool t in CapsulDock.Services.PluginHost.Tools)
+        {
+            var props = new JsonObject();
+            foreach ((string key, string desc) in t.Parameters) props[key] = Str(desc);
+            list.Add(Fn(t.Name, t.Description, props, t.Parameters.Keys.ToArray()));
+        }
+        return list;
     }
 
     private string RunTool(string name, JsonObject args)

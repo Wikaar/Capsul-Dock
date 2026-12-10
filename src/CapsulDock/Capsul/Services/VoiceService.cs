@@ -96,12 +96,41 @@ public sealed partial class VoiceService : IDisposable
 
     public event Action? Changed;
 
-    public static string ModelPath => Path.Combine(AppContext.BaseDirectory, "vosk", "model");
+    /// <summary>Офлайн-модель Vosk для выбранного языка ввода: vosk\model — русская, vosk\model-de — немецкая.</summary>
+    public static string ModelPath
+    {
+        get
+        {
+            string ru = Path.Combine(AppContext.BaseDirectory, "vosk", "model");
+            if (AssistantIdentity.German)
+            {
+                string de = Path.Combine(AppContext.BaseDirectory, "vosk", "model-de");
+                if (Directory.Exists(de)) return de;
+            }
+            return ru;
+        }
+    }
+
     public static bool ModelAvailable => Directory.Exists(ModelPath);
 
-    // Капсулка, Капсуль, Капсула, Капс; Whisper иногда пишет по-английски — Capsule, Kapsulka, Kapsel
-    [GeneratedRegex(@"к[ао][пб]\s?сул\w*|\bкапс\b|\bcapsul\w*|\bkapsul\w*|\bkapsel\w*", RegexOptions.IgnoreCase)]
-    private static partial Regex WakeWord();
+    /// <summary>Немецкая модель есть в сборке.</summary>
+    public static bool GermanModelAvailable => Directory.Exists(Path.Combine(AppContext.BaseDirectory, "vosk", "model-de"));
+
+    private string? _modelPathLoaded;
+
+    /// <summary>Сменили язык ввода — перезапустить слух с моделью этого языка.</summary>
+    public void ReloadLanguage()
+    {
+        bool wasOn = State != VoiceState.Off;
+        Stop();
+        _model?.Dispose();
+        _model = null;
+        _modelPathLoaded = null;
+        if (wasOn) Start();
+    }
+
+    // имя помощника — слово-активатор: своё из настроек или Капсулка, Капсуль, Капсула, Капс (Capsule, Kapsel)
+    private static Regex WakeWord() => AssistantName.Wake;
 
     // перебить говорящую Капсулку: имя или «стоп», «хватит», «замолчи»
     [GeneratedRegex(@"\b(?:стоп|хватит|замолчи|замолчите)\b", RegexOptions.IgnoreCase)]
@@ -128,7 +157,14 @@ public sealed partial class VoiceService : IDisposable
             try
             {
                 Vosk.Vosk.SetLogLevel(-1);
-                _model ??= new Model(ModelPath); // 1–2 секунды
+                string path = ModelPath;
+                if (_model != null && _modelPathLoaded != path)
+                {
+                    _model.Dispose(); // язык поменяли — модель другого языка
+                    _model = null;
+                }
+                _model ??= new Model(path); // 1–2 секунды
+                _modelPathLoaded = path;
                 lock (_lock)
                 {
                     _recognizer = new VoskRecognizer(_model, SampleRate);
@@ -185,6 +221,7 @@ public sealed partial class VoiceService : IDisposable
     public void ListenNow()
     {
         if (State == VoiceState.Off) return;
+        if (Muted) SetMuted(false); // горячая клавиша включает выключенный микрофон
         if (_liveMode)
         {
             _live?.StopSpeaking();
@@ -422,8 +459,35 @@ public sealed partial class VoiceService : IDisposable
         }
     }
 
+    /// <summary>Микрофон выключен кнопкой: звук не распознаётся и никуда не уходит, пока не включат обратно.</summary>
+    public bool Muted => App.Settings.MicMuted;
+
+    /// <summary>Выключить или включить микрофон (кнопка в меню глаз, трее, чате; «выключи микрофон» голосом).</summary>
+    public void SetMuted(bool muted)
+    {
+        if (App.Settings.MicMuted == muted) return;
+        App.Settings.MicMuted = muted;
+        App.Settings.Save();
+        App.LogVoice(muted ? "Микрофон выключен" : "Микрофон включён");
+        if (muted)
+        {
+            EndLive(silent: true);
+            _command = false;
+            _heardSomething = false;
+            ResetRecognizer();
+            MicLevel = 0;
+            if (State is VoiceState.Listening) Set(VoiceState.Waiting, "");
+        }
+        Changed?.Invoke();
+    }
+
     private void OnAudio(byte[] data, int count)
     {
+        if (App.Settings.MicMuted)
+        {
+            MicLevel = 0; // выключен: звук не распознаём и не отправляем
+            return;
+        }
         BufferedWaveProvider? buffer = _buffer;
         ISampleProvider? pipeline = _pipeline;
         if (buffer == null || pipeline == null) return;

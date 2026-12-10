@@ -99,6 +99,24 @@ public sealed class ClockPanel : LivePanel
 public sealed class MonthView : StackPanel
 {
     private DateTime _month;
+    private Func<DateTime, string?>? _marks;
+    private DateTime? _selected;
+
+    /// <summary>Листнули месяц — виджет календаря подгружает его события.</summary>
+    public event Action<DateTime>? MonthChanged;
+
+    /// <summary>Нажали на день — показать его события.</summary>
+    public event Action<DateTime>? DayClicked;
+
+    public DateTime Month => _month;
+
+    /// <summary>Отметки событий: для дня — цвет точки (#RRGGBB) или null. Перерисовывает месяц.</summary>
+    public void SetMarks(Func<DateTime, string?>? marks, DateTime? selected)
+    {
+        _marks = marks;
+        _selected = selected;
+        Render();
+    }
     private readonly TextBlock _title = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
     private readonly UniformGrid _days = new() { Columns = 7, Rows = 6 };
     private readonly TextBlock _today;
@@ -147,6 +165,7 @@ public sealed class MonthView : StackPanel
             shown = DateTime.Today;
             _month = new DateTime(shown.Year, shown.Month, 1);
             Render();
+            MonthChanged?.Invoke(_month);
         };
         Loaded += (_, _) => midnight.Start();
         Unloaded += (_, _) => midnight.Stop();
@@ -165,6 +184,7 @@ public sealed class MonthView : StackPanel
         {
             _month = _month.AddMonths(delta);
             Render();
+            MonthChanged?.Invoke(_month);
         };
         return b;
     }
@@ -183,12 +203,16 @@ public sealed class MonthView : StackPanel
             bool today = d == DateTime.Today;
             bool other = d.Month != _month.Month;
             bool weekend = d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
-            _days.Children.Add(new Border
+            string? mark = _marks?.Invoke(d);
+            bool selected = _selected == d && !today;
+            var cell = new Border
             {
                 Width = 32,
                 Height = 30,
                 CornerRadius = new CornerRadius(15),
-                Background = today ? (Brush)Application.Current.Resources["AccentBrush"] : Brushes.Transparent,
+                Background = today ? (Brush)Application.Current.Resources["AccentBrush"]
+                    : selected ? new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)) : Brushes.Transparent,
+                Cursor = DayClicked != null ? System.Windows.Input.Cursors.Hand : null,
                 Child = new TextBlock
                 {
                     Text = d.Day.ToString(),
@@ -201,7 +225,36 @@ public sealed class MonthView : StackPanel
                         ? new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A))
                         : (Brush)Application.Current.Resources["TextBrush"],
                 },
-            });
+            };
+            // день с событиями — точка под числом (цвет календаря или акцент)
+            if (mark != null)
+            {
+                var grid = new Grid();
+                UIElement number = cell.Child;
+                cell.Child = null; // число переезжает в сетку с точкой
+                grid.Children.Add(number);
+                Brush dot = (Brush)Application.Current.Resources["AccentBrush"];
+                if (mark.Length > 0)
+                    try { dot = new SolidColorBrush((Color)ColorConverter.ConvertFromString(mark)); } catch { /* цвет не разобрался — акцент */ }
+                grid.Children.Add(new System.Windows.Shapes.Ellipse
+                {
+                    Width = 4,
+                    Height = 4,
+                    Fill = today ? Brushes.White : dot,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Bottom,
+                    Margin = new Thickness(0, 0, 0, 2),
+                });
+                cell.Child = grid;
+            }
+            DateTime day = d;
+            cell.MouseLeftButtonUp += (_, e) =>
+            {
+                if (DayClicked == null) return;
+                e.Handled = true;
+                DayClicked(day);
+            };
+            _days.Children.Add(cell);
         }
     }
 }

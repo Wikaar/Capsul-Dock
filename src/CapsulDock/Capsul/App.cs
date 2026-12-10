@@ -161,6 +161,7 @@ public static class App
             Settings.GroqKey = Settings.AiKey;
             Settings.Save();
         }
+        AssistantIdentity.Apply(); // своё имя помощника — слово-активатор
         System.Threading.Tasks.Task.Run(UpdateService.CleanupAfterUpdate);
         // автозапуск — у дока (CapsulDock.Services.AutoStart), здесь не трогаем
 
@@ -351,6 +352,8 @@ public static class App
         Safe("инициатива", Initiative.Start); // утро с погодой, «с возвращением», после долгой игры
         Safe("долгая память", LongMemory.Start); // разбор разговоров через Groq, вопрос «запомнить?»
         Safe("слежение и расписание", AutoTasks.Start); // релизы GitHub, цены Steam, задания по расписанию
+        Safe("свои команды", CustomCommands.Load);      // команды и фразы из «Команды помощника»
+        Safe("плагины", CapsulDock.Services.PluginHost.LoadAll); // DLL-плагины из %AppData%\CapsulDock\plugins
         Voice.Changed += () =>
         {
             Pill.UpdateVoice();
