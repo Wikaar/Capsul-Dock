@@ -138,7 +138,7 @@ internal sealed class PhoneTile : Border
             if (dlg.ShowDialog() == true) await Send(dlg.FileNames);
         };
         var settings = new MenuItem { Header = "Настройки телефона…" };
-        settings.Click += (_, _) => App.ShowSettings();
+        settings.Click += (_, _) => App.ShowSettings("devices", "ТЕЛЕФОН");
         menu.Items.Add(ring);
         menu.Items.Add(send);
         menu.Items.Add(new Separator());

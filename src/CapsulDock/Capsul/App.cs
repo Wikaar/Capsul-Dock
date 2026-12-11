@@ -105,7 +105,9 @@ public static class App
     {
         try
         {
-            if (File.Exists(Path.Combine(AppSettings.DataDir, "settings.json"))) return;
+            // настройки Капсулы уже есть — в общем файле или в старом отдельном (его перенесёт AppSettings.Load)
+            if (CapsulDock.Services.SettingsStore.Has(CapsulDock.Services.SettingsStore.CapsulBlock)
+                || File.Exists(CapsulDock.Services.SettingsStore.LegacyCapsulPath)) return;
             string from = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WikarIsland");
             if (!File.Exists(Path.Combine(from, "settings.json"))) return;
             Directory.CreateDirectory(AppSettings.DataDir);
@@ -370,7 +372,7 @@ public static class App
         Voice.Changed += () =>
         {
             Pill.UpdateVoice();
-            Panel.UpdateVoiceStatus();
+            CapsulSettings.Current?.UpdateVoiceStatus();
             // в доке Капсулка отвечает в окне ядра: открываем его на «Капсулка», не забирая фокус, и не закрываем
             if (DockMode && Settings.NeuralCoreAutoOpen && Voice.State == VoiceState.Listening)
                 Pill.Dispatcher.BeginInvoke(() =>
@@ -485,7 +487,7 @@ public static class App
     public static void AddTrayItems(WF.ContextMenuStrip menu)
     {
         menu.Items.Add("Открыть Капсулу", null, (_, _) => { if (Started) Panel.Toggle(activate: true); });
-        menu.Items.Add("Настройки Капсулы", null, (_, _) => { if (Started) Panel.ShowTab("settings", activate: true); });
+        menu.Items.Add("Центр Капсулы", null, (_, _) => CapsulDock.Views.CenterWindow.Open("control"));
         var dnd = new WF.ToolStripMenuItem("Не беспокоить") { CheckOnClick = true };
         dnd.Click += (_, _) => { if (Started) SetDnd(dnd.Checked); };
         menu.Opening += (_, _) => dnd.Checked = Started && Settings.DndManual;

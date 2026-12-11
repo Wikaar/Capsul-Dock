@@ -16,7 +16,7 @@ using System.Threading.Tasks;
 namespace CapsulDock.Services.EWeLink;
 
 /// <summary>
-/// Настройки eWeLink: %AppData%\CapsulDock\ewelink.json. Секрет приложения и токены входа (вместе с адресом аккаунта)
+/// Настройки eWeLink: блок «EWeLink» общего файла %AppData%\CapsulDock\settings.json. Секрет приложения и токены входа (вместе с адресом аккаунта)
 /// хранятся зашифрованными DPAPI — расшифровать их может только ваша учётная запись Windows на этом компьютере.
 /// Пароль eWeLink Док не видит и не хранит: вход — на странице eWeLink в браузере.
 /// </summary>
@@ -61,26 +61,11 @@ public sealed class EWeLinkSettings
 
     public static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CapsulDock", "ewelink.json");
 
-    public static EWeLinkSettings Load()
-    {
-        try
-        {
-            if (File.Exists(FilePath)) return JsonSerializer.Deserialize<EWeLinkSettings>(File.ReadAllText(FilePath)) ?? new();
-        }
-        catch (Exception ex)
-        {
-            Log.Write("eWeLink: настройки не прочитались — " + ex.Message);
-        }
-        return new();
-    }
+    /// <summary>Блок «EWeLink» общего файла настроек (до 0.34 — отдельный ewelink.json, переносится сам).</summary>
+    public static EWeLinkSettings Load() =>
+        CapsulDock.Services.SettingsStore.Load<EWeLinkSettings>(CapsulDock.Services.SettingsStore.EWeLinkBlock, FilePath) ?? new();
 
-    public void Save()
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        string tmp = FilePath + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(tmp, FilePath, overwrite: true);
-    }
+    public void Save() => CapsulDock.Services.SettingsStore.Save(CapsulDock.Services.SettingsStore.EWeLinkBlock, this);
 
     private static string Protect(string value) => value.Length == 0 ? "" :
         Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
@@ -101,7 +86,7 @@ public sealed class EWeLinkSettings
 
 /// <summary>
 /// eWeLink в Доке: вход через браузер (OAuth, ответ ловим на 127.0.0.1), список устройств с кешем и управление.
-/// Голосом и для мозга его использует <see cref="EWeLinkPlugin"/>, окно настроек — <see cref="Views.EWeLinkWindow"/>.
+/// Голосом и для мозга его использует <see cref="EWeLinkPlugin"/>, страница настроек — <see cref="Views.EWeLinkPage"/>.
 /// </summary>
 public sealed class EWeLinkService
 {

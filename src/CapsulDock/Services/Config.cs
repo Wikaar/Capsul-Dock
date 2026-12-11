@@ -40,6 +40,16 @@ public sealed class DockPlacement
     public double Bottom { get; set; } = 1;
 }
 
+/// <summary>Размер и место окна «Центр Капсулы» (в DIP), чтобы оно открывалось там же.</summary>
+public sealed class WindowPlacement
+{
+    public double Left { get; set; }
+    public double Top { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public bool Maximized { get; set; }
+}
+
 /// <summary>Виджет на рабочем столе: вид и положение (в физических пикселях экрана).</summary>
 public sealed class DesktopWidgetConfig : IWidgetSize
 {
@@ -55,7 +65,7 @@ public sealed class DesktopWidgetConfig : IWidgetSize
     public double Scale { get; set; } = 1;
 }
 
-/// <summary>Все настройки дока. Хранятся в %AppData%\CapsulDock\config.json.</summary>
+/// <summary>Все настройки дока. Хранятся блоком «Dock» в общем файле %AppData%\CapsulDock\settings.json (см. SettingsStore).</summary>
 public sealed class DockConfig
 {
     public List<AppItem> Pinned { get; set; } = new();
@@ -156,6 +166,10 @@ public sealed class DockConfig
 
     public bool FirstRunDone { get; set; }
 
+    /// <summary>Окно «Центр Капсулы»: размер и место, последний открытый раздел.</summary>
+    public WindowPlacement? CenterPlacement { get; set; }
+    public string CenterSection { get; set; } = "control";
+
     // ---------- резервная копия настроек ----------
 
     /// <summary>Папка для копий (можно сетевую: \\NAS\backup). Пусто — не выбрана.</summary>
@@ -208,28 +222,17 @@ public sealed class DockConfig
     public static string Folder { get; } = System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CapsulDock");
 
+    /// <summary>Старый файл настроек дока (до 0.34): при первом запуске переносится в общий файл.</summary>
     private static string FilePath => System.IO.Path.Combine(Folder, "config.json");
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
+    /// <summary>Настройки дока — блок «Dock» общего файла настроек (до 0.34 — отдельный config.json, переносится сам).</summary>
     public static DockConfig Load()
     {
-        try
-        {
-            if (File.Exists(FilePath))
-            {
-                DockConfig config = JsonSerializer.Deserialize<DockConfig>(File.ReadAllText(FilePath), Json) ?? new DockConfig();
-                if (config.FixPackagedPaths()) config.Save();
-                return config;
-            }
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex);
-            // повреждённый файл сохраняем рядом, чтобы не потерять ярлыки окончательно
-            try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
-        }
-        return new DockConfig();
+        DockConfig config = SettingsStore.Load<DockConfig>(SettingsStore.DockBlock, FilePath, Json) ?? new DockConfig();
+        if (config.FixPackagedPaths()) config.Save();
+        return config;
     }
 
     /// <summary>
@@ -254,17 +257,7 @@ public sealed class DockConfig
     public void Save()
     {
         if (Frozen) return;
-        try
-        {
-            Directory.CreateDirectory(Folder);
-            string tmp = FilePath + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
-            File.Move(tmp, FilePath, true);
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex);
-        }
+        SettingsStore.Save(SettingsStore.DockBlock, this, Json);
     }
 }
 

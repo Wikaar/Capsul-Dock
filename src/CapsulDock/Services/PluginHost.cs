@@ -30,13 +30,31 @@ public sealed class PluginInfo
     public List<string> Phrases { get; } = new();
     internal ICapsulPlugin? Instance { get; set; }
     internal Type? Type { get; init; }
+
+    /// <summary>У запущенного плагина есть своя страница настроек (<see cref="ICapsulPluginSettings"/>).</summary>
+    public bool HasSettings => Running && Instance is ICapsulPluginSettings;
+
+    /// <summary>Страница настроек плагина; ошибка плагина не роняет Центр — вместо страницы будет текст ошибки.</summary>
+    public FrameworkElement? CreateSettingsPage()
+    {
+        if (Instance is not ICapsulPluginSettings settings) return null;
+        try
+        {
+            return settings.CreateSettingsPage();
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"плагин {Id}: страница настроек не открылась — {ex.Message}");
+            return new System.Windows.Controls.TextBlock { Text = "Страница настроек плагина не открылась: " + ex.Message, TextWrapping = TextWrapping.Wrap };
+        }
+    }
 }
 
 /// <summary>
 /// DLL-плагины Дока: папка %AppData%\CapsulDock\plugins, в ней по папке на плагин (DLL плагина и его зависимости).
 /// Каждый плагин грузится в свой AssemblyLoadContext (его библиотеки не мешают Доку и друг другу), контракт
 /// CapsulDock.PluginApi — общий. Плагин добавляет голосовые команды, виджеты и инструменты мозга.
-/// Включаются и выключаются в Настройки дока → «Голосовой помощник» → «Плагины»; упавший плагин Док не роняет.
+/// Включаются и выключаются в «Центре Капсулы» → «Плагины» (там же — их страницы настроек); упавший плагин Док не роняет.
 /// </summary>
 public static class PluginHost
 {
