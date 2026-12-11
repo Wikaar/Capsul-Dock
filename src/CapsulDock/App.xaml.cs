@@ -31,7 +31,6 @@ public partial class App : Application
     public static event Action? TasksChanged;
 
     private static LaunchpadWindow? _launchpad;
-    private static SettingsWindow? _settings;
     private static WidgetGalleryWindow? _gallery;
     private static readonly List<DesktopWidgetWindow> DesktopWidgets = new();
     private static Mutex? _instance;
@@ -133,7 +132,7 @@ public partial class App : Application
         MigrateClaudeTile();
         // температура CPU без прав администратора — от помощника CapsulSensors (если включён в настройках)
         WikarIsland.Services.SystemMonitorService.External = SensorBridge.Read;
-        WikarIsland.Services.SystemMonitorService.EnableSensorsInstead = ShowSettings;
+        WikarIsland.Services.SystemMonitorService.EnableSensorsInstead = () => ShowSettings("general", "ДАТЧИК ТЕМПЕРАТУРЫ ПРОЦЕССОРА");
         _ = System.Threading.Tasks.Task.Run(SensorBridge.StartIfInstalled);
 
         // подключили или отключили монитор — панели появляются и исчезают сами
@@ -403,16 +402,10 @@ public partial class App : Application
         _launchpad.ShowAnimated();
     }
 
-    public static void ShowSettings()
-    {
-        if (_settings == null)
-        {
-            _settings = new SettingsWindow();
-            _settings.Closed += (_, _) => _settings = null;
-            _settings.Show();
-        }
-        _settings.Activate();
-    }
+    /// <summary>Настройки дока теперь в «Центре Капсулы»: открыть его на разделе (по умолчанию «Док и панель»).</summary>
+    public static void ShowSettings() => ShowSettings("dock");
+
+    public static void ShowSettings(string section, string? focus = null) => CenterWindow.Open(section, focus);
 
     /// <summary>Ярлыки Launchpad изменились (например, добавили из дока) — перерисовать, если окно уже создано.</summary>
     public static void LaunchpadChanged() => _launchpad?.Reload();
@@ -453,6 +446,7 @@ public partial class App : Application
             DesktopWidgets.Add(w);
             w.PlaceAndShow();
             SyncDesktopWidgets();
+            DesktopWidgetsChanged?.Invoke();
         }
         catch (Exception ex)
         {
@@ -476,12 +470,19 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Виджеты на рабочем столе — для «Центра Капсулы» → «Виджеты».</summary>
+    public static IReadOnlyList<DesktopWidgetWindow> DesktopWidgetWindows => DesktopWidgets;
+
+    /// <summary>Список виджетов изменился (добавили или убрали).</summary>
+    public static event Action? DesktopWidgetsChanged;
+
     public static void RemoveDesktopWidget(DesktopWidgetWindow w)
     {
         Config.DesktopWidgets.Remove(w.Config);
         Config.Save();
         DesktopWidgets.Remove(w);
         w.Close();
+        DesktopWidgetsChanged?.Invoke();
     }
 
     // ---------- панель задач Windows ----------
@@ -518,7 +519,7 @@ public partial class App : Application
     {
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add("Launchpad", null, (_, _) => ToggleLaunchpad());
-        menu.Items.Add("Настройки", null, (_, _) => ShowSettings());
+        menu.Items.Add("Центр Капсулы", null, (_, _) => ShowSettings("control"));
         // микрофон помощника — выключить/включить из трея
         var mic = new WF.ToolStripMenuItem("Выключить микрофон");
         mic.Click += (_, _) =>
@@ -585,8 +586,8 @@ public partial class App : Application
     internal static void EyesClicked(DockEyes eyes)
     {
         LastEyes = eyes;
-        if (!WikarIsland.App.Started) return; // ждём, пока закроют саму Капсулу
-        WikarIsland.App.Panel.TogglePill();
+        // клик по глазам открывает «Центр Капсулы» на «Управлении»; панель Капсулы — кнопками оттуда
+        CenterWindow.Open("control");
     }
 
     /// <summary>Глаза для панели и карточки: последние нажатые, иначе на основном мониторе, иначе любые.</summary>

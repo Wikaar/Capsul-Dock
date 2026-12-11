@@ -8,111 +8,97 @@ using CapsulDock.Services;
 
 namespace CapsulDock.Views;
 
-/// <summary>Настройки дока: размер, увеличение, виджеты, поведение. Применяются сразу.</summary>
-public sealed partial class SettingsWindow : GlassWindow
+/// <summary>
+/// Настройки дока для «Центра Капсулы»: каждый метод Fill… дописывает блоки в свою страницу (раньше всё это было
+/// одной длинной колонкой окна «Настройки Capsul Dock»). Применяются сразу.
+/// </summary>
+internal static partial class DockSettings
 {
-    private DockConfig C => App.Config;
+    private static DockConfig C => App.Config;
 
-    public SettingsWindow() : base("Настройки Capsul Dock", 480, 780)
+    /// <summary>«Основные»: запуск вместе с Windows.</summary>
+    public static void FillGeneral(Blocks b)
     {
-        var p = new StackPanel();
+        b.Section("Запуск");
+        b.Add(Check("Запускать вместе с Windows", C.AutoStart, v =>
+        {
+            C.AutoStart = v;
+            C.Save();
+            AutoStart.Apply(v);
+        }));
+    }
 
-        p.Children.Add(Section("Значки"));
-        p.Children.Add(SliderRow("Размер", 32, 80, C.IconSize, v => $"{v:0} px", v =>
+    /// <summary>«Основные»: резервная копия всех настроек.</summary>
+    public static void FillGeneralMid(Blocks b)
+    {
+        b.Section("Резервная копия настроек");
+        b.Add(BackupSettings());
+    }
+
+    /// <summary>«Основные» → «Дополнительно»: датчик температуры и где лежит файл настроек.</summary>
+    public static void FillGeneralMore(Blocks b)
+    {
+        b.Section("Датчик температуры процессора");
+        b.Add(SensorSettings());
+
+        b.Section("Файл настроек");
+        b.Add(Hint("Все настройки Дока и Капсулы — в одном файле: " + SettingsStore.FilePath + ". " +
+                   "Старые отдельные файлы (config.json, Capsul\\settings.json, ewelink.json) после переноса лежат рядом с окончанием .bak."));
+        b.Add(UI.Button("Показать в папке", () =>
+        {
+            try
+            {
+                System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + SettingsStore.FilePath + "\"");
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex);
+            }
+        }, left: true));
+    }
+
+    /// <summary>«Док и панель»: значки, мониторы, положение, поведение, стопки, поиск, обзор окон, быстрый просмотр, раскладки.</summary>
+    public static void FillDock(Blocks b)
+    {
+        b.Section("Значки");
+        b.Add(SliderRow("Размер", 32, 80, C.IconSize, v => $"{v:0} px", v =>
         {
             C.IconSize = Math.Round(v);
             ApplyDock();
         }));
-        p.Children.Add(Check("Увеличение под курсором, как в macOS", C.Magnify, v =>
+        b.Add(Check("Увеличение под курсором, как в macOS", C.Magnify, v =>
         {
             C.Magnify = v;
             ApplyDock();
         }));
-        p.Children.Add(SliderRow("Сила увеличения", 1.2, 2.2, C.MagnifyScale, v => $"×{v:0.0}", v =>
+        b.Add(SliderRow("Сила увеличения", 1.2, 2.2, C.MagnifyScale, v => $"×{v:0.0}", v =>
         {
             C.MagnifyScale = Math.Round(v, 1);
             ApplyDock();
         }));
 
-        p.Children.Add(Section("Справа в панели"));
-        p.Children.Add(Check("Запущенные программы", C.ShowRunning, v => { C.ShowRunning = v; ApplyDock(); }));
-        p.Children.Add(Check("Скрытые значки (трей)", C.ShowTray, v => { C.ShowTray = v; ApplyDock(); }));
-        p.Children.Add(Check("Раскладка, сеть и громкость", C.ShowStatus, v => { C.ShowStatus = v; ApplyDock(); }));
-        p.Children.Add(Check("Музыка (что играет сейчас)", C.ShowMusic, v => { C.ShowMusic = v; ApplyDock(); }));
+        b.Section("Справа в панели");
+        b.Add(Check("Запущенные программы", C.ShowRunning, v => { C.ShowRunning = v; ApplyDock(); }));
+        b.Add(Check("Скрытые значки (трей)", C.ShowTray, v => { C.ShowTray = v; ApplyDock(); }));
+        b.Add(Check("Раскладка, сеть и громкость", C.ShowStatus, v => { C.ShowStatus = v; ApplyDock(); }));
+        b.Add(Check("Музыка (что играет сейчас)", C.ShowMusic, v => { C.ShowMusic = v; ApplyDock(); }));
 
-        p.Children.Add(Section("Расход Claude API"));
-        p.Children.Add(Hint("Расход — виджетом на рабочем столе: «Виджеты на рабочий стол…» → «Расход Claude»."));
-        p.Children.Add(ClaudeSettings());
-
-        p.Children.Add(Section("Панель на мониторах"));
+        b.Section("Панель на мониторах");
         List<MonitorInfo> monitors = Monitors.All();
         foreach (MonitorInfo m in monitors)
         {
             string device = m.Device;
-            p.Children.Add(Check(m.Title, !C.DisabledMonitors.Contains(device), v => App.SetMonitorEnabled(device, v)));
+            b.Add(Check(m.Title, !C.DisabledMonitors.Contains(device), v => App.SetMonitorEnabled(device, v)));
         }
-        p.Children.Add(Hint("Новый монитор подхватывается сам. На отключённом мониторе панели нет; " +
+        b.Add(Hint("Новый монитор подхватывается сам. На отключённом мониторе панели нет; " +
                             "правый клик по панели → «Убрать панель с этого монитора» — то же самое."));
 
-        p.Children.Add(Section("Капс-экран"));
-        p.Children.Add(CapsScreenSettings(monitors));
-
-        p.Children.Add(Section("Виджеты на рабочем столе"));
-        p.Children.Add(Hint("Часы, календарь, погода, музыка, система — отдельными карточками на рабочем столе. " +
-                            "Лежат под окнами и не пропадают по Win+D."));
-        var gallery = new Button
-        {
-            Content = "Добавить виджет на рабочий стол…",
-            Style = (Style)Application.Current.Resources["PillButton"],
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 8, 0, 0),
-        };
-        gallery.Click += (_, _) => App.ShowWidgetGallery();
-        p.Children.Add(gallery);
-
-        p.Children.Add(Section("Голосовой помощник"));
-        p.Children.Add(Hint("Микрофон, своё имя и пол помощника, язык ввода (русский или немецкий), долгая память, команды и плагины."));
-        var assistant = new Button
-        {
-            Content = "Голосовой помощник…",
-            Style = (Style)Application.Current.Resources["PillButton"],
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 8, 0, 0),
-        };
-        assistant.Click += (_, _) =>
-        {
-            if (WikarIsland.App.Started) AssistantSettingsWindow.ShowSingle();
-        };
-        p.Children.Add(assistant);
-
-        p.Children.Add(Section("Умный дом eWeLink"));
-        p.Children.Add(Hint("Устройства eWeLink (Sonoff и др.): вход через аккаунт eWeLink, список устройств и управление голосом — " +
-                            "«включи свет на кухне», «выключи чайник», «что включено»."));
-        var ewelink = new Button
-        {
-            Content = "Умный дом eWeLink…",
-            Style = (Style)Application.Current.Resources["PillButton"],
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 8, 0, 0),
-        };
-        ewelink.Click += (_, _) => EWeLinkWindow.ShowSingle();
-        p.Children.Add(ewelink);
-
-        p.Children.Add(Section("Календарь"));
-        p.Children.Add(CalendarSettings());
-
-        p.Children.Add(Section("Датчик температуры процессора"));
-        p.Children.Add(SensorSettings());
-
-        p.Children.Add(Section("Погода"));
-        p.Children.Add(WeatherPanel.CitySearch());
-
-        p.Children.Add(Section("Положение панели"));
-        p.Children.Add(Check("Панель откреплена — двигать мышью за пустое место между значками", C.DockUnlocked, DockWindow.SetUnlocked));
+        b.Section("Положение панели");
+        b.Add(Check("Панель откреплена — двигать мышью за пустое место между значками", C.DockUnlocked, DockWindow.SetUnlocked));
         var reset = new Button
         {
             Content = "Вернуть все панели вниз по центру",
-            Style = (Style)Application.Current.Resources["PillButton"],
+            Style = UI.ButtonStyle,
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 6, 0, 0),
         };
@@ -120,96 +106,109 @@ public sealed partial class SettingsWindow : GlassWindow
         {
             foreach (DockWindow d in App.Docks) d.ResetPlacement();
         };
-        p.Children.Add(reset);
-        p.Children.Add(Hint("Передвинутая панель не резервирует место у края экрана: окна могут заходить под неё."));
+        b.Add(reset);
+        b.Add(Hint("Передвинутая панель не резервирует место у края экрана: окна могут заходить под неё."));
 
-        p.Children.Add(Section("Быстрый поиск"));
-        p.Children.Add(SearchSettings());
-
-        p.Children.Add(Section("Обзор окон и активные углы"));
-        p.Children.Add(OverviewSettings());
-
-        p.Children.Add(Section("Телефон"));
-        p.Children.Add(PhoneSettings());
-
-        p.Children.Add(Section("Что у меня на экране?"));
-        p.Children.Add(Check("Капса может посмотреть на экран — только когда вы сами попросите («что у меня на экране?» или меню глаз)",
-            C.ScreenAskEnabled, v =>
-            {
-                C.ScreenAskEnabled = v;
-                App.Config.Save();
-            }));
-        p.Children.Add(Check("Снимать весь монитор (иначе — только активное окно; «посмотри на весь экран» работает всегда)",
-            C.ScreenAskWholeMonitor, v =>
-            {
-                C.ScreenAskWholeMonitor = v;
-                App.Config.Save();
-            }));
-        p.Children.Add(Check("Читать ответ вслух", C.ScreenAskSpeak, v =>
-        {
-            C.ScreenAskSpeak = v;
-            App.Config.Save();
-        }));
-        p.Children.Add(Hint("Нужен вход в ChatGPT (настройки Капсулы → Мозг). Перед отправкой снимок обводится рамкой, " +
-                            "ответ — голосом и карточкой над глазами. ChatGPT в этом режиме не получает инструментов и доступа к компьютеру, " +
-                            "снимок удаляется сразу после ответа. Примеры: «посмотри на экран и скажи, где ошибка», «что в этом окне»."));
-
-        p.Children.Add(Section("Раскладки окон"));
-        p.Children.Add(LayoutSettings());
-
-        p.Children.Add(Section("Быстрый просмотр"));
-        p.Children.Add(QuickLookSettings());
-
-        p.Children.Add(Section("Стопки"));
-        p.Children.Add(Check("Стопки в доке: папка раскрывается веером или сеткой (как в macOS)", C.StacksEnabled, v =>
-        {
-            C.StacksEnabled = v;
-            C.Save();
-            App.RebuildDocks();
-        }));
-        p.Children.Add(Hint("Правый клик по доку → «Добавить стопку «Загрузки»» или «Добавить стопку из папки…». " +
-                            "Правый клик по стопке — вид (веер или сетка) и сортировка."));
-
-        p.Children.Add(Section("Поведение"));
-        p.Children.Add(Check("Прятать панель задач Windows (полностью, пока работает док)", C.HideTaskbar, v =>
+        b.Section("Поведение");
+        b.Add(Check("Прятать панель задач Windows (полностью, пока работает док)", C.HideTaskbar, v =>
         {
             C.HideTaskbar = v;
             C.Save();
             App.ApplyTaskbar();
         }));
-        p.Children.Add(Check("Не перекрывать окна (развёрнутые окна заканчиваются над доком)", C.ReserveSpace, v =>
+        b.Add(Check("Не перекрывать окна (развёрнутые окна заканчиваются над доком)", C.ReserveSpace, v =>
         {
             C.ReserveSpace = v;
             C.Save();
             App.RepositionDocks();
         }));
-        p.Children.Add(Check("Прятать док в полноэкранных играх и видео", C.HideInFullscreen, v =>
+        b.Add(Check("Прятать док в полноэкранных играх и видео", C.HideInFullscreen, v =>
         {
             C.HideInFullscreen = v;
             C.Save();
         }));
-        p.Children.Add(Check("Запускать вместе с Windows", C.AutoStart, v =>
+        b.Section("Стопки");
+        b.Add(Check("Стопки в доке: папка раскрывается веером или сеткой (как в macOS)", C.StacksEnabled, v =>
         {
-            C.AutoStart = v;
+            C.StacksEnabled = v;
             C.Save();
-            AutoStart.Apply(v);
+            App.RebuildDocks();
         }));
+        b.Add(Hint("Правый клик по доку → «Добавить стопку «Загрузки»» или «Добавить стопку из папки…». " +
+                            "Правый клик по стопке — вид (веер или сетка) и сортировка."));
 
-        p.Children.Add(Section("Резервная копия настроек"));
-        p.Children.Add(BackupSettings());
+        b.Section("Быстрый поиск");
+        b.Add(SearchSettings());
 
-        p.Children.Add(Section("Подсказки"));
-        p.Children.Add(Hint("• Перетащите программу или ярлык из Проводника на док, чтобы закрепить.\n" +
+        b.Section("Обзор окон и активные углы");
+        b.Add(OverviewSettings());
+
+        b.Section("Быстрый просмотр");
+        b.Add(QuickLookSettings());
+
+        b.Section("Раскладки окон");
+        b.Add(LayoutSettings());
+    }
+
+    /// <summary>«Капс-экран»: монитор и виджеты.</summary>
+    public static void FillCaps(Blocks b)
+    {
+        b.Section("Капс-экран");
+        b.Add(CapsScreenSettings(Monitors.All()));
+    }
+
+    /// <summary>«Календарь»: откуда виджет берёт события.</summary>
+    public static void FillCalendar(Blocks b)
+    {
+        b.Section("Календарь");
+        b.Add(CalendarSettings());
+    }
+
+    /// <summary>«Устройства и дом»: телефон, «что у меня на экране», расход Claude API.</summary>
+    public static void FillDevices(Blocks b)
+    {
+        b.Section("Телефон");
+        b.Add(PhoneSettings());
+
+        b.Section("Что у меня на экране?");
+        b.Add(Check("Капса может посмотреть на экран — только когда вы сами попросите («что у меня на экране?» или раздел «Управление»)",
+            C.ScreenAskEnabled, v =>
+            {
+                C.ScreenAskEnabled = v;
+                App.Config.Save();
+            }));
+        b.Add(Check("Снимать весь монитор (иначе — только активное окно; «посмотри на весь экран» работает всегда)",
+            C.ScreenAskWholeMonitor, v =>
+            {
+                C.ScreenAskWholeMonitor = v;
+                App.Config.Save();
+            }));
+        b.Add(Check("Читать ответ вслух", C.ScreenAskSpeak, v =>
+        {
+            C.ScreenAskSpeak = v;
+            App.Config.Save();
+        }));
+        b.Add(Hint("Нужен вход в ChatGPT (раздел «Мозги»). Перед отправкой снимок обводится рамкой, " +
+                            "ответ — голосом и карточкой над глазами. ChatGPT в этом режиме не получает инструментов и доступа к компьютеру, " +
+                            "снимок удаляется сразу после ответа. Примеры: «посмотри на экран и скажи, где ошибка», «что в этом окне»."));
+
+        Blocks more = b.More("Дополнительно: расход Claude API");
+        more.Section("Расход Claude API");
+        more.Add(Hint("Расход — виджетом на рабочем столе: раздел «Виджеты» → «Добавить виджет…» → «Расход Claude»."));
+        more.Add(ClaudeSettings());
+    }
+
+    /// <summary>«О программе»: подсказки.</summary>
+    public static void FillAbout(Blocks b)
+    {
+        b.Section("Подсказки");
+        b.Add(Hint("• Перетащите программу или ярлык из Проводника на док, чтобы закрепить.\n" +
                             "• Значок в доке можно перетащить: вбок — переставить, вверх — убрать.\n" +
                             "• Запущенные программы — справа; правый клик → «Закрепить в панели».\n" +
                             "• Launchpad: значок в доке, Ctrl+Alt+Пробел или клик по значку в трее. Tab — «Программы» ↔ «Игры».\n" +
                             "• Игры Steam, Epic Games и Battle.net находятся сами: Launchpad → «Игры» → «Добавить».\n" +
-                            "• Правый клик по доку — меню, по значку — действия с программой."));
-
-        var version = typeof(App).Assembly.GetName().Version;
-        p.Children.Add(Hint($"Capsul Dock {version?.ToString(3)} · github.com/Wikaar/Capsul-Dock"));
-
-        Body.Content = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                            "• Правый клик по доку — меню и «Настройки», по значку — действия с программой.\n" +
+                            "• Клик по глазам Капсулки — «Центр Капсулы» на разделе «Управление»."));
     }
 
     /// <summary>Пополнение, порог голосового предупреждения, Admin-ключ для сверки.</summary>
@@ -221,7 +220,7 @@ public sealed partial class SettingsWindow : GlassWindow
         TextBox Field(string value) => new()
         {
             Text = value, Width = 120, HorizontalAlignment = HorizontalAlignment.Left,
-            Style = (Style)Application.Current.Resources["GlassTextBox"],
+            Style = UI.BoxStyle,
         };
         static bool Money(string text, out double v) =>
             double.TryParse(text.Replace(',', '.').Replace("$", "").Trim(), System.Globalization.NumberStyles.Float,
@@ -296,12 +295,12 @@ public sealed partial class SettingsWindow : GlassWindow
         box.Children.Add(Hint("Виджет «Календарь» показывает события WCalendar — месяц с отметками и ближайшие дела. Только просмотр: " +
                               "записывать — в WCalendar или голосом («запиши в календарь …»)."));
         var server = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
-        var status = new TextBlock { Style = (Style)Application.Current.Resources["Sub"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        var status = new TextBlock { Style = UI.HintStyle, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         void Status()
         {
             status.Text = App.Config.CalendarSource == "wcalendar"
                 ? (WCalendarClient.SignedIn ? $"Вход выполнен: {App.Config.WCalendarEmail} ({App.Config.WCalendarUrl})." : "Войдите в свой сервер WCalendar.")
-                : "События из Google — тех же календарей, что WCalendar видит при входе через Google. Вход — в настройках Капсулки, раздел Google.";
+                : "События из Google — тех же календарей, что WCalendar видит при входе через Google. Вход в Google — ниже, в блоке «Google: аккаунт».";
             server.Visibility = App.Config.CalendarSource == "wcalendar" ? Visibility.Visible : Visibility.Collapsed;
         }
         box.Children.Add(UI.Row("Источник", UI.Choice(new[] { ("google", "Google (как в WCalendar)"), ("wcalendar", "Сервер WCalendar") },
@@ -313,8 +312,8 @@ public sealed partial class SettingsWindow : GlassWindow
                 CalendarFeed.Reload();
             }), null));
 
-        var url = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.WCalendarUrl, Width = 220 };
-        var email = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.WCalendarEmail, Width = 220 };
+        var url = new TextBox { Style = UI.BoxStyle, Text = App.Config.WCalendarUrl, Width = 220 };
+        var email = new TextBox { Style = UI.BoxStyle, Text = App.Config.WCalendarEmail, Width = 220 };
         PasswordBox password = UI.Password();
         server.Children.Add(UI.Row("Адрес сервера", url, null));
         server.Children.Add(UI.Row("Почта", email, null));
@@ -348,7 +347,7 @@ public sealed partial class SettingsWindow : GlassWindow
     {
         var box = new StackPanel();
         var status = Hint("");
-        var hotkey = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.OverviewHotkey, Width = 160 };
+        var hotkey = new TextBox { Style = UI.BoxStyle, Text = App.Config.OverviewHotkey, Width = 160 };
         var apply = ActionButton("Применить");
         void Apply()
         {
@@ -414,7 +413,7 @@ public sealed partial class SettingsWindow : GlassWindow
     {
         var box = new StackPanel();
         var status = Hint("");
-        var hotkey = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.QuickLookHotkey, Width = 160 };
+        var hotkey = new TextBox { Style = UI.BoxStyle, Text = App.Config.QuickLookHotkey, Width = 160 };
         var apply = ActionButton("Применить");
         var inner = new StackPanel();
         void Apply()
@@ -452,7 +451,7 @@ public sealed partial class SettingsWindow : GlassWindow
     {
         var box = new StackPanel();
         var status = Hint("");
-        var hotkey = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.SearchHotkey, Width = 160 };
+        var hotkey = new TextBox { Style = UI.BoxStyle, Text = App.Config.SearchHotkey, Width = 160 };
         var apply = ActionButton("Применить");
         void Apply()
         {
@@ -484,7 +483,7 @@ public sealed partial class SettingsWindow : GlassWindow
                               "Ключи и пароли в копии остаются зашифрованными Windows — на другом компьютере их нужно ввести заново."));
         var folder = new TextBox
         {
-            Style = (Style)Application.Current.Resources["GlassTextBox"],
+            Style = UI.BoxStyle,
             Text = App.Config.BackupFolder,
             Width = 220,
             ToolTip = @"Например, \\NAS\backup\CapsulDock",
@@ -589,11 +588,11 @@ public sealed partial class SettingsWindow : GlassWindow
         var box = new StackPanel();
         box.Children.Add(Hint("Отдельный маленький помощник с правами администратора: только читает датчики (температура, частота, мощность) " +
                               "и отдаёт их Доку. Сам Док остаётся обычным. Включается один раз — Windows спросит разрешение."));
-        var status = new TextBlock { Style = (Style)Application.Current.Resources["Sub"], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+        var status = new TextBlock { Style = UI.HintStyle, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
         var buttons = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var enable = new Button { Content = "Включить датчик (нужны права администратора)", Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 6, 6) };
-        var disable = new Button { Content = "Выключить и удалить задачу", Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 6, 6) };
-        var pawn = new Button { Content = "Скачать драйвер PawnIO", Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 6, 6) };
+        var enable = new Button { Content = "Включить датчик (нужны права администратора)", Style = UI.ButtonStyle, Margin = new Thickness(0, 0, 6, 6) };
+        var disable = new Button { Content = "Выключить и удалить задачу", Style = UI.ButtonStyle, Margin = new Thickness(0, 0, 6, 6) };
+        var pawn = new Button { Content = "Скачать драйвер PawnIO", Style = UI.ButtonStyle, Margin = new Thickness(0, 0, 6, 6) };
         buttons.Children.Add(enable);
         buttons.Children.Add(disable);
         buttons.Children.Add(pawn);
@@ -645,28 +644,12 @@ public sealed partial class SettingsWindow : GlassWindow
     private static Button ActionButton(string text) => new()
     {
         Content = text,
-        Style = (Style)Application.Current.Resources["PillButton"],
+        Style = UI.ButtonStyle,
         Margin = new Thickness(8, 0, 0, 0),
         VerticalAlignment = VerticalAlignment.Center,
     };
 
-    private static FrameworkElement Row(string title, FrameworkElement field, FrameworkElement? action)
-    {
-        var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-        var name = new TextBlock { Text = title, Width = 150, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
-        DockPanel.SetDock(name, Dock.Left);
-        row.Children.Add(name);
-        if (action != null)
-        {
-            DockPanel.SetDock(action, Dock.Right);
-            row.Children.Add(action);
-        }
-        field.VerticalAlignment = VerticalAlignment.Center;
-        row.Children.Add(field);
-        row.LastChildFill = false;
-        DockPanel.SetDock(field, Dock.Left);
-        return row;
-    }
+    private static FrameworkElement Row(string title, FrameworkElement field, FrameworkElement? action) => UI.Row(title, field, action);
 
     private static void ApplyDock()
     {
@@ -675,7 +658,7 @@ public sealed partial class SettingsWindow : GlassWindow
     }
 
     /// <summary>Капс-экран: включить и выбрать монитор (один).</summary>
-    private FrameworkElement CapsScreenSettings(List<MonitorInfo> monitors)
+    private static FrameworkElement CapsScreenSettings(List<MonitorInfo> monitors)
     {
         CapsScreenConfig cfg = C.CapsScreen;
         var box = new StackPanel();
@@ -727,7 +710,7 @@ public sealed partial class SettingsWindow : GlassWindow
         var reset = new Button
         {
             Content = "Сбросить расстановку виджетов",
-            Style = (Style)Application.Current.Resources["PillButton"],
+            Style = UI.ButtonStyle,
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 8, 0, 0),
         };
@@ -742,28 +725,9 @@ public sealed partial class SettingsWindow : GlassWindow
         return box;
     }
 
-    private static TextBlock Section(string text) => new() { Text = text.ToUpperInvariant(), Style = (Style)Application.Current.Resources["DockSectionTitle"] };
+    private static TextBlock Hint(string text) => UI.Hint(text);
 
-    private static TextBlock Hint(string text) => new()
-    {
-        Text = text,
-        Style = (Style)Application.Current.Resources["Sub"],
-        TextWrapping = TextWrapping.Wrap,
-        Margin = new Thickness(0, 6, 0, 0),
-    };
-
-    private static CheckBox Check(string text, bool value, Action<bool> changed)
-    {
-        var c = new CheckBox
-        {
-            Content = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap },
-            IsChecked = value,
-            Style = (Style)Application.Current.Resources["GlassCheckBox"],
-        };
-        c.Checked += (_, _) => changed(true);
-        c.Unchecked += (_, _) => changed(false);
-        return c;
-    }
+    private static CheckBox Check(string text, bool value, Action<bool> changed) => UI.Check(text, value, changed);
 
     private static FrameworkElement SliderRow(string title, double min, double max, double value, Func<double, string> format, Action<double> changed)
     {
@@ -774,7 +738,7 @@ public sealed partial class SettingsWindow : GlassWindow
         slider.PreviewMouseLeftButtonUp += (_, _) => changed(slider.Value);
         slider.LostKeyboardFocus += (_, _) => changed(slider.Value);
         var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
-        var name = new TextBlock { Text = title, Width = 130, VerticalAlignment = VerticalAlignment.Center };
+        var name = new TextBlock { Text = title, Width = 190, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         DockPanel.SetDock(name, Dock.Left);
         DockPanel.SetDock(label, Dock.Right);
         row.Children.Add(name);

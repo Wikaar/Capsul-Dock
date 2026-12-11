@@ -166,22 +166,45 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
         public uint flags;
     }
 
+    /// <summary>Закрепить на месте (перетаскивание выключено) или разрешить перемещение.</summary>
+    public void SetLocked(bool locked)
+    {
+        Config.Locked = locked;
+        App.Config.Save();
+    }
+
+    /// <summary>Размер «как задумано».</summary>
+    public void ResetSize()
+    {
+        WidgetSizer.Reset(_sized, Config);
+        App.Config.Save();
+    }
+
+    /// <summary>Масштаб виджета целиком (0.5–2).</summary>
+    public void SetScale(double scale)
+    {
+        WidgetSizer.SetScale(_sized, Config, Math.Clamp(scale, 0.5, 2));
+        App.Config.Save();
+    }
+
+    /// <summary>Перенести в левый верхний угол основного монитора (если виджет потерялся).</summary>
+    public void MoveToPrimary()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        Native.RECT w = Monitors.Primary().Work;
+        Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, w.Left + 60, w.Top + 60, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
+        SavePosition();
+    }
+
     private ContextMenu Menu()
     {
         var menu = new ContextMenu();
-        var lockItem = DockWindow.Item(Config.Locked ? "Разрешить перемещение" : "Закрепить на месте", () => { });
-        lockItem.Click += (_, _) =>
-        {
-            Config.Locked = !Config.Locked;
-            App.Config.Save();
-            lockItem.Header = Config.Locked ? "Разрешить перемещение" : "Закрепить на месте";
-        };
+        var lockItem = DockWindow.Item("Закрепить на месте", () => { });
+        lockItem.Click += (_, _) => SetLocked(!Config.Locked);
+        // закрепить можно и в «Центре Капсулы» → «Виджеты» — подпись берём при открытии меню
+        menu.Opened += (_, _) => lockItem.Header = Config.Locked ? "Разрешить перемещение" : "Закрепить на месте";
         menu.Items.Add(lockItem);
-        menu.Items.Add(DockWindow.Item("Обычный размер", () =>
-        {
-            WidgetSizer.Reset(_sized, Config);
-            App.Config.Save();
-        }));
+        menu.Items.Add(DockWindow.Item("Обычный размер", ResetSize));
         menu.Items.Add(DockWindow.Item("Добавить виджет…", App.ShowWidgetGallery));
         menu.Items.Add(new Separator());
         menu.Items.Add(DockWindow.Item("Убрать с рабочего стола", () => App.RemoveDesktopWidget(this)));

@@ -11,9 +11,9 @@ namespace CapsulDock.Services.EWeLink;
 /// <summary>
 /// Встроенный плагин «Умный дом eWeLink»: голосом и в чате — «включи свет на кухне», «выключи чайник», «горит ли бра»,
 /// «что включено»; для мозга — инструменты smart_home_status и smart_home_control (их видят Gemini Live, Groq, Claude
-/// и ChatGPT). Вход и список устройств — Настройки дока → «Умный дом eWeLink».
+/// и ChatGPT). Вход и список устройств — «Центр Капсулы» → «Устройства и дом» (и «Плагины» → «Настройки»).
 /// </summary>
-public sealed class EWeLinkPlugin : ICapsulPlugin
+public sealed class EWeLinkPlugin : ICapsulPlugin, ICapsulPluginSettings
 {
     private DispatcherTimer? _timer;
 
@@ -22,6 +22,9 @@ public sealed class EWeLinkPlugin : ICapsulPlugin
     public string Description => "Устройства eWeLink (Sonoff и др.): включить, выключить, узнать состояние — голосом, в чате и мозгом помощника.";
 
     private static EWeLinkService Svc => EWeLinkService.Instance;
+
+    /// <summary>Своя страница в «Центре Капсулы» → «Плагины» — та же, что в разделе «Устройства и дом».</summary>
+    public FrameworkElement CreateSettingsPage() => new Views.EWeLinkPage();
 
     public void Start(IPluginHost host)
     {
@@ -39,14 +42,14 @@ public sealed class EWeLinkPlugin : ICapsulPlugin
             "какие устройства включены", "статус умного дома", "что с умным домом",
         }, async _ =>
         {
-            if (!Svc.SignedIn) return "Умный дом не подключён, сэр. Настройки дока → «Умный дом eWeLink».";
+            if (!Svc.SignedIn) return "Умный дом не подключён, сэр. «Центр Капсулы» → «Устройства и дом».";
             await Svc.RefreshAsync(force: true);
             return Svc.LastError ?? SmartHomeVoice.Summary(Svc.Targets);
         }, "Сводка по устройствам");
 
         host.AddCommand(new[] { "настрой умный дом", "настройки умного дома", "настрой ewelink", "открой ewelink" }, _ =>
         {
-            Application.Current.Dispatcher.BeginInvoke(() => Views.EWeLinkWindow.ShowSingle());
+            Application.Current.Dispatcher.BeginInvoke(() => Views.CenterWindow.Open("devices", "ПРИЛОЖЕНИЕ EWELINK"));
             return Task.FromResult<string?>("Открываю настройки умного дома, сэр.");
         });
 
@@ -66,7 +69,7 @@ public sealed class EWeLinkPlugin : ICapsulPlugin
             },
             async args =>
             {
-                if (!Svc.SignedIn) return "Умный дом eWeLink не подключён: Настройки дока → «Умный дом eWeLink».";
+                if (!Svc.SignedIn) return "Умный дом eWeLink не подключён: «Центр Капсулы» → «Устройства и дом».";
                 if (!Svc.Settings.BrainControl)
                     return "Управление устройствами для мозга выключено в настройках eWeLink. Пользователь может сказать «включи …» напрямую.";
                 string device = args.TryGetValue("device", out string? d) ? d : "";
@@ -118,7 +121,7 @@ public sealed class EWeLinkPlugin : ICapsulPlugin
 
     private static async Task<string> StatusAsync(string device)
     {
-        if (!Svc.SignedIn) return "Умный дом eWeLink не подключён: Настройки дока → «Умный дом eWeLink».";
+        if (!Svc.SignedIn) return "Умный дом eWeLink не подключён: «Центр Капсулы» → «Устройства и дом».";
         await Svc.RefreshAsync();
         if (Svc.LastError != null && Svc.Targets.Count == 0) return Svc.LastError;
         if (string.IsNullOrWhiteSpace(device)) return SmartHomeVoice.Summary(Svc.Targets);

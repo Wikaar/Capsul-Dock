@@ -20,13 +20,16 @@ public sealed class PillPosition
     public string Align { get; set; } = "center";
 }
 
-/// <summary>Настройки, хранятся в %AppData%\WikarIsland\settings.json.</summary>
+/// <summary>Настройки Капсулы: блок «Capsul» общего файла %AppData%\CapsulDock\settings.json (см. CapsulDock.Services.SettingsStore).</summary>
 public sealed class AppSettings
 {
-    public bool AutoStart { get; set; }
-
-    /// <summary>Автозапуск с правами администратора (задача в Планировщике) — нужен для температуры CPU.</summary>
-    public bool AutoStartElevated { get; set; }
+    /// <summary>Автозапуск один на весь Capsul Dock и хранится у дока (DockConfig.AutoStart).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AutoStart
+    {
+        get => CapsulDock.App.Config?.AutoStart ?? false;
+        set { }
+    }
     public bool AutoHide { get; set; }
 
     /// <summary>Раскрывать остров при наведении (иначе — по клику).</summary>
@@ -356,34 +359,15 @@ public sealed class AppSettings
 
     private static string FilePath => Path.Combine(DataDir, "settings.json");
 
-    public static AppSettings Load()
-    {
-        try
-        {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(FilePath)) ?? new AppSettings();
-        }
-        catch
-        {
-            // испорченный файл — начинаем с настроек по умолчанию
-        }
-        return new AppSettings();
-    }
+    /// <summary>Блок «Capsul» общего файла настроек Capsul Dock (до 0.34 — отдельный Capsul\settings.json, переносится сам).</summary>
+    public static AppSettings Load() =>
+        CapsulDock.Services.SettingsStore.Load<AppSettings>(CapsulDock.Services.SettingsStore.CapsulBlock, FilePath) ?? new AppSettings();
 
-    /// <summary>Запрет записи: настройки только что восстановлены из копии и остров перезапускается.</summary>
     public static bool Frozen { get; set; }
 
     public void Save()
     {
         if (Frozen) return;
-        try
-        {
-            Directory.CreateDirectory(DataDir);
-            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        }
-        catch
-        {
-            // не смогли записать — не страшно, попробуем в следующий раз
-        }
+        CapsulDock.Services.SettingsStore.Save(CapsulDock.Services.SettingsStore.CapsulBlock, this);
     }
 }

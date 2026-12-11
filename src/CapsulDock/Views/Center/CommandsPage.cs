@@ -13,49 +13,37 @@ namespace CapsulDock.Views;
 /// «Команды помощника»: свои команды (создать, изменить, выключить, удалить), встроенные группы с примерами фраз
 /// (группу можно выключить, к команде — добавить свою фразу) и команды плагинов.
 /// </summary>
-public sealed class CommandsWindow : GlassWindow
+public sealed class CommandsPage : ContentControl
 {
-    private static CommandsWindow? _open;
     private readonly StackPanel _own = new();
 
-    public static void ShowSingle()
-    {
-        if (_open is { IsLoaded: true })
-        {
-            _open.Activate();
-            return;
-        }
-        _open = new CommandsWindow();
-        _open.Closed += (_, _) => _open = null;
-        _open.Show();
-    }
-
-    private CommandsWindow() : base("Команды помощника", 600, 820)
+    public CommandsPage()
     {
         var p = new StackPanel();
+        var b = new Blocks(p);
 
-        p.Children.Add(UI.Section("Свои команды"));
-        p.Children.Add(UI.Hint("Фраза — как вы её скажете (без имени помощника). «*» в конце — дальше любые слова, они попадут в {текст}: " +
+        b.Section("Свои команды");
+        b.Add(UI.Hint("Фраза — как вы её скажете (без имени помощника). «*» в конце — дальше любые слова, они попадут в {текст}: " +
                                "«найди на озоне *» → сайт https://www.ozon.ru/search/?text={текст}. Свои команды проверяются раньше встроенных."));
-        p.Children.Add(_own);
-        p.Children.Add(UI.Button("Создать команду…", () => Edit(new UserCommand()), left: true));
+        b.Add(_own);
+        b.Add(UI.Button("Создать команду…", () => Edit(new UserCommand()), left: true));
 
-        p.Children.Add(UI.Section("Встроенные команды"));
-        p.Children.Add(UI.Hint("Галочка — группа включена. «+ фраза» — своя фраза для этой команды: например «музон» → «включи музыку». " +
+        b.Section("Встроенные команды");
+        b.Add(UI.Hint("Галочка — группа включена. «+ фраза» — своя фраза для этой команды: например «музон» → «включи музыку». " +
                                "Вопросы, действия в программах и всё остальное понимает мозг — его не выключить."));
-        foreach (CommandGroup g in CustomCommands.Groups) p.Children.Add(Group(g));
+        foreach (CommandGroup g in CustomCommands.Groups) b.Add(Group(g));
 
         if (PluginHost.Plugins.Any(x => x.Running && x.Phrases.Count > 0))
         {
-            p.Children.Add(UI.Section("Команды плагинов"));
+            b.Section("Команды плагинов");
             foreach (PluginInfo info in PluginHost.Plugins.Where(x => x.Running && x.Phrases.Count > 0))
-                p.Children.Add(UI.Hint($"{info.Name}: {string.Join(", ", info.Phrases.Select(Quote))}"));
+                b.Add(UI.Hint($"{info.Name}: {string.Join(", ", info.Phrases.Select(Quote))}"));
         }
 
-        Body.Content = new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Content = p;
         RenderOwn();
         CustomCommands.Changed += OnChanged;
-        Closed += (_, _) => CustomCommands.Changed -= OnChanged;
+        Unloaded += (_, _) => CustomCommands.Changed -= OnChanged;
     }
 
     private void OnChanged() => Dispatcher.BeginInvoke(RenderOwn);
@@ -93,7 +81,7 @@ public sealed class CommandsWindow : GlassWindow
                 {
                     Content = "+ фраза",
                     FontSize = 11,
-                    Style = (Style)Application.Current.Resources["PillButton"],
+                    Style = UI.ButtonStyle,
                     Padding = new Thickness(6, 1, 6, 1),
                     Margin = new Thickness(6, 0, 0, 0),
                     ToolTip = $"Своя фраза, которая делает то же, что «{phrase}»",
@@ -123,7 +111,7 @@ public sealed class CommandsWindow : GlassWindow
             var row = new DockPanel { Margin = new Thickness(0, 6, 0, 0) };
             var del = UI.Button("Удалить", () =>
             {
-                if (MessageBox.Show(this, $"Удалить команду «{cmd.Name}»?", "Команды помощника", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                if (MessageBox.Show(Window.GetWindow(this)!, $"Удалить команду «{cmd.Name}»?", "Команды помощника", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
                     CustomCommands.Remove(cmd.Id);
             });
             var edit = UI.Button("Изменить", () => Edit(Clone(cmd)));
@@ -158,7 +146,7 @@ public sealed class CommandsWindow : GlassWindow
 
     private void Edit(UserCommand cmd)
     {
-        var dlg = new CommandEditDialog(cmd) { Owner = this };
+        var dlg = new CommandEditDialog(cmd) { Owner = Window.GetWindow(this) };
         if (dlg.ShowDialog() == true) CustomCommands.Upsert(dlg.Result);
     }
 }
@@ -179,13 +167,16 @@ public sealed class CommandEditDialog : GlassWindow
 
     public CommandEditDialog(UserCommand cmd) : base(cmd.Phrases.Count == 0 && cmd.Value.Length == 0 ? "Новая команда" : "Команда", 560, 640)
     {
+        // поля диалога в стиле Центра (тема Капсулы) — и фон с текстом берём из той же темы, иначе в светлой теме не читается
+        Foreground = UI.TextBrush;
+        if (Content is Border glass) glass.Background = UI.WindowBrush;
         Result = cmd;
         string action = cmd.Action;
         var p = new StackPanel();
 
         TextBox Box(string text, bool multi = false) => new()
         {
-            Style = (Style)Application.Current.Resources["GlassTextBox"],
+            Style = UI.BoxStyle,
             Text = text,
             AcceptsReturn = multi,
             TextWrapping = multi ? TextWrapping.Wrap : TextWrapping.NoWrap,
@@ -235,7 +226,7 @@ public sealed class CommandEditDialog : GlassWindow
         var error = new TextBlock { Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A)), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
         p.Children.Add(error);
 
-        var ok = new Button { Content = "Сохранить", Style = (Style)Application.Current.Resources["AccentButton"], IsDefault = false };
+        var ok = new Button { Content = "Сохранить", Style = UI.AccentStyle, IsDefault = false };
         ok.Click += (_, _) =>
         {
             List<string> list = phrases.Text.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).Distinct().ToList();
@@ -256,7 +247,7 @@ public sealed class CommandEditDialog : GlassWindow
             Result.Reply = reply.Text.Trim();
             DialogResult = true;
         };
-        var cancel = new Button { Content = "Отмена", Style = (Style)Application.Current.Resources["PillButton"], Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "Отмена", Style = UI.ButtonStyle, Margin = new Thickness(0, 0, 8, 0) };
         cancel.Click += (_, _) => DialogResult = false;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
         buttons.Children.Add(cancel);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -11,10 +12,14 @@ namespace HelloPlugin;
 
 /// <summary>
 /// Пример плагина: «сколько дней до Нового года», «подбрось монетку», виджет «Время в мире»
-/// и инструмент мозга world_time («сколько сейчас времени в Токио»).
+/// и инструмент мозга world_time («сколько сейчас времени в Токио»). Своя страница в «Центре Капсулы»
+/// (ICapsulPluginSettings) — галочка «Показывать секунды» для виджета.
 /// </summary>
-public sealed class HelloPlugin : ICapsulPlugin
+public sealed class HelloPlugin : ICapsulPlugin, ICapsulPluginSettings
 {
+    private static bool _seconds;
+    private static string Format => _seconds ? "HH:mm:ss" : "HH:mm";
+
     private static readonly (string City, string Zone)[] Cities =
     {
         ("Шверин", "W. Europe Standard Time"),
@@ -33,6 +38,7 @@ public sealed class HelloPlugin : ICapsulPlugin
     public void Start(IPluginHost host)
     {
         _host = host;
+        _seconds = File.Exists(SecondsFlag);
 
         host.AddCommand(new[] { "сколько дней до нового года", "когда новый год" }, _ =>
         {
@@ -62,12 +68,38 @@ public sealed class HelloPlugin : ICapsulPlugin
 
     public void Stop() => _host?.Log("остановлен");
 
+    private string SecondsFlag => Path.Combine(_host?.DataFolder ?? Path.GetTempPath(), "seconds.flag");
+
+    /// <summary>Страница плагина в «Центре Капсулы» → «Плагины» → «Настройки». Создаётся при каждом открытии.</summary>
+    public FrameworkElement CreateSettingsPage()
+    {
+        var seconds = new CheckBox { Content = "Показывать секунды в виджете «Время в мире»", IsChecked = _seconds, Margin = new Thickness(0, 8, 0, 0) };
+        seconds.Click += (_, _) =>
+        {
+            _seconds = seconds.IsChecked == true;
+            try
+            {
+                if (_seconds) File.WriteAllText(SecondsFlag, "1");
+                else File.Delete(SecondsFlag);
+            }
+            catch (Exception ex) { _host?.Log("не сохранил настройку: " + ex.Message); }
+        };
+        return new StackPanel
+        {
+            Children =
+            {
+                new TextBlock { Text = "Пример страницы настроек плагина. Города: " + string.Join(", ", Array.ConvertAll(Cities, x => x.City)) + ".", TextWrapping = TextWrapping.Wrap },
+                seconds,
+            },
+        };
+    }
+
     private static string Days(int n) => (n % 10 == 1 && n % 100 != 11) ? "день" : (n % 10 is >= 2 and <= 4 && (n % 100 < 10 || n % 100 >= 20)) ? "дня" : "дней";
 
     private static DateTime Now(string zone) =>
         TimeZoneInfo.ConvertTime(DateTime.UtcNow, TimeZoneInfo.FindSystemTimeZoneById(zone));
 
-    /// <summary>Виджет: каждая строка — город и время, обновляется раз в 10 секунд.</summary>
+    /// <summary>Виджет: каждая строка — город и время, обновляется раз в секунду.</summary>
     private static FrameworkElement WorldClock()
     {
         var panel = new StackPanel { Width = 220 };
@@ -84,10 +116,10 @@ public sealed class HelloPlugin : ICapsulPlugin
         }
         void Tick()
         {
-            foreach ((TextBlock time, string zone) in rows) time.Text = Now(zone).ToString("HH:mm");
+            foreach ((TextBlock time, string zone) in rows) time.Text = Now(zone).ToString(Format);
         }
         Tick();
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) => Tick();
         panel.Loaded += (_, _) => timer.Start();
         panel.Unloaded += (_, _) => timer.Stop();

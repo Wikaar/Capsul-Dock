@@ -6,7 +6,7 @@ using WikarIsland.Services;
 namespace WikarIsland.Views;
 
 /// <summary>Настройки: за чем Капсулка следит и какие задания выполняет по расписанию (добавляются голосом).</summary>
-public partial class PanelWindow
+public partial class CapsulSettings
 {
     private bool _autoTasksHooked;
 

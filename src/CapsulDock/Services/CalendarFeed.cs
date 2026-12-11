@@ -296,7 +296,7 @@ public static class CalendarFeed
         {
             if (!Ready)
             {
-                Error = UsesWCalendar ? "Войдите в WCalendar: Настройки дока → «Календарь»." : "Войдите в Google в настройках Капсулки (раздел Google).";
+                Error = UsesWCalendar ? "Войдите в WCalendar: Центр Капсулы → «Календарь»." : "Войдите в Google: Центр Капсулы → «Календарь» → Google.";
                 _events = new List<FeedEvent>();
                 return;
             }

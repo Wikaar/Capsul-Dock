@@ -37,42 +37,15 @@ internal sealed class DockEyes : Border
             App.EyesClicked(this);
         };
 
-        var core = new MenuItem();
-        core.Click += (_, _) => WikarIsland.Views.NeuralCoreWindow.Toggle();
-        var settings = new MenuItem { Header = "Настройки Капсулы" };
-        settings.Click += (_, _) =>
+        // правый клик — тоже «Центр Капсулы»: старое меню глаз переехало в раздел «Управление»
+        MouseRightButtonUp += (_, e) =>
         {
-            App.LastEyes = this;
-            WikarIsland.App.Panel.ShowTab("settings", activate: true);
+            e.Handled = true;
+            App.EyesClicked(this);
         };
-        // микрофон помощника: выключить — он перестаёт слушать слово-активатор
-        var mic = new MenuItem();
-        mic.Click += (_, _) => WikarIsland.App.Voice.SetMuted(!WikarIsland.App.Settings.MicMuted);
-        var assistant = new MenuItem { Header = "Голосовой помощник…" };
-        assistant.Click += (_, _) => AssistantSettingsWindow.ShowSingle();
-        var screen = new MenuItem { Header = "Что у меня на экране?" };
-        screen.Click += (_, _) => Services.ScreenAsk.Start("что у меня на экране", Services.ScreenAskRules.DefaultQuestion);
-        var menu = new ContextMenu();
-        menu.Items.Add(screen);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(mic);
-        menu.Items.Add(new Separator());
-        menu.Items.Add(core);
-        menu.Items.Add(assistant);
-        menu.Items.Add(settings);
-        menu.Opened += (_, _) =>
-        {
-            bool ready = WikarIsland.App.Started;
-            core.IsEnabled = settings.IsEnabled = mic.IsEnabled = assistant.IsEnabled = ready;
-            screen.Visibility = App.Config.ScreenAskEnabled ? Visibility.Visible : Visibility.Collapsed;
-            screen.IsEnabled = ready;
-            mic.Header = ready && WikarIsland.App.Settings.MicMuted ? "Включить микрофон" : "Выключить микрофон";
-            core.Header = WikarIsland.Views.NeuralCoreWindow.IsOpen ? "Закрыть Neural Core" : "Neural Core (Капсуль)";
-        };
-        ContextMenu = menu;
     }
 
-    /// <summary>Стиль глаз — из настроек Капсулы (Настройки → Капсула → Глаза).</summary>
+    /// <summary>Стиль глаз — из настроек Капсулы (Центр Капсулы → Внешний вид → Глаза).</summary>
     public void ApplyStyle()
     {
         // настройки Капсулы читаются раньше, чем она дозапустится (Started), — поэтому проверяем сами настройки

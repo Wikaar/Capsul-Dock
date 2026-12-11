@@ -11,7 +11,7 @@ using WikarIsland.Services;
 namespace WikarIsland.Views;
 
 /// <summary>Настройки мозга ChatGPT через вход в аккаунт: вход, модель, мышление и доступ к компьютеру.</summary>
-public partial class PanelWindow
+public partial class CapsulSettings
 {
     private CancellationTokenSource? _codexLogin;
     private List<CodexModel> _codexModels = new();

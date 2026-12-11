@@ -5,7 +5,7 @@ using WikarIsland.Services;
 namespace WikarIsland.Views;
 
 /// <summary>Настройки → Google: вход, что показывать в капсуле.</summary>
-public partial class PanelWindow
+public partial class CapsulSettings
 {
     private void LoadGoogleSettings()
     {
@@ -21,7 +21,7 @@ public partial class PanelWindow
         UpdateGoogleStatus();
     }
 
-    private void UpdateGoogleStatus(string? message = null)
+    internal void UpdateGoogleStatus(string? message = null)
     {
         GoogleService g = App.Google;
         GoogleSignOutButton.Visibility = g.IsSignedIn ? Visibility.Visible : Visibility.Collapsed;
@@ -55,14 +55,14 @@ public partial class PanelWindow
         string? error = await App.Google.SignInAsync();
         GoogleSignInButton.IsEnabled = true;
         UpdateGoogleStatus(error);
-        if (error == null) UpdateAgenda();
+        if (error == null) App.Panel.UpdateAgenda();
     }
 
     private void GoogleSignOut_Click(object sender, RoutedEventArgs e)
     {
         App.Google.SignOut();
         UpdateGoogleStatus();
-        UpdateAgenda();
+        App.Panel.UpdateAgenda();
         App.Pill.UpdateAgenda();
     }
 
