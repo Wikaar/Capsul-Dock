@@ -123,6 +123,9 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(reset);
         p.Children.Add(Hint("Передвинутая панель не резервирует место у края экрана: окна могут заходить под неё."));
 
+        p.Children.Add(Section("Быстрый поиск"));
+        p.Children.Add(SearchSettings());
+
         p.Children.Add(Section("Стопки"));
         p.Children.Add(Check("Стопки в доке: папка раскрывается веером или сеткой (как в macOS)", C.StacksEnabled, v =>
         {
@@ -303,6 +306,35 @@ public sealed class SettingsWindow : GlassWindow
         box.Children.Add(server);
         box.Children.Add(status);
         Status();
+        return box;
+    }
+
+    /// <summary>Быстрый поиск: включить и сменить горячую клавишу.</summary>
+    private static FrameworkElement SearchSettings()
+    {
+        var box = new StackPanel();
+        var status = Hint("");
+        var hotkey = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.SearchHotkey, Width = 160 };
+        var apply = ActionButton("Применить");
+        void Apply()
+        {
+            App.Config.SearchHotkey = hotkey.Text.Trim();
+            App.Config.Save();
+            status.Text = App.ApplySearchHotkey(out string error)
+                ? (App.Config.SearchEnabled ? $"Работает: {App.Config.SearchHotkey}" : "Выключен")
+                : $"Не получилось: {error}. Попробуйте, например, Ctrl+Alt+Space или Win+Alt+F.";
+        }
+        apply.Click += (_, _) => Apply();
+        box.Children.Add(Check("Окно поиска по горячей клавише: программы, игры, файлы, калькулятор, единицы, команды и вопрос Капсу",
+            App.Config.SearchEnabled, v =>
+            {
+                App.Config.SearchEnabled = v;
+                Apply();
+            }));
+        box.Children.Add(Row("Горячая клавиша", hotkey, apply));
+        box.Children.Add(Hint("Например: Alt+Space, Ctrl+Alt+Space, Win+Alt+F. Стрелки — выбор, Enter — открыть, " +
+                              "Ctrl+Enter — показать файл в папке, Esc — закрыть. Примеры: «2+2*3», «15% от 200», «5 км в милях», «100 F в C»."));
+        box.Children.Add(status);
         return box;
     }
 

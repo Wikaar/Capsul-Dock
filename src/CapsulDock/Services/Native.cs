@@ -253,6 +253,19 @@ internal static class Monitors
     public static MonitorInfo ByDevice(string? device) =>
         All().FirstOrDefault(m => device != null && m.Device == device) ?? Primary();
 
+    /// <summary>Монитор активного окна (нет активного — под курсором).</summary>
+    public static MonitorInfo Active()
+    {
+        IntPtr fg = Native.GetForegroundWindow();
+        if (fg != IntPtr.Zero)
+        {
+            IntPtr h = Native.MonitorFromWindow(fg, 2 /* MONITOR_DEFAULTTONEAREST */);
+            MonitorInfo? m = All().FirstOrDefault(x => x.Handle == h);
+            if (m != null) return m;
+        }
+        return UnderCursor();
+    }
+
     public static MonitorInfo UnderCursor()
     {
         Native.GetCursorPos(out Native.POINT pt);

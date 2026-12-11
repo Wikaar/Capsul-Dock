@@ -69,6 +69,9 @@ public sealed class DockConfig
     public bool ChatVoice { get; set; }
 
     public bool ShowMusic { get; set; } = true;
+    /// <summary>Быстрый поиск (как Spotlight) по горячей клавише.</summary>
+    public bool SearchEnabled { get; set; } = true;
+    public string SearchHotkey { get; set; } = "Alt+Space";
     /// <summary>Стопки: закреплённые папки-стопки раскрываются веером или сеткой (выключено — обычные папки).</summary>
     public bool StacksEnabled { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>

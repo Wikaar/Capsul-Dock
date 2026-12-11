@@ -113,6 +113,7 @@ public partial class App : Application
         ApplyTaskbar();
         AutoStart.Apply(Config.AutoStart);
         CreateTray();
+        ApplySearchHotkey(out _);
         ListenForSecondInstance();
         StartCapsul();
         MigrateClaudeTile();
@@ -300,6 +301,20 @@ public partial class App : Application
         if (!enabled) Config.DisabledMonitors.Add(device);
         Config.Save();
         ReconcileDocks();
+    }
+
+    /// <summary>Горячая клавиша быстрого поиска (Alt+Пробел по умолчанию). false — сочетание неверное или занято.</summary>
+    public static bool ApplySearchHotkey(out string error)
+    {
+        error = "";
+        if (!Config.SearchEnabled)
+        {
+            GlobalHotkeys.Clear(GlobalHotkeys.Search);
+            return true;
+        }
+        bool ok = GlobalHotkeys.Set(GlobalHotkeys.Search, Config.SearchHotkey, SearchWindow.Toggle, out error);
+        if (!ok) Log.Write($"быстрый поиск: {Config.SearchHotkey} — {error}");
+        return ok;
     }
 
     public static void RebuildDocks()
