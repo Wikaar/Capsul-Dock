@@ -180,7 +180,7 @@ public sealed class Initiative
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LASTINPUTINFO info);
 
-    private static TimeSpan IdleTime()
+    internal static TimeSpan IdleTime()
     {
         var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
         if (!GetLastInputInfo(ref info)) return TimeSpan.Zero;

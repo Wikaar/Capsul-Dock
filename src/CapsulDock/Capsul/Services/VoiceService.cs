@@ -238,12 +238,22 @@ public sealed partial class VoiceService : IDisposable
     /// Капсулка сама задаёт вопрос «да/нет» (долгая память: «Сэр, запомнить, что вы …?») и 8 секунд слушает ответ
     /// без слова «Капсулка». Только когда она свободна; ответ разбирает AssistantService как подтверждение.
     /// </summary>
-    public void AskYesNo(string question, Func<string> yes, Func<string> no)
+    public void AskYesNo(string question, Func<string> yes, Func<string> no) =>
+        SpeakThenListen(question, () => App.Assistant.AskPending(yes, no, seconds: 25));
+
+    /// <summary>
+    /// Капсулка сама предлагает (привычки: «Сэр, пятница, вечер. Запустить Valheim и Discord?») и 8 секунд слушает ответ
+    /// без слова-активатора. Ответ разбирает AssistantService (подсказка привычки ловит «да», «нет», «только Discord»);
+    /// промолчали — вопрос не повторяется.
+    /// </summary>
+    public void AskOpen(string question) => SpeakThenListen(question, null);
+
+    private void SpeakThenListen(string question, Action? before)
     {
         _ui.BeginInvoke(async () =>
         {
             if (State != VoiceState.Waiting || _liveMode || _command || App.Speech.IsSpeaking) return;
-            App.Assistant.AskPending(yes, no, seconds: 25);
+            before?.Invoke();
             int gen = ++_dispatchGen;
             _deaf = true;
             ResetRecognizer();
@@ -732,7 +742,11 @@ public sealed partial class VoiceService : IDisposable
         };
         live.TurnFinished += (user, model) =>
         {
-            if (!OnlyWake(user)) LongMemory.Turn(user, model);
+            if (!OnlyWake(user))
+            {
+                LongMemory.Turn(user, model);
+                Learning.LearningService.Observe(user, model); // поправки и «короче/подробнее» и в живом разговоре
+            }
         };
         live.EndRequested += () => _liveEnding = true;
         live.Failed += message => _ui.BeginInvoke(() => OnLiveFailed(live, message));

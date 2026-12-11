@@ -36,6 +36,9 @@
     <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeProtocol.cs" Link="Phone\KdeProtocol.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeCert.cs" Link="Phone\KdeCert.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeConnectHost.cs" Link="Phone\KdeConnectHost.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\Habits\HabitAnalyzer.cs" Link="Habits\HabitAnalyzer.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\Habits\HabitPhrases.cs" Link="Habits\HabitPhrases.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\Learning\LearningRules.cs" Link="Learning\LearningRules.cs" />
   </ItemGroup>
 
   <ItemGroup>

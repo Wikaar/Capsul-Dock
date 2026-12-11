@@ -519,7 +519,20 @@ internal static class Launcher
     /// Нажатие на значок: программа открыта — переключиться на её окно (а если оно уже впереди — свернуть),
     /// иначе — запустить. Возвращает true, если программа запускается (для анимации «прыжка»).
     /// </summary>
-    public static bool Activate(AppItem item, IntPtr previousForeground = default)
+    public static bool Activate(AppItem item, IntPtr previousForeground = default, string source = "")
+    {
+        bool launched = ActivateCore(item, previousForeground);
+        // журнал привычек: запуск из дока или Launchpad (только имя программы)
+        if (launched && source.Length > 0)
+            WikarIsland.Services.Habits.ActivityLog.Add(new WikarIsland.Services.Habits.ActivityEvent(DateTime.Now, source, HabitName(item)));
+        return launched;
+    }
+
+    /// <summary>Имя программы для журнала привычек: имя процесса, как его видит слежение за окнами, иначе название ярлыка.</summary>
+    public static string HabitName(AppItem item) =>
+        (ProcessName(item) ?? (string.IsNullOrWhiteSpace(item.Name) ? DisplayName(item.Path) : item.Name)).ToLowerInvariant();
+
+    private static bool ActivateCore(AppItem item, IntPtr previousForeground)
     {
         // ссылки (steam://…) и запуск с параметрами (игры Battle.net через клиент) — всегда запуск:
         // иначе нажатие на игру просто переключило бы на окно лаунчера

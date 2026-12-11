@@ -184,6 +184,32 @@ public sealed partial class AssistantService
 
     public async Task<AssistantReply> HandleAsync(string spoken, Action<string>? speak = null)
     {
+        // обучение: наблюдаем только команды пользователя, а не фразы своих команд, которые они выполняют
+        bool top = Learning.LearningService.Enter();
+        try
+        {
+            if (top) Learning.LearningService.CurrentUtterance = spoken;
+            AssistantReply reply = await HandleCoreAsync(spoken, speak);
+            if (top) Learning.LearningService.Observe(spoken, reply.Text);
+            return reply;
+        }
+        finally
+        {
+            Learning.LearningService.Exit();
+        }
+    }
+
+    /// <summary>Голосовая команда — в журнал привычек (коротко; содержимое записей, заметок и секреты — нет).</summary>
+    private static void LogVoiceCommand(string text)
+    {
+        if (text.Length < 3 || LongMemory.IsSecret(text)) return;
+        if (Regex.IsMatch(text, @"^(запомни|забудь|запиши|напиши|набери|напечатай|продиктуй|заметк|добавь заметку|отправь|скажи|переведи)")) return;
+        string t = text.Length > 60 ? text[..60] : text;
+        Habits.ActivityLog.Add(new Habits.ActivityEvent(DateTime.Now, "voice", t));
+    }
+
+    private async Task<AssistantReply> HandleCoreAsync(string spoken, Action<string>? speak = null)
+    {
         _spokenRaw = spoken.Trim().TrimEnd('.', '!', '?');
         LastUserUtterance = spoken;
         string text = Regex.Replace(spoken.ToLowerInvariant().Replace('ё', 'е'), @"[^\w\s:,.\-]", " ").Trim();
@@ -209,7 +235,19 @@ public sealed partial class AssistantService
             // посторонняя фраза на мягкий вопрос — это новая команда, выполняем как обычно
         }
 
+        // подсказка привычки над глазами: «да», «давай», «нет», «не сейчас», «только Discord», «не предлагай больше»
+        if (Habits.HabitSuggester.TryAnswer(text) is { } habit)
+        {
+            App.LogVoice($"Ответ на подсказку привычки: «{spoken}» → «{habit}»");
+            return new AssistantReply(habit, Silent: true);
+        }
+
         App.LogVoice($"Команда: «{spoken}»");
+        LogVoiceCommand(text);
+
+        // привычки голосом в любой момент
+        if (Habits.HabitPhrases.IsUsualQuestion(text)) return new AssistantReply(Habits.HabitSuggester.Usual());
+        if (Habits.HabitPhrases.IsStopSuggesting(text)) return new AssistantReply(Habits.HabitSuggester.StopLast(), Silent: true);
 
         // свои команды и свои фразы для встроенных (Настройки → Голосовой помощник → Команды) — раньше всего остального
         if (await CustomCommands.TryHandleAsync(text, this, speak) is { } custom)
@@ -251,6 +289,7 @@ public sealed partial class AssistantService
         if (CustomCommands.GroupEnabled("music") && ParseMusic(text) is { } music)
         {
             AppAutomation.MusicResult r = await AppAutomation.PlayMusicAsync(music.service, music.query);
+            if (r.Playing) Habits.ActivityLog.Add(new Habits.ActivityEvent(DateTime.Now, "music", music.service));
             return new AssistantReply(r.Playing ? r.Message + " Приятного прослушивания, сэр." : "Не получилось, сэр: " + r.Message, Silent: true);
         }
 
@@ -324,6 +363,7 @@ public sealed partial class AssistantService
         // «засыпай», «спи» — засыпает сама Капсулка (ждёт слово-активатор), компьютер не трогаем
         if (SleepPhrases.IsAssistantSleep(t))
         {
+            Habits.HabitSuggester.AsleepUntil = DateTime.Now.AddMinutes(30); // уснула по просьбе — полчаса сама не заговаривает с подсказками
             SetChatMode(false);
             KnowledgeCards.Close();
             return new AssistantReply("", Silent: true, EndTalk: true);
@@ -1359,6 +1399,7 @@ public sealed partial class AssistantService
         };
         string? query = args["query"]?.ToString();
         AppAutomation.MusicResult r = await AppAutomation.PlayMusicAsync(service, query);
+        if (r.Playing) Habits.ActivityLog.Add(new Habits.ActivityEvent(DateTime.Now, "music", service));
         return r.Playing ? r.Message : "НЕ получилось: " + r.Message;
     }
 
@@ -1368,7 +1409,8 @@ public sealed partial class AssistantService
     public static JsonArray ToolDeclarations() => Tools();
 
     public static string LiveSystemPrompt() =>
-        SystemPrompt() + " " +
+        // живой разговор строит подсказку заранее, до первой фразы — правила берём последние, а не под прошлую команду
+        (Learning.LearningService.CurrentUtterance = "") + SystemPrompt() + " " +
         "Это живой голосовой разговор: слушаешь и отвечаешь голосом в реальном времени. Всегда говори по-русски, " +
         "английские названия произноси по-английски. " + AssistantIdentity.InputLanguageRule() + Personality.LiveVoice + " " +
         $"К тебе обращаются по имени «{AssistantName.Name}» — это ты; само имя не повторяй. " +
@@ -1451,11 +1493,19 @@ public sealed partial class AssistantService
             "На «кто такой», «что такое», «расскажи про …» вызывай show_card и прочитай его текст как есть, 2–3 предложения, своими словами не дополняй; " +
             "уточнение по той же теме («а когда он умер?») — ответь сам и передай ответ в show_card с follow_up=true и answer. " +
             LongMemory.PromptBlock() + " " +
+            Learning.LearningService.PromptBlock() + " " + // выученные правила, стиль ответов, что открыто и что обычно в это время
+            HabitPromptLine() +
             $"Сейчас {DateTime.Now:dddd, d MMMM yyyy, HH:mm}. " +
             (games.Length > 0 ? $"Установленные игры: {games}. " : "") +
             "Распознавание часто путает названия программ с похожими словами (например, «дискомфорт» — это Discord): " +
             "если слово похоже на программу из списка, считай, что имели в виду её.";
     }
+
+    /// <summary>Над глазами висит подсказка привычки — мозг (особенно живой разговор Gemini) передаёт ответ инструменту habit_answer.</summary>
+    private static string HabitPromptLine() => Habits.HabitSuggester.HasActive
+        ? "Над глазами сейчас висит подсказка привычки (запустить программы). Если пользователь отвечает на неё («да», «давай», «нет», «не сейчас», " +
+          "«только …», «не предлагай больше») — вызови habit_answer с его словами и перескажи ответ. "
+        : "";
 
     private static JsonArray Tools()
     {
@@ -1484,6 +1534,9 @@ public sealed partial class AssistantService
 
         var list = new JsonArray
         {
+            Fn("habit_answer", "Ответ на подсказку привычки над глазами («Запустить Valheim и Discord?»): передай слова пользователя как есть — " +
+                    "«да», «нет», «не сейчас», «только Discord», «не предлагай больше». Также «что я обычно делаю в это время» — text=\"обычно\".",
+                new JsonObject { ["text"] = Str("Слова пользователя") }, "text"),
             Fn("chat_mode", "Режим беседы. on=true — пользователь просит рассказать подробнее, поболтать, поговорить: дальше отвечай развёрнуто. " +
                 "on=false — просит короче или «хватит болтать»: снова кратко.",
                 new JsonObject { ["on"] = Bool("Включить (true) или выключить (false)") }, "on"),
@@ -1704,6 +1757,14 @@ public sealed partial class AssistantService
 
         switch (name)
         {
+            case "habit_answer":
+            {
+                string said = S("text");
+                if (said.Trim().Equals("обычно", StringComparison.OrdinalIgnoreCase) || Habits.HabitPhrases.IsUsualQuestion(said))
+                    return Habits.HabitSuggester.Usual();
+                if (Habits.HabitPhrases.IsStopSuggesting(said)) return Habits.HabitSuggester.StopLast();
+                return Habits.HabitSuggester.TryAnswer(said) ?? "Сейчас нет подсказки, на которую это ответ";
+            }
             case "chat_mode":
             {
                 bool on = B("on");
