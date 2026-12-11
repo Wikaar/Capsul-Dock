@@ -86,6 +86,9 @@ public sealed class DockConfig
     public bool QuickLookSpace { get; set; } = true;
     /// <summary>Дополнительная горячая клавиша быстрого просмотра (пусто — нет).</summary>
     public string QuickLookHotkey { get; set; } = "";
+    /// <summary>Раскладки окон: голосом («разложи окна для работы») и кнопкой в настройках.</summary>
+    public bool LayoutsEnabled { get; set; } = true;
+    public List<WindowLayout> WindowLayouts { get; set; } = new();
     /// <summary>Стопки: закреплённые папки-стопки раскрываются веером или сеткой (выключено — обычные папки).</summary>
     public bool StacksEnabled { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
