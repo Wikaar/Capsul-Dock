@@ -129,6 +129,28 @@ public sealed partial class SettingsWindow : GlassWindow
         p.Children.Add(Section("Обзор окон и активные углы"));
         p.Children.Add(OverviewSettings());
 
+        p.Children.Add(Section("Что у меня на экране?"));
+        p.Children.Add(Check("Капса может посмотреть на экран — только когда вы сами попросите («что у меня на экране?» или меню глаз)",
+            C.ScreenAskEnabled, v =>
+            {
+                C.ScreenAskEnabled = v;
+                App.Config.Save();
+            }));
+        p.Children.Add(Check("Снимать весь монитор (иначе — только активное окно; «посмотри на весь экран» работает всегда)",
+            C.ScreenAskWholeMonitor, v =>
+            {
+                C.ScreenAskWholeMonitor = v;
+                App.Config.Save();
+            }));
+        p.Children.Add(Check("Читать ответ вслух", C.ScreenAskSpeak, v =>
+        {
+            C.ScreenAskSpeak = v;
+            App.Config.Save();
+        }));
+        p.Children.Add(Hint("Нужен вход в ChatGPT (настройки Капсулы → Мозг). Перед отправкой снимок обводится рамкой, " +
+                            "ответ — голосом и карточкой над глазами. ChatGPT в этом режиме не получает инструментов и доступа к компьютеру, " +
+                            "снимок удаляется сразу после ответа. Примеры: «посмотри на экран и скажи, где ошибка», «что в этом окне»."));
+
         p.Children.Add(Section("Раскладки окон"));
         p.Children.Add(LayoutSettings());
 

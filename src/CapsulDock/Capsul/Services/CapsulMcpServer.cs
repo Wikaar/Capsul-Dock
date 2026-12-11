@@ -255,6 +255,12 @@ public static class CapsulMcpServer
                 var args = @params["arguments"] as JsonObject ?? new JsonObject();
                 string text;
                 bool failed = false;
+                if (CodexBrain.Guarded)
+                    return Result(id, new JsonObject
+                    {
+                        ["content"] = new JsonArray { new JsonObject { ["type"] = "text", ["text"] = "Сейчас инструменты недоступны: только ответ по снимку экрана." } },
+                        ["isError"] = true,
+                    });
                 try
                 {
                     text = await await Application.Current.Dispatcher.InvokeAsync(

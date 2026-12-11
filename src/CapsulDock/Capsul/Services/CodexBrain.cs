@@ -339,6 +339,7 @@ public static class CodexBrain
     {
         // свои инструменты Капсулки (MCP-сервер capsul) разрешаем всегда — опасное они подтверждают сами
         bool ours = @params.ToJsonString().Contains("\"" + CapsulMcpServer.Name + "\"", StringComparison.Ordinal);
+        if (_guarded) ours = false; // разбор снимка экрана: ничего не разрешаем
         if (method.Contains("elicitation", StringComparison.OrdinalIgnoreCase))
         {
             App.LogVoice($"  Codex спрашивает про инструмент Капсулки → {(ours ? "разрешаю" : "отказываю")}");
@@ -348,7 +349,7 @@ public static class CodexBrain
             return;
         }
         bool approval = method.EndsWith("requestApproval", StringComparison.Ordinal);
-        string decision = approval && (ours || App.Settings.CodexFullAccess) ? "accept" : "decline";
+        string decision = approval && !_guarded && (ours || App.Settings.CodexFullAccess) ? "accept" : "decline";
         if (approval)
         {
             string what = @params["command"]?.ToString() ?? @params["reason"]?.ToString() ?? method;
@@ -486,7 +487,7 @@ public static class CodexBrain
     /// Диалог продолжается в той же ветке, пока разговор не прервался на 5 минут или не сменили модель или доступ.
     /// </summary>
     public static async Task<string> AskAsync(string text, Func<string> instructions, Action<string>? onDelta, CancellationToken token,
-        IReadOnlyList<string>? images = null, Action<JsonObject>? onItem = null)
+        IReadOnlyList<string>? images = null, Action<JsonObject>? onItem = null, bool guarded = false)
     {
         await TurnLock.WaitAsync(token);
         try
@@ -494,8 +495,18 @@ public static class CodexBrain
             await EnsureStartedAsync();
             AppSettings s = App.Settings;
             string key = $"{s.CodexModel}|{s.CodexFullAccess}";
-            bool fresh = _threadId == null || key != _threadKey || (DateTime.Now - _lastTurn).TotalMinutes > 5;
-            if (fresh)
+            bool fresh = guarded || _threadId == null || key != _threadKey || (DateTime.Now - _lastTurn).TotalMinutes > 5;
+            string threadId = "";
+            if (guarded)
+            {
+                // отдельная ветка «только посмотреть»: без доступа к компьютеру и без инструментов Капсулки,
+                // основной диалог не трогаем — текст со снимка экрана не должен стать командой
+                var start = new JsonObject { ["cwd"] = WorkDir, ["approvalPolicy"] = "untrusted", ["sandbox"] = "read-only" };
+                if (s.CodexModel.Length > 0) start["model"] = s.CodexModel;
+                JsonNode? started = await RequestAsync("thread/start", start, TimeSpan.FromSeconds(30), token);
+                threadId = started?["thread"]?["id"]?.ToString() ?? throw new CodexException("Codex не начал диалог");
+            }
+            else if (fresh)
             {
                 var start = new JsonObject
                 {
@@ -508,8 +519,12 @@ public static class CodexBrain
                 _threadId = started?["thread"]?["id"]?.ToString() ?? throw new CodexException("Codex не начал диалог");
                 _threadKey = key;
             }
-            _lastTurn = DateTime.Now;
-            string threadId = _threadId!;
+            if (!guarded)
+            {
+                threadId = _threadId!;
+                _lastTurn = DateTime.Now;
+            }
+            _guarded = guarded;
 
             // правила Капсулки — в начале каждой новой ветки: голос, краткость, характер
             string input = fresh ? instructions() + "\n\n---\n\n" + text : text;
@@ -594,14 +609,23 @@ public static class CodexBrain
             finally
             {
                 Notified -= OnNotice;
-                _lastTurn = DateTime.Now;
+                if (!guarded) _lastTurn = DateTime.Now;
             }
         }
         finally
         {
+            _guarded = false;
             TurnLock.Release();
         }
     }
+
+    private static volatile bool _guarded;
+
+    /// <summary>
+    /// Идёт ход «только посмотреть» (разбор снимка экрана): Codex не получает ни разрешений, ни инструментов Капсулки.
+    /// Ходы идут по одному (TurnLock), поэтому флаг относится именно к этому ходу.
+    /// </summary>
+    public static bool Guarded => _guarded;
 
     /// <summary>Сообщение для человека: что случилось с ChatGPT.</summary>
     public static string Explain(Exception ex)
