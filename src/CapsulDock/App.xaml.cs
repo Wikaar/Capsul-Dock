@@ -579,7 +579,7 @@ public partial class App : Application
     }
 
     /// <summary>Глаза для панели и карточки: последние нажатые, иначе на основном мониторе, иначе любые.</summary>
-    private static Rect? EyesAnchor()
+    internal static Rect? EyesAnchor()
     {
         DockWindow? dock = Docks.FirstOrDefault(d => LastEyes != null && ReferenceEquals(d.Eyes, LastEyes) && d.IsVisible);
         Rect? r = dock?.EyesAnchor();

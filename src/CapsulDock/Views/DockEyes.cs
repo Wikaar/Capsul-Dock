@@ -50,7 +50,11 @@ internal sealed class DockEyes : Border
         mic.Click += (_, _) => WikarIsland.App.Voice.SetMuted(!WikarIsland.App.Settings.MicMuted);
         var assistant = new MenuItem { Header = "Голосовой помощник…" };
         assistant.Click += (_, _) => AssistantSettingsWindow.ShowSingle();
+        var screen = new MenuItem { Header = "Что у меня на экране?" };
+        screen.Click += (_, _) => Services.ScreenAsk.Start("что у меня на экране", Services.ScreenAskRules.DefaultQuestion);
         var menu = new ContextMenu();
+        menu.Items.Add(screen);
+        menu.Items.Add(new Separator());
         menu.Items.Add(mic);
         menu.Items.Add(new Separator());
         menu.Items.Add(core);
@@ -60,6 +64,8 @@ internal sealed class DockEyes : Border
         {
             bool ready = WikarIsland.App.Started;
             core.IsEnabled = settings.IsEnabled = mic.IsEnabled = assistant.IsEnabled = ready;
+            screen.Visibility = App.Config.ScreenAskEnabled ? Visibility.Visible : Visibility.Collapsed;
+            screen.IsEnabled = ready;
             mic.Header = ready && WikarIsland.App.Settings.MicMuted ? "Включить микрофон" : "Выключить микрофон";
             core.Header = WikarIsland.Views.NeuralCoreWindow.IsOpen ? "Закрыть Neural Core" : "Neural Core (Капсуль)";
         };
