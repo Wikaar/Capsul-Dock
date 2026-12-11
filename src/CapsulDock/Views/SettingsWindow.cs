@@ -126,6 +126,9 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Section("Быстрый поиск"));
         p.Children.Add(SearchSettings());
 
+        p.Children.Add(Section("Обзор окон и активные углы"));
+        p.Children.Add(OverviewSettings());
+
         p.Children.Add(Section("Стопки"));
         p.Children.Add(Check("Стопки в доке: папка раскрывается веером или сеткой (как в macOS)", C.StacksEnabled, v =>
         {
@@ -306,6 +309,72 @@ public sealed class SettingsWindow : GlassWindow
         box.Children.Add(server);
         box.Children.Add(status);
         Status();
+        return box;
+    }
+
+    /// <summary>Обзор окон (горячая клавиша) и активные углы каждого монитора.</summary>
+    private static FrameworkElement OverviewSettings()
+    {
+        var box = new StackPanel();
+        var status = Hint("");
+        var hotkey = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.OverviewHotkey, Width = 160 };
+        var apply = ActionButton("Применить");
+        void Apply()
+        {
+            App.Config.OverviewHotkey = hotkey.Text.Trim();
+            App.Config.Save();
+            status.Text = App.ApplyOverviewHotkey(out string error)
+                ? (App.Config.OverviewEnabled ? $"Обзор окон: {App.Config.OverviewHotkey}" : "Обзор окон выключен")
+                : $"Не получилось: {error}";
+        }
+        apply.Click += (_, _) => Apply();
+        box.Children.Add(Check("Обзор окон: все окна монитора плиткой с живыми миниатюрами (клик — перейти, средняя кнопка — закрыть)",
+            App.Config.OverviewEnabled, v =>
+            {
+                App.Config.OverviewEnabled = v;
+                Apply();
+            }));
+        box.Children.Add(Row("Горячая клавиша", hotkey, apply));
+        box.Children.Add(Hint("Ещё: активный угол или Капсу — «покажи все окна»."));
+        box.Children.Add(status);
+
+        var corners = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        box.Children.Add(Check("Активные углы: курсор в углу экрана — действие (не срабатывают в полноэкранной игре)",
+            App.Config.HotCornersEnabled, v =>
+            {
+                App.Config.HotCornersEnabled = v;
+                App.Config.Save();
+                HotCorners.Apply();
+                corners.IsEnabled = v;
+            }));
+        corners.IsEnabled = App.Config.HotCornersEnabled;
+        box.Children.Add(SliderRow("Задержка", 0, 1500, App.Config.HotCornerDelay, v => $"{v:0} мс", v =>
+        {
+            App.Config.HotCornerDelay = (int)Math.Round(v / 50) * 50;
+            App.Config.Save();
+        }));
+        foreach (MonitorInfo m in Monitors.All())
+        {
+            corners.Children.Add(new TextBlock { Text = m.Title, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 2) });
+            foreach (string corner in OverviewLayout.Corners)
+            {
+                string key = HotCorners.Key(m.Device, corner);
+                var combo = new ComboBox { Width = 200 };
+                foreach (var (id, name) in HotCorners.Actions) combo.Items.Add(new ComboBoxItem { Content = name, Tag = id });
+                string current = App.Config.HotCorners.TryGetValue(key, out string? a) ? a : "none";
+                combo.SelectedIndex = Math.Max(0, Array.FindIndex(HotCorners.Actions, x => x.Id == current));
+                combo.SelectionChanged += (_, _) =>
+                {
+                    string id = (combo.SelectedItem as ComboBoxItem)?.Tag as string ?? "none";
+                    if (id == "none") App.Config.HotCorners.Remove(key);
+                    else App.Config.HotCorners[key] = id;
+                    App.Config.Save();
+                    HotCorners.Apply();
+                };
+                corners.Children.Add(Row(OverviewLayout.CornerName(corner), combo, null));
+            }
+        }
+        box.Children.Add(corners);
         return box;
     }
 

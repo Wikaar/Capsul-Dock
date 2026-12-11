@@ -72,6 +72,14 @@ public sealed class DockConfig
     /// <summary>Быстрый поиск (как Spotlight) по горячей клавише.</summary>
     public bool SearchEnabled { get; set; } = true;
     public string SearchHotkey { get; set; } = "Alt+Space";
+    /// <summary>Активные углы (по умолчанию выключены): «монитор|угол» → действие (none, launchpad, caps, desktop, overview).</summary>
+    public bool HotCornersEnabled { get; set; }
+    public Dictionary<string, string> HotCorners { get; set; } = new();
+    /// <summary>Сколько курсор должен пробыть в углу, мс.</summary>
+    public int HotCornerDelay { get; set; } = 250;
+    /// <summary>Обзор окон (как Mission Control) и его горячая клавиша.</summary>
+    public bool OverviewEnabled { get; set; } = true;
+    public string OverviewHotkey { get; set; } = "Ctrl+Alt+W";
     /// <summary>Стопки: закреплённые папки-стопки раскрываются веером или сеткой (выключено — обычные папки).</summary>
     public bool StacksEnabled { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
