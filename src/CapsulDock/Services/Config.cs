@@ -77,6 +77,8 @@ public sealed class DockConfig
     /// <summary>Версия формата настроек — для переноса старых значений.</summary>
     public int ConfigVersion { get; set; }
 
+    // Город погоды раньше хранился и здесь, и в ядре. С 0.33 погода одна — город в настройках ядра (AppSettings);
+    // эти поля остались только для переноса со старых версий.
     public string? WeatherCity { get; set; }
     public double? WeatherLat { get; set; }
     public double? WeatherLon { get; set; }
@@ -104,6 +106,18 @@ public sealed class DockConfig
     public string LaunchpadTab { get; set; } = "apps";
 
     public bool FirstRunDone { get; set; }
+
+    // ---------- резервная копия настроек ----------
+
+    /// <summary>Папка для копий (можно сетевую: \\NAS\backup). Пусто — не выбрана.</summary>
+    public string BackupFolder { get; set; } = "";
+    /// <summary>Автокопия раз в день (только если папка выбрана).</summary>
+    public bool BackupDaily { get; set; } = true;
+    public DateTime? LastBackup { get; set; }
+
+    /// <summary>Идёт восстановление из копии: настройки из памяти на диск больше не пишем.</summary>
+    [JsonIgnore]
+    public static bool Frozen { get; set; }
 
     // ---------- расход Claude API ----------
 
@@ -190,6 +204,7 @@ public sealed class DockConfig
 
     public void Save()
     {
+        if (Frozen) return;
         try
         {
             Directory.CreateDirectory(Folder);

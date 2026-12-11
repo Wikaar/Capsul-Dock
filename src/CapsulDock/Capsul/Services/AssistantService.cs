@@ -372,11 +372,11 @@ public sealed partial class AssistantService
         if (AppVolume(t) is { } appVolume) return appVolume;
 
         // --- звук ---
-        if ((m = Regex.Match(t, @"(громкость|звук)( на)? (\d{1,3})")).Success)
+        if (VoiceParse.SystemVolume(t) is int volume)
         {
-            App.Audio.Volume = Math.Clamp(int.Parse(m.Groups[3].Value), 0, 100) / 100f;
+            App.Audio.Volume = volume / 100f;
             App.Panel.RefreshSound();
-            return new AssistantReply($"Громкость {m.Groups[3].Value}.", Silent: true);
+            return new AssistantReply($"Громкость {volume}.", Silent: true);
         }
         if (Regex.IsMatch(t, @"(погромче|громче|прибавь( звук)?|сделай громче)"))
         {
@@ -402,25 +402,20 @@ public sealed partial class AssistantService
         }
 
         // --- музыка ---
-        if (Regex.IsMatch(t, @"^(пауза|поставь на паузу|останови музыку|стоп музыка|выключи музыку)$"))
+        switch (VoiceParse.MediaCommand(t))
         {
-            if (App.Media.Current?.IsPlaying == true) App.Media.PlayPause();
-            return new AssistantReply("", Silent: true);
-        }
-        if (Regex.IsMatch(t, @"^(продолжи|играй|включи музыку|сними с паузы|продолжай)$"))
-        {
-            if (App.Media.Current is { IsPlaying: false }) App.Media.PlayPause();
-            return new AssistantReply("", Silent: true);
-        }
-        if (Regex.IsMatch(t, @"^(следующ\w*( трек| песня| песню)?|дальше|переключи( трек)?|некст)$"))
-        {
-            App.Media.Next();
-            return new AssistantReply("", Silent: true);
-        }
-        if (Regex.IsMatch(t, @"^(предыдущ\w*( трек| песня| песню)?|верни( трек)?|назад)$"))
-        {
-            App.Media.Previous();
-            return new AssistantReply("", Silent: true);
+            case "pause":
+                if (App.Media.Current?.IsPlaying == true) App.Media.PlayPause();
+                return new AssistantReply("", Silent: true);
+            case "play":
+                if (App.Media.Current is { IsPlaying: false }) App.Media.PlayPause();
+                return new AssistantReply("", Silent: true);
+            case "next":
+                App.Media.Next();
+                return new AssistantReply("", Silent: true);
+            case "previous":
+                App.Media.Previous();
+                return new AssistantReply("", Silent: true);
         }
 
         // --- функции острова ---
@@ -563,12 +558,9 @@ public sealed partial class AssistantService
             if (plan == null) return new AssistantReply(nothing);
             return ConfirmPlan(plan);
         }
-        if ((m = Regex.Match(t, @"^(?:закрой|закрыть|позакрывай)\s+(?:все|всё)(?:\s+(?:программы|окна|приложения|лишнее))?(?:\s*,?\s*(?:и|включая|вместе с)\s+игр\w*(?:\s+тоже)?)?(?:\s*,?\s*кроме\s+(.+))?$")).Success)
+        if (VoiceParse.CloseAllExcept(t) is { } closeAll)
         {
-            string except = m.Groups[1].Value;
-            bool games = Regex.IsMatch(t, @"\b(и|включая|вместе с)\s+игр");
-            except = Regex.Replace(except, @"\s*,?\s*(?:и|включая|вместе с)\s+игр\w*.*$", "");
-            ProcessCleanup.Plan? plan = ProcessCleanup.CloseAllExceptPlan(ProcessCleanup.SplitNames(except), games, out string nothing);
+            ProcessCleanup.Plan? plan = ProcessCleanup.CloseAllExceptPlan(closeAll.Except, closeAll.Games, out string nothing);
             if (plan == null) return new AssistantReply(nothing);
             return ConfirmPlan(plan);
         }
@@ -730,46 +722,10 @@ public sealed partial class AssistantService
     /// </summary>
     private static AssistantReply? AppVolume(string t)
     {
-        Match m;
-        string? app = null;
-        float? level = null, delta = null;
-        bool? mute = null;
-        if ((m = Regex.Match(t, @"^(?:сделай\s+|сделать\s+)?(?:звук\s+(?:в|у)\s+)?(.+?)\s+(потише|погромче|тише|громче)$")).Success
-            && Target(m.Groups[1].Value))
-        {
-            app = m.Groups[1].Value;
-            delta = m.Groups[2].Value.Contains("тише") ? -0.15f : 0.15f;
-        }
-        else if ((m = Regex.Match(t, @"^(?:сделай\s+)?(потише|погромче|тише|громче)\s+(?:звук\s+)?(?:в|у)\s+(.+)$")).Success)
-        {
-            app = m.Groups[2].Value;
-            delta = m.Groups[1].Value.Contains("тише") ? -0.15f : 0.15f;
-        }
-        else if ((m = Regex.Match(t, @"^(?:громкость|звук)\s+(?:в|у|для)?\s*(.+?)\s+(?:на\s+)?(\d{1,3})(?:\s*(?:процент\w*|%))?$")).Success
-                 && Target(m.Groups[1].Value))
-        {
-            app = m.Groups[1].Value;
-            level = Math.Clamp(int.Parse(m.Groups[2].Value), 0, 100) / 100f;
-        }
-        else if ((m = Regex.Match(t, @"^(?:сделай|поставь|убавь|выставь)\s+(.+?)\s+(?:на\s+|до\s+)?(\d{1,3})\s*(?:процент\w*|%)$")).Success
-                 || ((m = Regex.Match(t, @"^(?:сделай|поставь|убавь|выставь)\s+(.+?)\s+(?:на\s+|до\s+)?(\d{1,3})$")).Success && AudioService.IsMusic(m.Groups[1].Value)))
-        {
-            app = m.Groups[1].Value;
-            level = Math.Clamp(int.Parse(m.Groups[2].Value), 0, 100) / 100f;
-        }
-        else if ((m = Regex.Match(t, @"^(выключи|отключи|заглуши|убери|включи|верни)\s+звук\s+(?:в|у)\s+(.+)$")).Success)
-        {
-            app = m.Groups[2].Value;
-            mute = m.Groups[1].Value is not ("включи" or "верни");
-        }
-        else if ((m = Regex.Match(t, @"^(заглуши|приглуши)\s+(.+)$")).Success)
-        {
-            app = m.Groups[2].Value;
-            if (m.Groups[1].Value == "заглуши") mute = true;
-            else delta = -0.3f;
-        }
-        if (app == null) return null;
-        app = Regex.Replace(app, @"^(?:звук\s+|громкость\s+)?(?:в|у)\s+", "").Trim();
+        if (VoiceParse.AppVolume(t) is not { } req) return null;
+        string app = req.App;
+        float? level = req.Level, delta = req.Delta;
+        bool? mute = req.Mute;
 
         // музыка — встроенный плеер (своя дорожка «… — музыка» в микшере), без переспросов «какую музыку»
         if (AudioService.IsMusic(app))
@@ -780,8 +736,8 @@ public sealed partial class AssistantService
                 return level != null || mute != null ? new AssistantReply("Музыка сейчас не играет, сэр.", Silent: true) : null;
             return new AssistantReply(App.Settings.VoiceAcknowledge ? music : "", Silent: true);
         }
-        app = Regex.Replace(app, @"^(?:громкость|звук)\s+(?:в|у|для)?\s*", "").Trim(); // «сделай громкость дискорда на 20%»
-        if (Filler(app)) return null;
+        app = VoiceParse.CleanAppName(app); // «сделай громкость дискорда на 20%»
+        if (VoiceParse.Filler(app)) return null;
 
         // видео: во встроенном плеере — громкость самого плеера, в браузере — громкость браузера
         if (Regex.IsMatch(app, @"^(видео|ролик\w*|ютуб\w*|youtube|плеер\w*)$"))
@@ -805,13 +761,6 @@ public sealed partial class AssistantService
         if (done == null) return new AssistantReply($"Не вижу «{app}» среди программ со звуком, сэр.", Silent: true);
         return new AssistantReply(App.Settings.VoiceAcknowledge ? done : "", Silent: true);
     }
-
-    /// <summary>Программа или музыка, а не просто «сделай потише».</summary>
-    private static bool Target(string words) => !Filler(words) || AudioService.IsMusic(words);
-
-    /// <summary>«сделай чуть потише», «давай погромче» — это общая громкость, а не программа.</summary>
-    private static bool Filler(string words) =>
-        Regex.IsMatch(words.Trim(), @"^(?:(?:сделай|сделать|давай|звук|музык\w*|все|еще|чуть|чуть-чуть|чуточку|немного|немножко|слегка|можно|пожалуйста|ну|капельку|его|ее|это|мне|громкость|на|системы|общ\w*|компьютера)\s*)+$");
 
     /// <summary>
     /// Слова, которых нет в словаре офлайн-распознавания, приходят похожими русскими словами.

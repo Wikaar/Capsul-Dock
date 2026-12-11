@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -47,16 +50,29 @@ public sealed class MediaInfo
 }
 
 /// <summary>
-/// Читает системные медиа-контролы Windows (то, что видно во всплывающем окне громкости):
-/// Яндекс Музыка, Spotify, браузеры с YouTube и т. д.
+/// Системные медиа-контролы Windows (то, что видно во всплывающем окне громкости): Яндекс Музыка, Spotify,
+/// браузеры с YouTube и т. д. Один сервис на весь Capsul Dock: его читают и ядро Капсулы, и виджеты дока.
+///
+/// У одной программы может быть несколько сессий сразу — у Капсулы своя на радио, на Яндекс Музыку и т. д.,
+/// и все с одинаковым именем приложения. Поэтому сессия выбирается заново при каждом обновлении:
+/// из играющих — та, что начала играть последней.
 /// </summary>
 public sealed class MediaService
 {
+    private static readonly HttpClient Http = CreateHttp();
     private readonly Dispatcher _ui = Application.Current.Dispatcher;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly DispatcherTimer _poll;
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
+    /// <summary>Подписанные сессии по их адресу в Windows (обёртки .NET могут создаваться заново при каждом опросе).</summary>
+    private readonly Dictionary<IntPtr, GlobalSystemMediaTransportControlsSession> _subscribed = new();
+    /// <summary>Когда сессия начала играть — чтобы из нескольких играющих брать последнюю.</summary>
+    private readonly Dictionary<IntPtr, DateTime> _startedAt = new();
+    /// <summary>Обложки, найденные по названию песни (плеер свою не дал).</summary>
+    private readonly Dictionary<string, ImageSource> _foundCovers = new();
+    private readonly HashSet<string> _lookups = new();
+    private bool _again;
     private string _coverKey = "";
     private ImageSource? _cover;
     private Color? _accent;
@@ -64,13 +80,25 @@ public sealed class MediaService
     private (ImageSource? icon, string name) _icon;
 
     public MediaInfo? Current { get; private set; }
+
+    /// <summary>Любое обновление (в том числе позиция трека) — для пилюли, панели и помощника.</summary>
     public event Action? Changed;
+
+    /// <summary>Сменились песня, обложка или пауза — виджетам дока, чтобы не перерисовываться при каждом опросе.</summary>
+    public event Action? TrackChanged;
+
+    private static HttpClient CreateHttp()
+    {
+        var h = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        h.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "CapsulDock (+https://github.com/Wikaar/Capsul-Dock)");
+        return h;
+    }
 
     public MediaService()
     {
-        // события от неактивных сессий не приходят — раз в 2 с проверяем, кто играет
-        _poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        _poll.Tick += (_, _) => Attach();
+        // события приходят не от всех плееров — подстраховываемся опросом
+        _poll = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        _poll.Tick += (_, _) => _ = RefreshAsync();
     }
 
     public async Task StartAsync()
@@ -78,10 +106,10 @@ public sealed class MediaService
         try
         {
             _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            _manager.CurrentSessionChanged += (_, _) => _ui.BeginInvoke(Attach);
-            _manager.SessionsChanged += (_, _) => _ui.BeginInvoke(Attach);
-            Attach();
+            _manager.CurrentSessionChanged += (_, _) => _ui.BeginInvoke(() => _ = RefreshAsync());
+            _manager.SessionsChanged += (_, _) => _ui.BeginInvoke(() => _ = RefreshAsync());
             _poll.Start();
+            await RefreshAsync();
         }
         catch (Exception ex)
         {
@@ -89,15 +117,104 @@ public sealed class MediaService
         }
     }
 
+    /// <summary>Постоянный «адрес» сессии: один и тот же для одной сессии, какой бы обёрткой её ни вернул Windows.</summary>
+    private static IntPtr Id(GlobalSystemMediaTransportControlsSession s)
+    {
+        try { return ((WinRT.IWinRTObject)s).NativeObject.ThisPtr; }
+        catch { return IntPtr.Zero; }
+    }
+
+    private void Subscribe(IReadOnlyList<GlobalSystemMediaTransportControlsSession> sessions)
+    {
+        var alive = new HashSet<IntPtr>();
+        foreach (var s in sessions)
+        {
+            IntPtr id = Id(s);
+            alive.Add(id);
+            if (_subscribed.ContainsKey(id)) continue;
+            _subscribed[id] = s;
+            s.MediaPropertiesChanged += OnSessionChanged;
+            s.PlaybackInfoChanged += OnSessionChanged;
+            s.TimelinePropertiesChanged += OnTimelineChanged;
+            if (IsPlaying(s)) _startedAt[id] = DateTime.UtcNow;
+        }
+        // закрытые сессии — отписываемся
+        foreach (IntPtr gone in _subscribed.Keys.Where(k => !alive.Contains(k)).ToList())
+        {
+            var old = _subscribed[gone];
+            try
+            {
+                old.MediaPropertiesChanged -= OnSessionChanged;
+                old.PlaybackInfoChanged -= OnSessionChanged;
+                old.TimelinePropertiesChanged -= OnTimelineChanged;
+            }
+            catch
+            {
+                // сессия уже уничтожена
+            }
+            _subscribed.Remove(gone);
+            _startedAt.Remove(gone);
+        }
+    }
+
+    private void OnSessionChanged(GlobalSystemMediaTransportControlsSession sender, object args)
+    {
+        // заиграла — запоминаем момент: эта сессия теперь «главная»; встала на паузу — забываем
+        bool playing = IsPlaying(sender);
+        IntPtr id = Id(sender);
+        _ui.BeginInvoke(() =>
+        {
+            if (playing)
+            {
+                if (!_startedAt.TryGetValue(id, out DateTime at) || at == DateTime.MinValue) _startedAt[id] = DateTime.UtcNow;
+            }
+            else
+            {
+                _startedAt[id] = DateTime.MinValue;
+            }
+            _ = RefreshAsync();
+        });
+    }
+
+    private void OnTimelineChanged(GlobalSystemMediaTransportControlsSession sender, object args)
+    {
+        // позиция нужна только у показанной сессии
+        if (_session != null && Id(sender) == Id(_session)) _ui.BeginInvoke(() => _ = RefreshAsync());
+    }
+
+    private static bool IsPlaying(GlobalSystemMediaTransportControlsSession? s)
+    {
+        try { return s?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        catch { return false; }
+    }
+
     private GlobalSystemMediaTransportControlsSession? PickSession()
     {
         if (_manager == null) return null;
         try
         {
-            var sessions = _manager.GetSessions();
-            var playing = sessions.FirstOrDefault(s =>
-                s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
-            return playing ?? _manager.GetCurrentSession() ?? sessions.FirstOrDefault();
+            IReadOnlyList<GlobalSystemMediaTransportControlsSession> sessions = _manager.GetSessions();
+            Subscribe(sessions);
+            var playing = sessions.Where(s => IsPlaying(s)).ToList();
+            if (playing.Count > 0)
+            {
+                // сессия, которая заиграла последней (Яндекс Музыка после радио и т. п.)
+                foreach (var p in playing)
+                {
+                    // играет, но момент начала не застали (опрос) — считаем, что начала сейчас
+                    IntPtr id = Id(p);
+                    if (!_startedAt.TryGetValue(id, out DateTime at) || at == DateTime.MinValue) _startedAt[id] = DateTime.UtcNow;
+                }
+                return playing.OrderByDescending(p => _startedAt[Id(p)]).First();
+            }
+            // ничего не играет — оставляем ту, что была (на паузе), иначе текущую по мнению Windows
+            if (_session != null)
+            {
+                IntPtr cur = Id(_session);
+                GlobalSystemMediaTransportControlsSession? same = sessions.FirstOrDefault(x => Id(x) == cur);
+                if (same != null) return same;
+            }
+            return _manager.GetCurrentSession() ?? sessions.FirstOrDefault();
         }
         catch
         {
@@ -105,42 +222,39 @@ public sealed class MediaService
         }
     }
 
-    private void Attach()
-    {
-        GlobalSystemMediaTransportControlsSession? next = PickSession();
-        if (next?.SourceAppUserModelId != _session?.SourceAppUserModelId)
-        {
-            if (_session != null)
-            {
-                _session.MediaPropertiesChanged -= OnSessionChanged;
-                _session.PlaybackInfoChanged -= OnSessionChanged;
-                _session.TimelinePropertiesChanged -= OnSessionChanged;
-            }
-            _session = next;
-            if (_session != null)
-            {
-                _session.MediaPropertiesChanged += OnSessionChanged;
-                _session.PlaybackInfoChanged += OnSessionChanged;
-                _session.TimelinePropertiesChanged += OnSessionChanged;
-            }
-        }
-        _ = RefreshAsync();
-    }
-
-    private void OnSessionChanged(GlobalSystemMediaTransportControlsSession sender, object args) =>
-        _ui.BeginInvoke(() => _ = RefreshAsync());
-
     private async Task RefreshAsync()
     {
-        await _gate.WaitAsync();
+        // обновление уже идёт — повторим сразу после него, а не копим очередь
+        if (!await _gate.WaitAsync(0))
+        {
+            _again = true;
+            return;
+        }
         try
         {
-            GlobalSystemMediaTransportControlsSession? s = _session;
+            do
+            {
+                _again = false;
+                await RefreshOnceAsync();
+            }
+            while (_again);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task RefreshOnceAsync()
+    {
+        try
+        {
+            GlobalSystemMediaTransportControlsSession? s = PickSession();
+            _session = s;
 
             // встроенный плеер острова (Яндекс Музыка, YouTube Music, Spotify) важнее, пока играет
             // или пока никто другой не играет — тогда пилюля и Капсулка видят его как любой другой плеер
-            if (App.Music?.Snapshot() is { } own &&
-                (own.IsPlaying || s?.GetPlaybackInfo()?.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing))
+            if (App.Music?.Snapshot() is { } own && (own.IsPlaying || !IsPlaying(s)))
             {
                 Publish(own);
                 return;
@@ -163,11 +277,19 @@ public sealed class MediaService
                 return;
             }
 
-            string coverKey = appId + "|" + props.Title + "|" + props.Artist;
+            string title = props.Title;
+            string artist = props.Artist ?? "";
+            string coverKey = appId + "|" + title + "|" + artist;
             if (coverKey != _coverKey)
             {
                 _coverKey = coverKey;
                 _cover = await ReadImageAsync(props.Thumbnail);
+                // плеер не дал обложку (или её не прочитать из другой программы) — ищем по названию песни
+                if (_cover == null)
+                {
+                    if (_foundCovers.TryGetValue(coverKey, out ImageSource? found)) _cover = found;
+                    else _ = LookupCoverAsync(coverKey, artist, title);
+                }
                 _accent = _cover is BitmapSource bmp ? ColorHelper.Dominant(bmp) : null;
             }
 
@@ -179,8 +301,8 @@ public sealed class MediaService
 
             Publish(new MediaInfo
             {
-                Title = props.Title,
-                Artist = props.Artist ?? "",
+                Title = title,
+                Artist = artist,
                 IsPlaying = playback?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
                 Position = timeline?.Position ?? TimeSpan.Zero,
                 Duration = timeline != null ? timeline.EndTime - timeline.StartTime : TimeSpan.Zero,
@@ -196,16 +318,89 @@ public sealed class MediaService
         {
             App.LogError(ex);
         }
-        finally
-        {
-            _gate.Release();
-        }
     }
 
     private void Publish(MediaInfo? info)
     {
+        MediaInfo? before = Current;
         Current = info;
         Changed?.Invoke();
+        // для виджетов дока — только когда сменилось то, что они показывают
+        bool track = before == null || info == null
+            ? before != info
+            : before.Title != info.Title || before.Artist != info.Artist
+              || before.IsPlaying != info.IsPlaying || before.Cover != info.Cover;
+        if (track) TrackChanged?.Invoke();
+    }
+
+    /// <summary>Обложка песни из каталога iTunes (как у радио в Капсуле): только если совпал исполнитель.</summary>
+    private async Task LookupCoverAsync(string key, string artist, string title)
+    {
+        if (!_lookups.Add(key)) return;
+        if (_lookups.Count > 200) _lookups.Clear();
+        // у радио исполнитель часто записан в названии: «Исполнитель - Песня»
+        if (string.IsNullOrWhiteSpace(artist))
+        {
+            foreach (string sep in new[] { " - ", " – ", " — " })
+            {
+                int i = title.IndexOf(sep, StringComparison.Ordinal);
+                if (i > 0)
+                {
+                    artist = title[..i].Trim();
+                    title = title[(i + sep.Length)..].Trim();
+                    break;
+                }
+            }
+        }
+        if (string.IsNullOrWhiteSpace(artist) || string.IsNullOrWhiteSpace(title)) return;
+        try
+        {
+            string term = Uri.EscapeDataString($"{artist} {title}");
+            string json = await Http.GetStringAsync($"https://itunes.apple.com/search?term={term}&media=music&entity=song&limit=5");
+            string? url = null;
+            using (JsonDocument doc = JsonDocument.Parse(json))
+            {
+                if (doc.RootElement.TryGetProperty("results", out JsonElement results))
+                {
+                    foreach (JsonElement r in results.EnumerateArray())
+                    {
+                        string? found = r.TryGetProperty("artistName", out JsonElement a) ? a.GetString() : null;
+                        string? art = r.TryGetProperty("artworkUrl100", out JsonElement u) ? u.GetString() : null;
+                        if (art == null || !SameArtist(found, artist)) continue;
+                        url = art.Replace("100x100bb", "600x600bb", StringComparison.Ordinal);
+                        break;
+                    }
+                }
+            }
+            if (url == null) return;
+            byte[] bytes = await Http.GetByteArrayAsync(url);
+            if (bytes.Length < 16) return;
+            if (ImageFromBytes(bytes, 300) is not { } cover) return;
+            _ui.Invoke(() =>
+            {
+                _foundCovers[key] = cover;
+                if (_foundCovers.Count > 60) _foundCovers.Remove(_foundCovers.Keys.First());
+                if (_coverKey == key)
+                {
+                    _cover = cover;
+                    _accent = cover is BitmapSource bmp ? ColorHelper.Dominant(bmp) : null;
+                    _ = RefreshAsync();
+                }
+            });
+        }
+        catch
+        {
+            // нет сети или не нашли — без обложки
+        }
+    }
+
+    private static string Norm(string? s) => new((s ?? "").ToLowerInvariant().Replace('ё', 'е').Where(char.IsLetterOrDigit).ToArray());
+
+    private static bool SameArtist(string? found, string wanted)
+    {
+        string x = Norm(found), y = Norm(wanted);
+        if (x.Length < 2 || y.Length < 2) return false;
+        return x == y || x.Contains(y, StringComparison.Ordinal) || y.Contains(x, StringComparison.Ordinal);
     }
 
     private static async Task<ImageSource?> ReadImageAsync(IRandomAccessStreamReference? reference)
@@ -217,7 +412,7 @@ public sealed class MediaService
             using Stream net = stream.AsStreamForRead();
             var ms = new MemoryStream();
             await net.CopyToAsync(ms);
-            return ImageFromBytes(ms.ToArray(), 200);
+            return ms.Length < 16 ? null : ImageFromBytes(ms.ToArray(), 300);
         }
         catch
         {
@@ -228,6 +423,18 @@ public sealed class MediaService
     public static ImageSource? ImageFromBytes(byte[] bytes, int decodeWidth)
     {
         if (bytes.Length == 0) return null;
+        try
+        {
+            return Decode(bytes, decodeWidth);
+        }
+        catch
+        {
+            return null; // битая картинка
+        }
+    }
+
+    private static ImageSource Decode(byte[] bytes, int decodeWidth)
+    {
         var img = new BitmapImage();
         img.BeginInit();
         img.CacheOption = BitmapCacheOption.OnLoad;

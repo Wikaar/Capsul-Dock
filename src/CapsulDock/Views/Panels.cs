@@ -10,6 +10,13 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using CapsulDock.Controls;
 using CapsulDock.Services;
+using CityResult = WikarIsland.Services.CityResult;
+using DayForecast = WikarIsland.Services.DayForecast;
+using HourForecast = WikarIsland.Services.HourForecast;
+using MediaInfo = WikarIsland.Services.MediaInfo;
+using WeatherData = WikarIsland.Services.WeatherData;
+using WeatherIcon = WikarIsland.Controls.WeatherIcon;
+using WeatherService = WikarIsland.Services.WeatherService;
 
 namespace CapsulDock.Views;
 
@@ -334,7 +341,7 @@ public sealed class WeatherPanel : LivePanel
         else
         {
             Children.Add(Text("Погода", 16, weight: FontWeights.SemiBold));
-            Children.Add(Text(App.Config.WeatherLat == null
+            Children.Add(Text(WikarIsland.App.Settings.WeatherLat == null
                 ? (_withSearch ? "Укажите город — погода будет обновляться сама." : "Город выбирается в настройках дока или в виджете погоды в доке.")
                 : "Загружаю…", 12, sub: true));
         }
@@ -375,10 +382,12 @@ public sealed class WeatherPanel : LivePanel
                     };
                     pick.Click += async (_, _) =>
                     {
-                        App.Config.WeatherCity = c.Name;
-                        App.Config.WeatherLat = c.Lat;
-                        App.Config.WeatherLon = c.Lon;
-                        App.Config.Save();
+                        // город один на весь Capsul Dock — в настройках ядра Капсулы
+                        var s = WikarIsland.App.Settings;
+                        s.WeatherCity = c.Name;
+                        s.WeatherLat = c.Lat;
+                        s.WeatherLon = c.Lon;
+                        s.Save();
                         results.Children.Clear();
                         results.Children.Add(Text($"Выбран город: {c.Name}", 12, sub: true));
                         await App.Weather.RefreshAsync();
@@ -398,7 +407,8 @@ public sealed class WeatherPanel : LivePanel
         {
             if (e.Key == Key.Enter) Search();
         };
-        var title = Text(App.Config.WeatherCity == null ? "Город" : $"Город: {App.Config.WeatherCity}. Другой:", 12, sub: true);
+        string? city = WikarIsland.App.Settings.WeatherCity;
+        var title = Text(city == null ? "Город" : $"Город: {city}. Другой:", 12, sub: true);
         title.Margin = new Thickness(0, 12, 0, 0);
         var panel = new StackPanel();
         panel.Children.Add(title);
@@ -422,8 +432,8 @@ public sealed class MusicPanel : LivePanel
         Width = coverSize + 32;
     }
 
-    protected override void Subscribe() => App.Media.Changed += Refresh;
-    protected override void Unsubscribe() => App.Media.Changed -= Refresh;
+    protected override void Subscribe() => App.Media.TrackChanged += Refresh;
+    protected override void Unsubscribe() => App.Media.TrackChanged -= Refresh;
 
     protected override void Refresh()
     {

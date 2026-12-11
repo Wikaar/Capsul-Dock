@@ -13,7 +13,9 @@
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\SleepPhrases.cs" Link="SleepPhrases.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\AssistantName.cs" Link="AssistantName.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\CommandMatcher.cs" Link="CommandMatcher.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\VoiceParse.cs" Link="VoiceParse.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\Recurrence.cs" Link="Recurrence.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\BackupArchive.cs" Link="BackupArchive.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\CapsLayout.cs" Link="CapsLayout.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\CapsCoverage.cs" Link="CapsCoverage.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\BrainMotion.cs" Link="BrainMotion.cs" />

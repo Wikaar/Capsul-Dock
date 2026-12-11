@@ -17,8 +17,10 @@ namespace CapsulDock;
 public partial class App : Application
 {
     public static DockConfig Config { get; private set; } = null!;
-    public static WeatherService Weather { get; private set; } = null!;
-    public static MediaService Media { get; private set; } = null!;
+    /// <summary>Погода — общий сервис ядра Капсулы (один запрос на весь Capsul Dock).</summary>
+    public static WikarIsland.Services.WeatherService Weather => WikarIsland.App.Weather;
+    /// <summary>«Что играет» — общий сервис ядра Капсулы.</summary>
+    public static WikarIsland.Services.MediaService Media => WikarIsland.App.Media;
     public static SystemStats Stats { get; private set; } = null!;
     /// <summary>ManagedShell: окна программ, значки трея, скрытие панели задач Windows.</summary>
     public static ShellManager? Shell { get; private set; }
@@ -96,15 +98,14 @@ public partial class App : Application
         Migrate();
         ClaudeUsage.Init();
 
-        Weather = new WeatherService();
-        Media = new MediaService();
+        // погода и музыка — сервисы ядра Капсулы: запускаем их сразу, даже если само ядро стартует позже
+        WikarIsland.App.StartShared(MigrateWeatherCity);
         Stats = new SystemStats();
         StartShell();
 
         ReconcileDocks();
-        Weather.Start();
-        _ = Media.StartAsync();
         Stats.Start();
+        SettingsBackup.Start(); // автокопия настроек раз в день (если выбрана папка)
 
         foreach (DesktopWidgetConfig w in Config.DesktopWidgets) ShowDesktopWidget(w);
         CapsScreenWindow.Apply();
@@ -171,6 +172,19 @@ public partial class App : Application
         }
         Config.ConfigVersion = 4;
         Config.Save();
+    }
+
+    /// <summary>
+    /// 0.33: у дока и ядра была своя погода и свой город. Теперь город один — в настройках ядра;
+    /// если там пусто, а в доке город выбран — переносим его.
+    /// </summary>
+    private static void MigrateWeatherCity(WikarIsland.Services.AppSettings s)
+    {
+        if (s.WeatherLat != null || Config.WeatherLat == null) return;
+        s.WeatherCity = Config.WeatherCity;
+        s.WeatherLat = Config.WeatherLat;
+        s.WeatherLon = Config.WeatherLon;
+        s.Save();
     }
 
     private static void Migrate()

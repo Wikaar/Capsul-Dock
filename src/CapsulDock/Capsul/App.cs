@@ -66,13 +66,28 @@ public static class App
     private static Application Current => Application.Current;
     private static ResourceDictionary Resources => Application.Current.Resources;
 
+    /// <summary>
+    /// Сервисы, общие для дока и ядра: погода и «что играет». Док запускает их сразу при старте —
+    /// виджеты дока работают, даже пока само ядро ждёт (например, закрытия отдельной Капсулы).
+    /// </summary>
+    /// <param name="prepare">Перенос старых настроек дока в настройки ядра — до первого обновления погоды.</param>
+    public static void StartShared(Action<AppSettings>? prepare = null)
+    {
+        if (Media != null) return;
+        ImportFromCapsul();
+        Settings ??= AppSettings.Load();
+        if (prepare != null) Safe("перенос настроек дока", () => prepare(Settings));
+        Media = new MediaService();
+        Weather = new WeatherService();
+    }
+
     /// <summary>Запуск ядра из дока. Ошибка не роняет док: пишется в лог Капсулы.</summary>
     public static void Start()
     {
         if (Started) return;
         try
         {
-            ImportFromCapsul();
+            StartShared();
             StartApp();
             Started = true;
         }
@@ -146,7 +161,7 @@ public static class App
             throw new PlatformNotSupportedException(
                 $"Нужна Windows 10 версии 1809 (сборка 17763) или новее, а здесь сборка {Environment.OSVersion.Version.Build}. Обнови Windows.");
 
-        Settings = AppSettings.Load();
+        Settings ??= AppSettings.Load();
         Theme.Install(Resources);
         MigrateAiModel();
         // Ctrl+Alt+Пробел в доке открывает Launchpad — панель Капсулы переезжает на Ctrl+Alt+C
@@ -165,9 +180,8 @@ public static class App
         System.Threading.Tasks.Task.Run(UpdateService.CleanupAfterUpdate);
         // автозапуск — у дока (CapsulDock.Services.AutoStart), здесь не трогаем
 
-        Media = new MediaService();
+        // Media и Weather уже работают — их запускает StartShared вместе с доком
         Music = new MusicHub();
-        Weather = new WeatherService();
         Audio = new AudioService();
         Notifications = new NotificationService();
         ClipboardHistory = new ClipboardService();
@@ -325,7 +339,6 @@ public static class App
 
         SystemMonitor.Updated += () => Panel.Dispatcher.BeginInvoke(() => Panel.UpdateSystem());
 
-        Safe("музыка", () => _ = Media.StartAsync());
         Safe("встроенная музыка", Music.Start);
         Music.Changed += () => Panel.UpdateMusic();
         Safe("Steam", Steam.Start);
@@ -370,7 +383,6 @@ public static class App
         if (Settings.VoiceEnabled) AppIndex.BuildInBackground(); // чтобы первая «запусти …» не ждала сканирования
         Safe("приглушение музыки", Ducker.Start);
         if (Settings.VoiceEnabled) Safe("голосовой помощник", Voice.Start);
-        Safe("погода", Weather.Start);
         Safe("уведомления", Notifications.Start);
 
         Batteries.Changed += () => Panel.Dispatcher.BeginInvoke(() => Panel.UpdateBatteries());
