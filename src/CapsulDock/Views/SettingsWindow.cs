@@ -129,6 +129,9 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(Section("Обзор окон и активные углы"));
         p.Children.Add(OverviewSettings());
 
+        p.Children.Add(Section("Быстрый просмотр"));
+        p.Children.Add(QuickLookSettings());
+
         p.Children.Add(Section("Стопки"));
         p.Children.Add(Check("Стопки в доке: папка раскрывается веером или сеткой (как в macOS)", C.StacksEnabled, v =>
         {
@@ -375,6 +378,44 @@ public sealed class SettingsWindow : GlassWindow
             }
         }
         box.Children.Add(corners);
+        return box;
+    }
+
+    /// <summary>Быстрый просмотр: пробел в Проводнике и своя горячая клавиша.</summary>
+    private static FrameworkElement QuickLookSettings()
+    {
+        var box = new StackPanel();
+        var status = Hint("");
+        var hotkey = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = App.Config.QuickLookHotkey, Width = 160 };
+        var apply = ActionButton("Применить");
+        var inner = new StackPanel();
+        void Apply()
+        {
+            App.Config.QuickLookHotkey = hotkey.Text.Trim();
+            App.Config.Save();
+            status.Text = App.ApplyQuickLook(out string error)
+                ? (App.Config.QuickLookEnabled ? "Работает" : "Выключен")
+                : $"Не получилось: {error}";
+            inner.IsEnabled = App.Config.QuickLookEnabled;
+        }
+        apply.Click += (_, _) => Apply();
+        box.Children.Add(Check("Быстрый просмотр выделенного файла: картинки, PDF, видео, музыка, текст",
+            App.Config.QuickLookEnabled, v =>
+            {
+                App.Config.QuickLookEnabled = v;
+                Apply();
+            }));
+        inner.Children.Add(Check("Открывать пробелом в Проводнике и на рабочем столе (не мешает переименованию и поиску)",
+            App.Config.QuickLookSpace, v =>
+            {
+                App.Config.QuickLookSpace = v;
+                Apply();
+            }));
+        inner.Children.Add(Row("Своя горячая клавиша", hotkey, apply));
+        inner.Children.Add(Hint("Необязательно, например Ctrl+Alt+Q. Пробел или Esc — закрыть, Enter — открыть файл в программе."));
+        inner.IsEnabled = App.Config.QuickLookEnabled;
+        box.Children.Add(inner);
+        box.Children.Add(status);
         return box;
     }
 
