@@ -86,6 +86,18 @@ public sealed class DockConfig
     public bool QuickLookSpace { get; set; } = true;
     /// <summary>Дополнительная горячая клавиша быстрого просмотра (пусто — нет).</summary>
     public string QuickLookHotkey { get; set; } = "";
+    /// <summary>Телефон через KDE Connect: сопряжение, уведомления, файлы, «найди телефон».</summary>
+    public bool PhoneEnabled { get; set; } = true;
+    /// <summary>Уведомления с телефона карточкой над глазами.</summary>
+    public bool PhoneNotifications { get; set; } = true;
+    /// <summary>Приложения телефона, чьи уведомления не показываем.</summary>
+    public List<string> PhoneMutedApps { get; set; } = new();
+    /// <summary>Приложения, от которых уже приходили уведомления (для списка в настройках).</summary>
+    public List<string> PhoneSeenApps { get; set; } = new();
+    /// <summary>Сопряжённые телефоны.</summary>
+    public List<CapsulDock.Services.Phone.PhoneDevice> PhoneDevices { get; set; } = new();
+    /// <summary>Id этого компьютера для KDE Connect (сертификат — в %AppData%\CapsulDock\phone).</summary>
+    public string PhoneDeviceId { get; set; } = "";
     /// <summary>«Что у меня на экране?»: снимок по команде → ChatGPT → ответ голосом и карточкой над глазами.</summary>
     public bool ScreenAskEnabled { get; set; } = true;
     /// <summary>Снимать весь монитор, а не только активное окно.</summary>

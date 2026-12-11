@@ -116,6 +116,7 @@ public partial class App : Application
         ApplySearchHotkey(out _);
         ApplyOverviewHotkey(out _);
         HotCorners.Apply();
+        Services.Phone.PhoneService.Apply();
         SpaceHook.Pressed += fg => Current.Dispatcher.BeginInvoke(() => QuickLookWindow.ShowSelected(fg));
         ApplyQuickLook(out _);
         ListenForSecondInstance();
@@ -541,6 +542,7 @@ public partial class App : Application
     public static void Quit()
     {
         try { PluginHost.StopAll(); } catch (Exception ex) { Log.Error(ex); }
+        try { Services.Phone.PhoneService.Stop(); } catch (Exception ex) { Log.Error(ex); }
         try { WikarIsland.App.Shutdown(); } catch (Exception ex) { Log.Error(ex); }
         RestoreTaskbar();
         foreach (DockWindow d in Docks) d.ReleaseAppBar();

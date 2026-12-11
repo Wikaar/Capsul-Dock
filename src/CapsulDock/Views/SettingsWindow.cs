@@ -129,6 +129,9 @@ public sealed partial class SettingsWindow : GlassWindow
         p.Children.Add(Section("Обзор окон и активные углы"));
         p.Children.Add(OverviewSettings());
 
+        p.Children.Add(Section("Телефон"));
+        p.Children.Add(PhoneSettings());
+
         p.Children.Add(Section("Что у меня на экране?"));
         p.Children.Add(Check("Капса может посмотреть на экран — только когда вы сами попросите («что у меня на экране?» или меню глаз)",
             C.ScreenAskEnabled, v =>
