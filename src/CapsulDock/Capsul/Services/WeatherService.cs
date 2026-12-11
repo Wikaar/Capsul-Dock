@@ -5,6 +5,7 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace WikarIsland.Services;
@@ -38,6 +39,7 @@ public sealed class WeatherData
 /// <summary>
 /// Погода от MET Norway (api.met.no, Норвежский метеоинститут): бесплатно, без ключа.
 /// Их правила требуют представляться в User-Agent. Поиск города — через геокодер Open-Meteo.
+/// Один сервис на весь Capsul Dock: погоду показывают и ядро Капсулы, и виджеты дока, город — в настройках ядра.
 /// </summary>
 public sealed class WeatherService
 {
@@ -51,13 +53,19 @@ public sealed class WeatherService
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         // MET Norway требует представляться: имя программы и ссылка на неё
-        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "WikarIsland/0.6 (+https://github.com/Wikaar/Wikar-Dynamic-Capsul)");
+        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "CapsulDock (+https://github.com/Wikaar/Capsul-Dock)");
         return http;
     }
 
     public void Start()
     {
         _timer.Tick += async (_, _) => await RefreshAsync();
+        // после сна компьютера — сразу свежая погода
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) =>
+        {
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume)
+                Application.Current.Dispatcher.BeginInvoke(new Action(() => _ = RefreshAsync()));
+        };
         _timer.Start();
         _ = RefreshAsync();
     }

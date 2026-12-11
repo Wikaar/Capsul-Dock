@@ -1359,7 +1359,8 @@ public partial class PanelWindow : Window
 
         bool autoStart = AutoStartBox.IsChecked == true;
         bool elevated = AutoStartAdminBox.IsChecked == true;
-        if (autoStart != s.AutoStart || elevated != s.AutoStartElevated) AutoStart.Apply(autoStart, elevated);
+        // автозапуск один на весь Capsul Dock — у дока (в доке эти галочки скрыты)
+        if (autoStart != s.AutoStart) CapsulDock.Services.AutoStart.Apply(autoStart);
         s.AutoStart = autoStart;
         s.AutoStartElevated = elevated;
         AutoStartAdminBox.IsEnabled = autoStart;

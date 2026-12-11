@@ -108,8 +108,7 @@ public static class ProcessCleanup
     public static void Execute(Plan plan) => WindowControl.Close(plan.Windows, force: false);
 
     /// <summary>«дискорда и телеграма» → «дискорда», «телеграма».</summary>
-    public static List<string> SplitNames(string text) =>
-        Regex.Split(text, @"\s*(?:,|\bи\b|\bа также\b)\s*").Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+    public static List<string> SplitNames(string text) => VoiceParse.SplitNames(text);
 
     // ---------- что открыто ----------
 

@@ -276,11 +276,8 @@ public sealed class AudioService
     /// <summary>Подпись дорожки голоса.</summary>
     public const string VoiceLabel = "Капсуль — голос";
 
-    private static readonly System.Text.RegularExpressions.Regex MusicWord = new(
-        @"^(?:(?:вс[юяе]|эт[уао]|мою|моя|наш[уа]|встроенн\w*|плеер\w*|громкость|звук|в|у|для)\s+)*(?:музык\w*|музон\w*|радио|песн[июяе]\w*|трек\w*|music)$");
-
     /// <summary>«музыка», «музыки», «радио», «песню», «всю музыку» — значит, встроенный плеер.</summary>
-    public static bool IsMusic(string app) => MusicWord.IsMatch(app.Trim().ToLowerInvariant());
+    public static bool IsMusic(string app) => VoiceParse.IsMusic(app);
 
     private static string? OwnLabel(AudioSessionControl s)
     {

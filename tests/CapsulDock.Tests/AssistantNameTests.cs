@@ -68,3 +68,42 @@ public class AssistantNameTests
     [InlineData("Джарвис", false)]
     public void BuiltInNames(string name, bool builtIn) => Assert.Equal(builtIn, AssistantName.IsBuiltInName(name));
 }
+
+// формы слова-активатора: падежи встроенного имени и своего имени
+[Collection("AssistantName")]
+public class AssistantNameFormsTests
+{
+    [Theory]
+    [InlineData("капсулка")]
+    [InlineData("капсулку попроси")]
+    [InlineData("спасибо капсулке")]
+    [InlineData("капсула включи музыку")]
+    [InlineData("Капсулька, привет")]
+    public void BuiltIn_Forms(string text)
+    {
+        AssistantName.Configure("", keepBuiltIn: true);
+        Assert.Matches(AssistantName.Wake, text);
+    }
+
+    [Theory]
+    [InlineData("джарвис")]
+    [InlineData("джарвиса позови")]
+    [InlineData("спасибо джарвису")]
+    [InlineData("Джарвис, который час")]
+    public void Custom_Forms(string text)
+    {
+        AssistantName.Configure("Джарвис", keepBuiltIn: false);
+        try { Assert.Matches(AssistantName.Wake, text); }
+        finally { AssistantName.Configure("", true); }
+    }
+
+    [Theory]
+    [InlineData("капсулы нет")]
+    [InlineData("включи музыку")]
+    public void Custom_NoBuiltInWhenOff(string text)
+    {
+        AssistantName.Configure("Джарвис", keepBuiltIn: false);
+        try { Assert.DoesNotMatch(AssistantName.Wake, text); }
+        finally { AssistantName.Configure("", true); }
+    }
+}

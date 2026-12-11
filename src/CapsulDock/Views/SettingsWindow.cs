@@ -148,6 +148,9 @@ public sealed class SettingsWindow : GlassWindow
             AutoStart.Apply(v);
         }));
 
+        p.Children.Add(Section("Резервная копия настроек"));
+        p.Children.Add(BackupSettings());
+
         p.Children.Add(Section("Подсказки"));
         p.Children.Add(Hint("• Перетащите программу или ярлык из Проводника на док, чтобы закрепить.\n" +
                             "• Значок в доке можно перетащить: вбок — переставить, вверх — убрать.\n" +
@@ -288,6 +291,114 @@ public sealed class SettingsWindow : GlassWindow
         server.Children.Add(buttons);
         server.Children.Add(Hint("Пароль не сохраняется: Док хранит только токен входа (зашифрованным для вашей учётной записи Windows)."));
         box.Children.Add(server);
+        box.Children.Add(status);
+        Status();
+        return box;
+    }
+
+    /// <summary>Копия %AppData%\CapsulDock в выбранную папку (можно сетевую) и восстановление из неё.</summary>
+    private static FrameworkElement BackupSettings()
+    {
+        var box = new StackPanel();
+        box.Children.Add(Hint("Настройки Дока и Капсулы: док, виджеты, заметки, свои команды, напоминания. " +
+                              "Ключи и пароли в копии остаются зашифрованными Windows — на другом компьютере их нужно ввести заново."));
+        var folder = new TextBox
+        {
+            Style = (Style)Application.Current.Resources["GlassTextBox"],
+            Text = App.Config.BackupFolder,
+            Width = 220,
+            ToolTip = @"Например, \\NAS\backup\CapsulDock",
+        };
+        var pick = ActionButton("Выбрать…");
+        var status = Hint("");
+        void SaveFolder()
+        {
+            string f = folder.Text.Trim();
+            if (f == App.Config.BackupFolder) return;
+            App.Config.BackupFolder = f;
+            App.Config.Save();
+            Status();
+        }
+        void Status()
+        {
+            string f = App.Config.BackupFolder;
+            status.Text = f.Length == 0
+                ? "Папка не выбрана."
+                : App.Config.LastBackup is DateTime last
+                    ? $"Последняя копия: {last:dd.MM.yyyy HH:mm}."
+                    : "Копий ещё не было.";
+        }
+        folder.LostKeyboardFocus += (_, _) => SaveFolder();
+        pick.Click += (_, _) =>
+        {
+            using var dialog = new System.Windows.Forms.FolderBrowserDialog
+            {
+                Description = "Папка для резервных копий Capsul Dock",
+                UseDescriptionForTitle = true,
+                SelectedPath = folder.Text.Trim(),
+            };
+            if (dialog.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+            folder.Text = dialog.SelectedPath;
+            SaveFolder();
+        };
+        box.Children.Add(Row("Папка", folder, pick));
+
+        var save = ActionButton("Сохранить копию");
+        save.Margin = new Thickness(0, 6, 8, 0);
+        var restore = ActionButton("Восстановить…");
+        restore.Margin = new Thickness(0, 6, 0, 0);
+        save.Click += async (_, _) =>
+        {
+            SaveFolder();
+            if (App.Config.BackupFolder.Length == 0)
+            {
+                status.Text = "Сначала выберите папку.";
+                return;
+            }
+            save.IsEnabled = false;
+            status.Text = "Сохраняю…";
+            try
+            {
+                string zip = await SettingsBackup.SaveAsync(App.Config.BackupFolder, auto: false);
+                status.Text = $"Сохранено: {System.IO.Path.GetFileName(zip)}";
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex);
+                status.Text = "Не удалось сохранить: " + ex.Message;
+            }
+            save.IsEnabled = true;
+        };
+        restore.Click += (_, _) =>
+        {
+            var dialog = new Microsoft.Win32.OpenFileDialog
+            {
+                Filter = "Резервная копия Capsul Dock (*.zip)|*.zip",
+                InitialDirectory = System.IO.Directory.Exists(App.Config.BackupFolder) ? App.Config.BackupFolder : "",
+            };
+            if (dialog.ShowDialog() != true) return;
+            try
+            {
+                string text = SettingsBackup.Describe(dialog.FileName);
+                if (MessageBox.Show(text + "\n\nВосстановить?", "Восстановить из копии",
+                        MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                SettingsBackup.Restore(dialog.FileName);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex);
+                status.Text = "Не удалось восстановить: " + ex.Message;
+            }
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        buttons.Children.Add(save);
+        buttons.Children.Add(restore);
+        box.Children.Add(buttons);
+        box.Children.Add(Check("Автокопия раз в день (старые автокопии чистятся, остаются последние 14)", App.Config.BackupDaily, v =>
+        {
+            App.Config.BackupDaily = v;
+            App.Config.Save();
+        }));
         box.Children.Add(status);
         Status();
         return box;

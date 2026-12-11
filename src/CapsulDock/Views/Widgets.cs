@@ -11,6 +11,7 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using CapsulDock.Controls;
 using CapsulDock.Services;
+using MediaInfo = WikarIsland.Services.MediaInfo;
 
 namespace CapsulDock.Views;
 
@@ -164,14 +165,14 @@ public sealed class MusicWidget : WidgetTile
         grid.Children.Add(_play);
         Child = grid;
 
-        App.Media.Changed += Update;
+        App.Media.TrackChanged += Update;
         Update();
     }
 
     public override void Detach()
     {
         base.Detach();
-        App.Media.Changed -= Update;
+        App.Media.TrackChanged -= Update;
     }
 
     private void Update()
