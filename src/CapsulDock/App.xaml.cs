@@ -117,6 +117,15 @@ public partial class App : Application
         ApplyOverviewHotkey(out _);
         HotCorners.Apply();
         Services.Phone.PhoneService.Apply();
+        // значок телефона в доке появляется после первого сопряжения и исчезает после отмены
+        int pairedPhones = Config.PhoneDevices.Count;
+        Services.Phone.PhoneService.Changed += () =>
+        {
+            int now = Config.PhoneDevices.Count;
+            if ((now > 0) == (pairedPhones > 0)) return;
+            pairedPhones = now;
+            RebuildDocks();
+        };
         SpaceHook.Pressed += fg => Current.Dispatcher.BeginInvoke(() => QuickLookWindow.ShowSelected(fg));
         ApplyQuickLook(out _);
         ListenForSecondInstance();
