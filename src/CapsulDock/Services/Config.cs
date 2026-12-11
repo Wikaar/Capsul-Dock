@@ -80,6 +80,12 @@ public sealed class DockConfig
     /// <summary>Обзор окон (как Mission Control) и его горячая клавиша.</summary>
     public bool OverviewEnabled { get; set; } = true;
     public string OverviewHotkey { get; set; } = "Ctrl+Alt+W";
+    /// <summary>Быстрый просмотр выделенного файла в Проводнике и на рабочем столе.</summary>
+    public bool QuickLookEnabled { get; set; } = true;
+    /// <summary>Открывать быстрый просмотр пробелом (как в macOS).</summary>
+    public bool QuickLookSpace { get; set; } = true;
+    /// <summary>Дополнительная горячая клавиша быстрого просмотра (пусто — нет).</summary>
+    public string QuickLookHotkey { get; set; } = "";
     /// <summary>Стопки: закреплённые папки-стопки раскрываются веером или сеткой (выключено — обычные папки).</summary>
     public bool StacksEnabled { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>

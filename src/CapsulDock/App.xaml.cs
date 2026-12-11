@@ -116,6 +116,8 @@ public partial class App : Application
         ApplySearchHotkey(out _);
         ApplyOverviewHotkey(out _);
         HotCorners.Apply();
+        SpaceHook.Pressed += fg => Current.Dispatcher.BeginInvoke(() => QuickLookWindow.ShowSelected(fg));
+        ApplyQuickLook(out _);
         ListenForSecondInstance();
         StartCapsul();
         MigrateClaudeTile();
@@ -330,6 +332,24 @@ public partial class App : Application
         }
         bool ok = GlobalHotkeys.Set(GlobalHotkeys.Overview, Config.OverviewHotkey, () => WindowOverview.Toggle(), out error);
         if (!ok) Log.Write($"обзор окон: {Config.OverviewHotkey} — {error}");
+        return ok;
+    }
+
+    /// <summary>Быстрый просмотр: перехват пробела в Проводнике и необязательная горячая клавиша.</summary>
+    public static bool ApplyQuickLook(out string error)
+    {
+        error = "";
+        bool space = Config.QuickLookEnabled && Config.QuickLookSpace;
+        if (space && !SpaceHook.Running) SpaceHook.Start();
+        else if (!space && SpaceHook.Running) SpaceHook.Stop();
+        if (!Config.QuickLookEnabled || string.IsNullOrWhiteSpace(Config.QuickLookHotkey))
+        {
+            GlobalHotkeys.Clear(GlobalHotkeys.QuickLook);
+            return true;
+        }
+        bool ok = GlobalHotkeys.Set(GlobalHotkeys.QuickLook, Config.QuickLookHotkey,
+            () => QuickLookWindow.ShowSelected(Native.GetForegroundWindow()), out error);
+        if (!ok) Log.Write($"быстрый просмотр: {Config.QuickLookHotkey} — {error}");
         return ok;
     }
 

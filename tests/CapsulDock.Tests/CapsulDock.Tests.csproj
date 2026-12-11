@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\CapsulDock\Services\QuickCalc.cs" Link="QuickCalc.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\QuickSearch.cs" Link="QuickSearch.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\OverviewLayout.cs" Link="OverviewLayout.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\QuickLookRules.cs" Link="QuickLookRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\CapsLayout.cs" Link="CapsLayout.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\CapsCoverage.cs" Link="CapsCoverage.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\BrainMotion.cs" Link="BrainMotion.cs" />
