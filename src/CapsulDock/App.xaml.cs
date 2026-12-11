@@ -114,6 +114,8 @@ public partial class App : Application
         AutoStart.Apply(Config.AutoStart);
         CreateTray();
         ApplySearchHotkey(out _);
+        ApplyOverviewHotkey(out _);
+        HotCorners.Apply();
         ListenForSecondInstance();
         StartCapsul();
         MigrateClaudeTile();
@@ -314,6 +316,20 @@ public partial class App : Application
         }
         bool ok = GlobalHotkeys.Set(GlobalHotkeys.Search, Config.SearchHotkey, SearchWindow.Toggle, out error);
         if (!ok) Log.Write($"быстрый поиск: {Config.SearchHotkey} — {error}");
+        return ok;
+    }
+
+    /// <summary>Горячая клавиша обзора окон (Ctrl+Alt+W по умолчанию).</summary>
+    public static bool ApplyOverviewHotkey(out string error)
+    {
+        error = "";
+        if (!Config.OverviewEnabled)
+        {
+            GlobalHotkeys.Clear(GlobalHotkeys.Overview);
+            return true;
+        }
+        bool ok = GlobalHotkeys.Set(GlobalHotkeys.Overview, Config.OverviewHotkey, () => WindowOverview.Toggle(), out error);
+        if (!ok) Log.Write($"обзор окон: {Config.OverviewHotkey} — {error}");
         return ok;
     }
 
