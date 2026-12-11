@@ -169,7 +169,9 @@ public sealed class DockWindow : Window
         foreach (AppItem item in App.Config.Pinned)
         {
             var icon = new DockIcon(item, Base);
-            icon.Click += (_, _) => OnPinnedClick(item, icon);
+            // папка-стопка: по клику — веер или сетка её файлов, а не окно Проводника
+            if (item.Stack && App.Config.StacksEnabled && System.IO.Directory.Exists(item.Path)) _ = new StackTile(item, icon, Base);
+            else icon.Click += (_, _) => OnPinnedClick(item, icon);
             icon.ContextMenu = IconMenu(item);
             AddIcon(icon, _items);
         }
@@ -572,6 +574,21 @@ public sealed class DockWindow : Window
             system.Items.Add(mi);
         }
         menu.Items.Add(system);
+        if (App.Config.StacksEnabled)
+        {
+            string? downloads = StackTile.Downloads();
+            if (downloads != null && !App.Config.Pinned.Any(a => a.Stack && string.Equals(a.Path, downloads, StringComparison.OrdinalIgnoreCase)))
+                menu.Items.Add(Item("Добавить стопку «Загрузки»", () => StackTile.PinFolder(downloads)));
+            menu.Items.Add(Item("Добавить стопку из папки…", () =>
+            {
+                using var dialog = new System.Windows.Forms.FolderBrowserDialog
+                {
+                    Description = "Папка для стопки в доке",
+                    UseDescriptionForTitle = true,
+                };
+                if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK) StackTile.PinFolder(dialog.SelectedPath);
+            }));
+        }
         menu.Items.Add(new Separator());
         menu.Items.Add(App.Config.DockUnlocked
             ? Item("Закрепить панель", () => SetUnlocked(false))
@@ -602,9 +619,15 @@ public sealed class DockWindow : Window
             menu.Opened += (_, _) => empty.IsEnabled = !SystemItems.RecycleBinEmpty();
             menu.Items.Add(empty);
         }
+        else if (item.Stack && App.Config.StacksEnabled && System.IO.Directory.Exists(item.Path))
+        {
+            StackTile.AddMenu(menu, item);
+        }
         else if (!SystemItems.IsSystem(item.Path))
         {
             menu.Items.Add(Item("Показать в папке", () => Launcher.ShowInExplorer(item.Path)));
+            if (App.Config.StacksEnabled && System.IO.Directory.Exists(item.Path))
+                menu.Items.Add(Item("Показывать как стопку", () => StackTile.PinFolder(item.Path)));
         }
         if (!App.Config.Launchpad.Any(a => string.Equals(a.Path, item.Path, StringComparison.OrdinalIgnoreCase) && a.Args == item.Args))
         {

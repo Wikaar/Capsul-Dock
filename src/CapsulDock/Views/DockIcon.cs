@@ -81,6 +81,9 @@ public sealed class DockIcon : StackPanel
         if (cover != null) b.Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
     }
 
+    /// <summary>Заменить картинку значка (стопка рисует превью своих файлов).</summary>
+    public void SetPicture(UIElement picture) => _box.Child = picture;
+
     /// <summary>Значок запущенной (не закреплённой) программы — справа в доке.</summary>
     public static DockIcon ForRunning(RunningApp app, double baseSize)
     {
