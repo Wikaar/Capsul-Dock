@@ -28,6 +28,9 @@ public static class AppIndex
 
     private static int _building;
 
+    /// <summary>Список уже собран (быстрый поиск не ждёт первого сканирования, а показывает то, что есть).</summary>
+    public static bool Ready => _entries.Count > 0;
+
     /// <summary>
     /// Список для поиска. Устаревший обновляется в фоне — голосовая команда не ждёт пересканирования
     /// Steam, «Пуска» и Store (это секунды). Синхронно строим только самый первый раз.

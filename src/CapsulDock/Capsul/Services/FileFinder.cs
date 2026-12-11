@@ -70,6 +70,19 @@ public static class FileFinder
             .ToList();
     }
 
+    /// <summary>Быстрый поиск файлов только по индексу Windows (для строки поиска: без медленного обхода дисков).</summary>
+    public static Task<List<Found>> IndexOnlyAsync(string query, CancellationToken token = default)
+    {
+        List<string> words = Words(query);
+        if (words.Count == 0) return Task.FromResult(new List<Found>());
+        return Task.Run(() => SearchIndex(words, Array.Empty<string>())
+            .GroupBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First())
+            .OrderByDescending(f => Score(f, words))
+            .ThenByDescending(f => f.Modified)
+            .Take(8)
+            .ToList(), token);
+    }
+
     /// <summary>Слова запроса без служебных и окончаний: «отчёта за март» → «отчет», «март».</summary>
     private static List<string> Words(string query)
     {

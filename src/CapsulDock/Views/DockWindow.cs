@@ -564,6 +564,7 @@ public sealed class DockWindow : Window
     {
         menu.Items.Clear();
         menu.Items.Add(Item("Launchpad", App.ToggleLaunchpad));
+        if (App.Config.SearchEnabled) menu.Items.Add(Item($"Быстрый поиск ({App.Config.SearchHotkey})", SearchWindow.Toggle));
         menu.Items.Add(Item("Виджеты на рабочий стол…", App.ShowWidgetGallery));
         var system = new MenuItem { Header = "Добавить системный значок" };
         foreach (var (name, path) in SystemItems.All)
