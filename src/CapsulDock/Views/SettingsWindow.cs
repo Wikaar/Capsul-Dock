@@ -9,7 +9,7 @@ using CapsulDock.Services;
 namespace CapsulDock.Views;
 
 /// <summary>Настройки дока: размер, увеличение, виджеты, поведение. Применяются сразу.</summary>
-public sealed class SettingsWindow : GlassWindow
+public sealed partial class SettingsWindow : GlassWindow
 {
     private DockConfig C => App.Config;
 
@@ -128,6 +128,9 @@ public sealed class SettingsWindow : GlassWindow
 
         p.Children.Add(Section("Обзор окон и активные углы"));
         p.Children.Add(OverviewSettings());
+
+        p.Children.Add(Section("Раскладки окон"));
+        p.Children.Add(LayoutSettings());
 
         p.Children.Add(Section("Быстрый просмотр"));
         p.Children.Add(QuickLookSettings());

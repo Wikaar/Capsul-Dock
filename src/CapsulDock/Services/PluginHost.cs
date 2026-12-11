@@ -116,7 +116,7 @@ public static class PluginHost
         if (_builtInLoaded) return;
         _builtInLoaded = true;
         string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
-        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin() })
+        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin(), new LayoutsPlugin() })
         {
             var info = new PluginInfo
             {
@@ -246,6 +246,19 @@ public static class PluginHost
     public static void StopAll()
     {
         foreach (PluginInfo p in Plugins) StopPlugin(p);
+    }
+
+    /// <summary>
+    /// Для встроенных плагинов: заменить набор команд, который меняется на ходу (например, свои фразы раскладок окон).
+    /// key отличает этот набор от постоянных команд плагина.
+    /// </summary>
+    internal static void ReplaceCommands(string pluginId, string key, string[] phrases, Func<PluginCommandContext, Task<string?>> handler)
+    {
+        lock (Lock)
+        {
+            _commands.RemoveAll(c => c.PluginId == pluginId && c.Description == key);
+            if (phrases.Length > 0) _commands.Add(new Cmd(pluginId, phrases, handler, key));
+        }
     }
 
     private static void Unregister(string id)

@@ -31,6 +31,7 @@
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\EWeLinkApi.cs" Link="EWeLink\EWeLinkApi.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\EWeLinkClient.cs" Link="EWeLink\EWeLinkClient.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\SmartHomeVoice.cs" Link="EWeLink\SmartHomeVoice.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\LayoutRules.cs" Link="LayoutRules.cs" />
   </ItemGroup>
 
   <ItemGroup>
