@@ -446,6 +446,49 @@ public static class LongMemory
         return ParseFacts(content);
     }
 
+    /// <summary>
+    /// Короткий запрос к той же маленькой модели Groq, что разбирает память (для разбора поправок и переформулировок).
+    /// null — Groq сейчас недоступен (нет ключа, лимит или сеть): тогда отдыхаем, как и разбор памяти.
+    /// </summary>
+    internal static async Task<string?> AskGroqAsync(string system, string user, int maxTokens = 300)
+    {
+        if (App.Settings.GroqKey.Length == 0 || DateTime.Now < _groqRestUntil) return null;
+        var body = new JsonObject
+        {
+            ["model"] = Model,
+            ["temperature"] = 0,
+            ["max_tokens"] = maxTokens,
+            ["reasoning_effort"] = "low",
+            ["include_reasoning"] = false,
+            ["messages"] = new JsonArray
+            {
+                new JsonObject { ["role"] = "system", ["content"] = system },
+                new JsonObject { ["role"] = "user", ["content"] = user },
+            },
+        };
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, GroqUrl)
+            {
+                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+            };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", App.Settings.GroqKey);
+            using HttpResponseMessage response = await Http.SendAsync(request);
+            string json = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                _groqRestUntil = DateTime.Now.AddMinutes(response.StatusCode == System.Net.HttpStatusCode.TooManyRequests ? 10 : 3);
+                return null;
+            }
+            return JsonNode.Parse(json)?["choices"]?[0]?["message"]?["content"]?.ToString() ?? "";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _groqRestUntil = DateTime.Now.AddMinutes(3);
+            return null;
+        }
+    }
+
     private static List<(string fact, bool important)> ParseFacts(string content)
     {
         var result = new List<(string, bool)>();

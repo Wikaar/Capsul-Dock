@@ -298,7 +298,7 @@ public sealed class DockWindow : Window
         // у программы есть окна — переключиться на них, иначе запустить
         RunningApp? app = App.RunningApps().FirstOrDefault(a => a.Matches(item));
         if (app != null) app.Activate(LastForeground);
-        else if (Launcher.Activate(item, LastForeground)) icon.Bounce();
+        else if (Launcher.Activate(item, LastForeground, "dock")) icon.Bounce();
     }
 
     private void FillRunningMenu(ContextMenu menu, RunningApp app)

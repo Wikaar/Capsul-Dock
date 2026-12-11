@@ -137,6 +137,22 @@ public sealed class AppSettings
     public bool MemoryAsk { get; set; } = true;         // важное переспрашивать голосом «запомнить, что …?»
     public bool MemoryDirect { get; set; } = true;      // найденные факты — сразу в «Память», без «Входящих» и без переспроса
 
+    // привычки (Habits): журнал активности в %AppData%\CapsulDock\habits.db, подсказки карточкой и голосом
+    public bool HabitsLog { get; set; } = true;          // журнал: запуск и закрытие программ, активное окно дольше 2 минут, голосовые команды
+    public bool HabitCards { get; set; } = true;         // подсказка карточкой над глазами
+    public bool HabitVoice { get; set; } = true;         // подсказка голосом с ответом без слова-активатора
+    public string HabitQuietFrom { get; set; } = "23:00"; // тихие часы — никаких подсказок
+    public string HabitQuietTo { get; set; } = "08:00";
+    public int HabitMinRepeats { get; set; } = 3;        // привычка — не меньше стольких разных дней
+    public double HabitMinConfidence { get; set; } = 0.6; // и не реже чем в 60 % таких дней
+    public int HabitIntervalMinutes { get; set; } = 60;  // не чаще одной подсказки за столько минут
+
+    // обучение в общении (LearningService): поправки, «мои слова → действие», стиль, сводка контекста для мозга
+    public bool LearningEnabled { get; set; } = true;
+    public bool LearningPhrases { get; set; } = true;    // переформулировки — в свои команды
+    public bool LearningContext { get; set; } = true;    // мозгу — что открыто и что обычно в это время
+    public int LearningStyle { get; set; }               // −5..5: «короче» / «подробнее»
+
     // голосовой помощник: своё имя (оно же слово-активатор), пол, язык ввода, микрофон
     public string AssistantName { get; set; } = "";       // пусто — «Капсулка»
     public bool AssistantKeepBuiltInName { get; set; } = true; // откликаться и на «Капсулка»

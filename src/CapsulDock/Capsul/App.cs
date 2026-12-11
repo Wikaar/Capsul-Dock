@@ -368,6 +368,8 @@ public static class App
         Safe("долгая память", LongMemory.Start); // разбор разговоров через Groq, вопрос «запомнить?»
         Safe("слежение и расписание", AutoTasks.Start); // релизы GitHub, цены Steam, задания по расписанию
         Safe("свои команды", CustomCommands.Load);      // команды и фразы из «Команды помощника»
+        Safe("журнал привычек", Services.Habits.ActivityTracker.Start); // какие программы открыты и активны (только имена)
+        Safe("привычки", Services.Habits.HabitSuggester.Start);       // анализ раз в сутки, подсказки карточкой и голосом
         Safe("плагины", CapsulDock.Services.PluginHost.LoadAll); // DLL-плагины из %AppData%\CapsulDock\plugins
         Voice.Changed += () =>
         {

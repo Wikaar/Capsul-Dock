@@ -619,15 +619,32 @@ public partial class PillWindow : Window
         NotifyTitle.Text = _card.Title;
         NotifyBody.Text = string.IsNullOrEmpty(_card.Body) ? _card.AppName : _card.Body;
         NotifyPart.ToolTip = $"{_card.AppName}: нажми, чтобы открыть, или ✕, чтобы закрыть";
-        _cardUntil = DateTime.Now.AddSeconds(6);
+        if (!_cardExpiry.TryGetValue(_card, out DateTime until)) _cardExpiry[_card] = until = DateTime.Now.AddSeconds(Math.Max(6, _card.Seconds));
+        _cardShownAt = DateTime.Now;
+        _cardUntil = _card.Seconds > 6 ? until : DateTime.Now.AddSeconds(6);
 
         _hoverTimer.Stop();
         Liquid.Pulse();
         UpdateContent();
     }
 
+    /// <summary>Когда убрать долгую карточку совсем (она могла уступать место другим).</summary>
+    private readonly Dictionary<NotificationItem, DateTime> _cardExpiry = new();
+    private DateTime _cardShownAt;
+
+    /// <summary>Убрать карточки этого источника (на подсказку ответили голосом).</summary>
+    public void RemoveNotifications(string appId)
+    {
+        var keep = _cards.Where(c => c.AppId != appId).ToList();
+        _cards.Clear();
+        foreach (NotificationItem c in keep) _cards.Enqueue(c);
+        foreach (NotificationItem c in _cardExpiry.Keys.Where(c => c.AppId == appId).ToList()) _cardExpiry.Remove(c);
+        if (_card?.AppId == appId) CloseCard();
+    }
+
     private void CloseCard()
     {
+        if (_card != null) _cardExpiry.Remove(_card);
         _card = null;
         if (_cards.Count > 0)
         {
@@ -641,7 +658,9 @@ public partial class PillWindow : Window
     private void NotifyClose_Click(object sender, RoutedEventArgs e)
     {
         if (_card != null) App.Notifications.Dismiss(_card);
+        _card?.Dismissed?.Invoke();
         _cards.Clear();
+        _cardExpiry.Clear();
         CloseCard();
         e.Handled = true;
     }
@@ -650,6 +669,16 @@ public partial class PillWindow : Window
     {
         if (_card == null) return;
         if (Pill.IsMouseOver) _cardUntil = DateTime.Now.AddSeconds(2); // читают — не убираем
+        // долгая карточка (подсказка привычки) уступает место пришедшим уведомлениям и встаёт в очередь за ними
+        if (_card.Seconds > 6 && _cards.Count > 0 && DateTime.Now - _cardShownAt > TimeSpan.FromSeconds(6) && !Pill.IsMouseOver
+            && _cardExpiry.TryGetValue(_card, out DateTime until) && DateTime.Now < until)
+        {
+            NotificationItem keep = _card;
+            _card = null;
+            _cards.Enqueue(keep);
+            ShowNextCard();
+            return;
+        }
         if (DateTime.Now > _cardUntil) CloseCard();
     }
 

@@ -28,6 +28,12 @@ public sealed class NotificationItem
     /// <summary>Своё действие по клику (например, «запустить игру»); если нет — открываем программу.</summary>
     public Action? Click { get; init; }
 
+    /// <summary>Сколько секунд держать карточку (по умолчанию 6). Долгая карточка уступает место новым и возвращается за ними.</summary>
+    public int Seconds { get; init; } = 6;
+
+    /// <summary>Закрыли крестиком (для подсказок привычек это отказ).</summary>
+    public Action? Dismissed { get; init; }
+
     public bool IsDiscord => AppId.Contains("Discord", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>

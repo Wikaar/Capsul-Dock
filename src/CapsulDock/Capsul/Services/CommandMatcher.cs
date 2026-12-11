@@ -20,6 +20,8 @@ public sealed class UserCommand
     public string Value { get; set; } = "";
     /// <summary>Что сказать после (пусто — короткое подтверждение или итог команды).</summary>
     public string Reply { get; set; } = "";
+    /// <summary>Капсулка выучила сама: команда не распозналась, а переформулировка сработала («мои слова → действие»).</summary>
+    public bool Learned { get; set; }
 }
 
 /// <summary>Все свои команды и выключенные встроенные группы — файл %AppData%\CapsulDock\Capsul\commands.json.</summary>

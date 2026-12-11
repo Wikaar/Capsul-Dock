@@ -39,6 +39,8 @@ public sealed class LaunchpadWindow : Window
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ScaleTransform _zoom = new(1, 1);
     private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 96, 0, 0) };
+    /// <summary>Строка «Предложения»: программы, которые вы скорее всего откроете сейчас (по привычкам).</summary>
+    private readonly StackPanel _suggest = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 140, 0, 0) };
     private int _page;
     private int _pageCount = 1;
     private bool _closing;
@@ -95,6 +97,7 @@ public sealed class LaunchpadWindow : Window
         _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         _content.Children.Add(hint);
         _content.Children.Add(_tabs);
+        _content.Children.Add(_suggest);
 
         _strip.RenderTransform = _stripShift;
         _viewport.Children.Add(_strip);
@@ -246,6 +249,7 @@ public sealed class LaunchpadWindow : Window
         bool searching = q.Length > 0;
         string tab = App.Config.LaunchpadTab == "games" ? "games" : "apps";
         RenderTabs(searching);
+        RenderSuggestions(searching);
         // поиск идёт по обоим разделам, без поиска — только открытый раздел
         _visible = App.Config.Launchpad
             .Where(a => searching ? NameOf(a).Contains(q, StringComparison.CurrentCultureIgnoreCase) : (a.IsGame ? "games" : "apps") == tab)
@@ -273,6 +277,76 @@ public sealed class LaunchpadWindow : Window
         _stripShift.BeginAnimation(TranslateTransform.XProperty, null);
         _stripShift.X = -_page * w;
         RenderDots();
+    }
+
+    /// <summary>
+    /// «Предложения» сверху: по привычкам (Капсула → Память и обучение) — что обычно открывают в это время
+    /// или сразу после только что запущенной программы. Только ярлыки, которые уже есть в Launchpad или доке.
+    /// </summary>
+    private void RenderSuggestions(bool searching)
+    {
+        _suggest.Children.Clear();
+        var items = new List<AppItem>();
+        if (!searching && WikarIsland.App.Started)
+        {
+            try
+            {
+                List<string> likely = WikarIsland.Services.Habits.HabitSuggester.LikelyNow();
+                var all = App.Config.Launchpad.Concat(App.Config.Pinned).ToList();
+                foreach (string name in likely)
+                {
+                    AppItem? item = all.FirstOrDefault(a => Launcher.HabitName(a) == name);
+                    if (item != null && !items.Contains(item)) items.Add(item);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex);
+            }
+        }
+        _content.RowDefinitions[0].Height = new GridLength(items.Count > 0 ? 250 : 150);
+        if (items.Count == 0) return;
+        _suggest.Children.Add(new TextBlock
+        {
+            Text = "Предложения",
+            Foreground = (Brush)Application.Current.Resources["SubTextBrush"],
+            FontSize = 13,
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 18, 18),
+        });
+        foreach (AppItem item in items.Take(6))
+        {
+            var img = new Image { Width = 52, Height = 52, Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+            LoadIcon(img, item);
+            var tile = new StackPanel
+            {
+                Width = 92,
+                Background = Brushes.Transparent,
+                Cursor = Cursors.Hand,
+                ToolTip = NameOf(item),
+                Children =
+                {
+                    img,
+                    new TextBlock
+                    {
+                        Text = NameOf(item),
+                        Foreground = Brushes.White,
+                        FontSize = 12,
+                        TextTrimming = TextTrimming.CharacterEllipsis,
+                        TextAlignment = TextAlignment.Center,
+                        Margin = new Thickness(0, 6, 0, 0),
+                    },
+                },
+            };
+            tile.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                Launcher.Activate(item, default, "launchpad");
+                CloseAnimated();
+            };
+            _suggest.Children.Add(tile);
+        }
     }
 
     /// <summary>Нажатие пришлось на ярлык, кнопку или поле поиска — не закрывать.</summary>
@@ -396,7 +470,7 @@ public sealed class LaunchpadWindow : Window
             press = null;
             e.Handled = true;
             if (!click) return;
-            Launcher.Activate(item);
+            Launcher.Activate(item, default, "launchpad");
             CloseAnimated();
         };
         // перестановка: отпустили ярлык на другом — встаёт на его место
@@ -532,7 +606,7 @@ public sealed class LaunchpadWindow : Window
         var menu = new ContextMenu();
         menu.Items.Add(DockWindow.Item("Открыть", () =>
         {
-            Launcher.Activate(item);
+            Launcher.Activate(item, default, "launchpad");
             CloseAnimated();
         }));
         static bool Same(AppItem a, AppItem b) => string.Equals(a.Path, b.Path, StringComparison.OrdinalIgnoreCase) && a.Args == b.Args;
@@ -701,7 +775,7 @@ public sealed class LaunchpadWindow : Window
         switch (e.Key)
         {
             case Key.Enter when _visible.Count > 0 && _search.Text.Length > 0:
-                Launcher.Activate(_visible[0]);
+                Launcher.Activate(_visible[0], default, "launchpad");
                 CloseAnimated();
                 e.Handled = true;
                 break;
