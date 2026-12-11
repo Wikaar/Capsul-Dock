@@ -559,7 +559,8 @@ public sealed class DownloadService
         }
     }
 
-    private static string? KnownDownloads()
+    /// <summary>Папка «Загрузки» (может быть перенесена на другой диск).</summary>
+    public static string? KnownDownloads()
     {
         var id = new Guid("374DE290-123F-4565-9164-39C4925E467B");
         if (SHGetKnownFolderPath(ref id, 0, IntPtr.Zero, out IntPtr ptr) != 0) return null;

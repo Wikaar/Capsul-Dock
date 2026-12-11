@@ -20,6 +20,13 @@ public sealed class AppItem
     /// <summary>Обложка игры (файл картинки), вместо значка в разделе «Игры».</summary>
     public string? Image { get; set; }
 
+    /// <summary>Папка показывается в доке стопкой (как в macOS): по клику — веер или сетка её файлов.</summary>
+    public bool Stack { get; set; }
+    /// <summary>Вид стопки: auto, fan, grid.</summary>
+    public string StackView { get; set; } = "auto";
+    /// <summary>Порядок в стопке: added, name, kind.</summary>
+    public string StackSort { get; set; } = "added";
+
     [JsonIgnore]
     public bool IsGame => Category == "games";
 }
@@ -62,6 +69,8 @@ public sealed class DockConfig
     public bool ChatVoice { get; set; }
 
     public bool ShowMusic { get; set; } = true;
+    /// <summary>Стопки: закреплённые папки-стопки раскрываются веером или сеткой (выключено — обычные папки).</summary>
+    public bool StacksEnabled { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
     public bool ShowTray { get; set; } = true;
     /// <summary>Раскладка, сеть и громкость справа в доке.</summary>

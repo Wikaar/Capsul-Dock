@@ -123,6 +123,16 @@ public sealed class SettingsWindow : GlassWindow
         p.Children.Add(reset);
         p.Children.Add(Hint("Передвинутая панель не резервирует место у края экрана: окна могут заходить под неё."));
 
+        p.Children.Add(Section("Стопки"));
+        p.Children.Add(Check("Стопки в доке: папка раскрывается веером или сеткой (как в macOS)", C.StacksEnabled, v =>
+        {
+            C.StacksEnabled = v;
+            C.Save();
+            App.RebuildDocks();
+        }));
+        p.Children.Add(Hint("Правый клик по доку → «Добавить стопку «Загрузки»» или «Добавить стопку из папки…». " +
+                            "Правый клик по стопке — вид (веер или сетка) и сортировка."));
+
         p.Children.Add(Section("Поведение"));
         p.Children.Add(Check("Прятать панель задач Windows (полностью, пока работает док)", C.HideTaskbar, v =>
         {

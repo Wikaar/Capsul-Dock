@@ -80,6 +80,18 @@ internal static class IconLoader
         });
     }
 
+    /// <summary>Превью файла (картинка, видео, PDF — как в Проводнике), для остальных — значок.</summary>
+    public static Task<ImageSource?> ThumbAsync(string path, int size = 256)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return Task.FromResult<ImageSource?>(null);
+        return Cache.GetOrAdd(path + "|t" + size, _ =>
+        {
+            var tcs = new TaskCompletionSource<ImageSource?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Queue.Add((path, -size, tcs)); // отрицательный размер — превью, а не значок
+            return tcs.Task;
+        });
+    }
+
     public static void Forget(string path)
     {
         foreach (string key in Cache.Keys.Where(k => k.StartsWith(path + "|", StringComparison.OrdinalIgnoreCase)).ToList())
@@ -101,10 +113,12 @@ internal static class IconLoader
     {
         // системные папки хранятся как shell:::{CLSID}; оболочке для значка нужен ::{CLSID}
         if (path.StartsWith("shell:::", StringComparison.OrdinalIgnoreCase)) path = path["shell:".Length..];
+        bool thumb = size < 0;
+        size = Math.Abs(size);
         SHCreateItemFromParsingName(path, IntPtr.Zero, typeof(IShellItemImageFactory).GUID, out IShellItemImageFactory factory);
         try
         {
-            int hr = factory.GetImage(new SIZE { cx = size, cy = size }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out IntPtr hbm);
+            int hr = factory.GetImage(new SIZE { cx = size, cy = size }, (thumb ? 0 : SIIGBF_ICONONLY) | SIIGBF_BIGGERSIZEOK, out IntPtr hbm);
             if (hr != 0 || hbm == IntPtr.Zero) return null;
             try { return FromHBitmap(hbm); }
             finally { DeleteObject(hbm); }
