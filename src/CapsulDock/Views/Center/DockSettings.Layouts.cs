@@ -9,7 +9,7 @@ using CapsulDock.Services;
 
 namespace CapsulDock.Views;
 
-public sealed partial class SettingsWindow
+internal static partial class DockSettings
 {
     /// <summary>Раскладки окон: список, программы по местам, «Запомнить текущую раскладку».</summary>
     private static FrameworkElement LayoutSettings()
@@ -81,7 +81,7 @@ public sealed partial class SettingsWindow
     private static FrameworkElement LayoutCard(WindowLayout layout, List<MonitorInfo> monitors, Action save, Action render, Action<string> say)
     {
         var card = new StackPanel { Margin = new Thickness(0, 10, 0, 4) };
-        var name = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = layout.Name, Width = 220 };
+        var name = new TextBox { Style = UI.BoxStyle, Text = layout.Name, Width = 220 };
         name.LostFocus += (_, _) =>
         {
             string n = name.Text.Trim();
@@ -98,7 +98,7 @@ public sealed partial class SettingsWindow
         };
         card.Children.Add(Row("Раскладка", name, apply));
 
-        var phrases = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Text = layout.Phrases, Width = 220 };
+        var phrases = new TextBox { Style = UI.BoxStyle, Text = layout.Phrases, Width = 220 };
         phrases.LostFocus += (_, _) =>
         {
             if (phrases.Text.Trim() == layout.Phrases) return;
@@ -236,7 +236,7 @@ public sealed partial class SettingsWindow
             custom.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
             var t = new TextBox
             {
-                Style = (Style)Application.Current.Resources["GlassTextBox"],
+                Style = UI.BoxStyle,
                 Text = Math.Round(value * 100).ToString(CultureInfo.InvariantCulture),
                 Width = 46,
                 Margin = new Thickness(0, 0, 10, 0),

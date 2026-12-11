@@ -490,7 +490,7 @@ public sealed partial class AssistantService
             });
             return new AssistantReply(open ? "Ядро на экране, сэр." : "", Silent: !open);
         }
-        if ((m = Regex.Match(t, @"^(открой|покажи)\s+(центр управления|настройки острова|настройки|заметки|буфер обмена|погоду|систему)$")).Success)
+        if ((m = Regex.Match(t, @"^(открой|покажи)\s+(центр управления|центр капсулы|настройки капсулы|настройки острова|настройки|заметки|буфер обмена|погоду|систему)$")).Success)
         {
             string tab = m.Groups[2].Value switch
             {
@@ -1025,7 +1025,7 @@ public sealed partial class AssistantService
 
     /// <summary>
     /// Что в календаре в этот день — из того же источника, что виджет календаря Дока (Google или WCalendar,
-    /// Настройки дока → «Календарь»), за любой день: прошлый или будущий.
+    /// Центр Капсулы → «Календарь»), за любой день: прошлый или будущий.
     /// </summary>
     private static async Task<string> CalendarDayAsync(DateTime day)
     {

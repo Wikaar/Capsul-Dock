@@ -6,7 +6,7 @@ using CapsulDock.Services.Phone;
 
 namespace CapsulDock.Views;
 
-public sealed partial class SettingsWindow
+internal static partial class DockSettings
 {
     /// <summary>Телефон через KDE Connect: включить, сопрячь, уведомления и какие приложения показывать.</summary>
     private static FrameworkElement PhoneSettings()
@@ -96,7 +96,7 @@ public sealed partial class SettingsWindow
         var find = ActionButton("Искать телефоны");
         find.Margin = new Thickness(0, 0, 8, 0);
         find.Click += (_, _) => PhoneService.Announce();
-        var ip = new TextBox { Style = (Style)Application.Current.Resources["GlassTextBox"], Width = 150, ToolTip = "IP-адрес телефона, например 192.168.1.23" };
+        var ip = new TextBox { Style = UI.BoxStyle, Width = 150, ToolTip = "IP-адрес телефона, например 192.168.1.23" };
         var connect = ActionButton("Подключить по IP");
         connect.Click += async (_, _) => status.Text = await PhoneService.ConnectAsync(ip.Text);
         var tools = new WrapPanel { Margin = new Thickness(0, 8, 0, 0) };

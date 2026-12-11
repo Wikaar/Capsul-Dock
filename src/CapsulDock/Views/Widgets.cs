@@ -581,7 +581,7 @@ public sealed class ClaudeUsagePanel : LivePanel
             };
             buttons.Children.Add(sync);
         }
-        buttons.Children.Add(Pill("Настройки…", App.ShowSettings));
+        buttons.Children.Add(Pill("Настройки…", () => App.ShowSettings("devices", "Расход Claude API")));
         buttons.Children.Add(Pill("Консоль Anthropic", () => Shell("https://platform.claude.com/settings/billing")));
         _details.Children.Add(buttons);
     }

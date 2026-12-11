@@ -10,43 +10,9 @@ using WikarIsland.Services;
 
 namespace WikarIsland.Views;
 
-/// <summary>Настройки: меню разделов слева, поиск по ним и голос Fish Audio.</summary>
-public partial class PanelWindow
+/// <summary>Настройки Капсулы: Neural Core, видео YouTube и голос Fish Audio.</summary>
+public partial class CapsulSettings
 {
-    private readonly Dictionary<string, string> _sectionText = new();
-
-    private IEnumerable<StackPanel> SettingsSections =>
-        new[] { SetSec_general, SetSec_profile, SetSec_look, SetSec_voice, SetSec_ai, SetSec_weather, SetSec_google, SetSec_notify, SetSec_games, SetSec_focus, SetSec_data };
-
-    private IEnumerable<RadioButton> SettingsNavItems => SettingsNavPanel.Children.OfType<RadioButton>();
-
-    /// <summary>Открыть раздел, который был открыт в прошлый раз.</summary>
-    private void RestoreSettingsSection()
-    {
-        string key = App.Settings.SettingsSection;
-        RadioButton nav = SettingsNavItems.FirstOrDefault(r => (string)r.Tag == key) ?? SetNav_general;
-        if (nav.IsChecked == true) ShowSettingsSection((string)nav.Tag);
-        else nav.IsChecked = true;
-    }
-
-    private void SettingsNav_Checked(object sender, RoutedEventArgs e)
-    {
-        if (sender is not RadioButton { Tag: string key }) return;
-        ShowSettingsSection(key);
-        if (App.Settings.SettingsSection != key)
-        {
-            App.Settings.SettingsSection = key;
-            App.Settings.Save();
-        }
-    }
-
-    private void ShowSettingsSection(string key)
-    {
-        foreach (StackPanel sec in SettingsSections)
-            sec.Visibility = (string)sec.Tag == key ? Visibility.Visible : Visibility.Collapsed;
-        SettingsScroll.ScrollToTop();
-    }
-
     // ---------- Neural Core ----------
 
     private void NeuralCore_Changed(object sender, RoutedEventArgs e)
@@ -88,71 +54,6 @@ public partial class PanelWindow
         VideoAdBlockStatus.Text = AdBlock.Status.Length > 0 ? AdBlock.Status
             : !AdBlock.Available ? "Блокировщика нет в этой сборке — реклама пропускается кнопкой «Пропустить», как только она появляется."
             : "Включится, когда откроешь видео. Если встроенный браузер не примет расширение, реклама пропускается кнопкой «Пропустить».";
-
-    // ---------- поиск ----------
-
-    private void SettingsSearch_Changed(object sender, TextChangedEventArgs e)
-    {
-        string q = SettingsSearchBox.Text.Trim();
-        SettingsSearchHint.Visibility = SettingsSearchBox.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        RadioButton? firstVisible = null;
-        foreach (RadioButton nav in SettingsNavItems)
-        {
-            bool match = q.Length == 0 || SectionText((string)nav.Tag).Contains(q, StringComparison.CurrentCultureIgnoreCase);
-            nav.Visibility = match ? Visibility.Visible : Visibility.Collapsed;
-            if (match) firstVisible ??= nav;
-        }
-        SettingsSearchEmpty.Visibility = firstVisible == null ? Visibility.Visible : Visibility.Collapsed;
-        // открытый раздел скрылся фильтром — показываем первый подходящий
-        RadioButton? current = SettingsNavItems.FirstOrDefault(r => r.IsChecked == true);
-        if (firstVisible != null && (current == null || current.Visibility != Visibility.Visible))
-            firstVisible.IsChecked = true;
-    }
-
-    private void SettingsSearch_KeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Escape)
-        {
-            SettingsSearchBox.Text = "";
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Enter)
-        {
-            RadioButton? first = SettingsNavItems.FirstOrDefault(r => r.Visibility == Visibility.Visible);
-            if (first != null) first.IsChecked = true;
-            e.Handled = true;
-        }
-    }
-
-    /// <summary>Все подписи раздела (заголовки, галочки, кнопки, пояснения) — для поиска.</summary>
-    private string SectionText(string key)
-    {
-        if (_sectionText.TryGetValue(key, out string? cached)) return cached;
-        StackPanel? sec = SettingsSections.FirstOrDefault(s => (string)s.Tag == key);
-        RadioButton? nav = SettingsNavItems.FirstOrDefault(r => (string)r.Tag == key);
-        var parts = new List<string>();
-        if (nav != null) Collect(nav, parts);
-        if (sec != null) Collect(sec, parts);
-        string text = string.Join(" ", parts);
-        _sectionText[key] = text;
-        return text;
-    }
-
-    private static void Collect(object node, List<string> parts)
-    {
-        switch (node)
-        {
-            case TextBlock tb:
-                parts.Add(tb.Text);
-                break;
-            case ContentControl { Content: string s }:
-                parts.Add(s);
-                break;
-        }
-        if (node is DependencyObject d)
-            foreach (object child in LogicalTreeHelper.GetChildren(d))
-                Collect(child, parts);
-    }
 
     // ---------- Fish Audio ----------
 

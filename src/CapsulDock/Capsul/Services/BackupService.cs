@@ -16,12 +16,18 @@ public static class BackupService
         App.Settings.Save();
         App.Notes?.Save();
         if (File.Exists(zipPath)) File.Delete(zipPath);
-        int count = 0;
+        int count = 1;
         using (ZipArchive zip = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
+            // настройки Капсулы с 0.34 живут в общем файле — в копию кладём их прежним settings.json,
+            // чтобы копию понимали и старые версии, и сама Капсула
+            ZipArchiveEntry settings = zip.CreateEntry("settings.json");
+            using (var writer = new StreamWriter(settings.Open()))
+                writer.Write(System.Text.Json.JsonSerializer.Serialize(App.Settings, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
             foreach (string file in Directory.GetFiles(AppSettings.DataDir, "*.json"))
             {
                 if (Skip.Contains(Path.GetFileName(file), StringComparer.OrdinalIgnoreCase)) continue;
+                if (Path.GetFileName(file).Equals("settings.json", StringComparison.OrdinalIgnoreCase)) continue;
                 zip.CreateEntryFromFile(file, Path.GetFileName(file));
                 count++;
             }
@@ -29,7 +35,10 @@ public static class BackupService
         return $"Сохранено файлов: {count}";
     }
 
-    /// <summary>Восстановить из копии (подходит и копия самой Капсулы). После этого док нужно перезапустить.</summary>
+    /// <summary>
+    /// Восстановить из копии (подходит и копия самой Капсулы). settings.json ложится старым отдельным файлом —
+    /// при перезапуске его заберёт общий файл настроек. После этого док нужно перезапустить.
+    /// </summary>
     public static void Import(string zipPath)
     {
         using ZipArchive zip = ZipFile.OpenRead(zipPath);

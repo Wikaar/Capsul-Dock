@@ -135,7 +135,11 @@ public sealed class NeuralCoreWindow : Window
         maximize.Click += (_, _) => ToggleMaximize();
         var close = new MenuItem { Header = "Закрыть", InputGestureText = "Esc" };
         close.Click += (_, _) => Close();
+        var center = new MenuItem { Header = "Центр Капсулы" };
+        center.Click += (_, _) => CapsulDock.Views.CenterWindow.Open("control");
         var menu = new ContextMenu();
+        menu.Items.Add(center);
+        menu.Items.Add(new Separator());
         menu.Items.Add(minimize);
         menu.Items.Add(maximize);
         menu.Items.Add(new Separator());

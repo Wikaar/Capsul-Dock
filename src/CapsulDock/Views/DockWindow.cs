@@ -607,7 +607,7 @@ public sealed class DockWindow : Window
             menu.Items.Add(Item("Убрать панель с этого монитора", () => App.SetMonitorEnabled(Device, false)));
         }
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Настройки…", App.ShowSettings));
+        menu.Items.Add(Item("Настройки…", App.ShowSettings)); // «Центр Капсулы» → «Док и панель»
         menu.Items.Add(Item("Выход", App.Quit));
     }
 

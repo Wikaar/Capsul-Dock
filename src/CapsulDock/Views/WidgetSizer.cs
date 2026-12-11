@@ -78,6 +78,13 @@ public static class WidgetSizer
         if (wrapped is Grid g && g.Children.Count > 0 && g.Children[0] is FrameworkElement content) Apply(content, g, size);
     }
 
+    /// <summary>Масштаб целиком (из «Центра Капсулы» → «Виджеты»).</summary>
+    public static void SetScale(FrameworkElement wrapped, IWidgetSize size, double scale)
+    {
+        size.Scale = scale;
+        if (wrapped is Grid g && g.Children.Count > 0 && g.Children[0] is FrameworkElement content) Apply(content, g, size);
+    }
+
     private enum Mode { Width, Height, Scale }
 
     private static Border Grip(Cursor cursor, Thickness margin, HorizontalAlignment h, VerticalAlignment v, double width, double height) => new()

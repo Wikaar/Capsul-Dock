@@ -28,6 +28,19 @@ public interface ICapsulPlugin
     void Stop();
 }
 
+/// <summary>
+/// Необязательно: своя страница настроек плагина в «Центре Капсулы» → «Плагины». Реализует тот же класс, что и
+/// <see cref="ICapsulPlugin"/>. Плагины без этого интерфейса работают как раньше — у них просто нет кнопки «Настройки».
+/// </summary>
+public interface ICapsulPluginSettings
+{
+    /// <summary>
+    /// Содержимое страницы (в потоке окна). Вызывается каждый раз, когда страницу открывают, — верните новый элемент.
+    /// Ширина страницы — несколько сотен пикселей и больше: поля лучше растягивать (HorizontalAlignment.Stretch).
+    /// </summary>
+    FrameworkElement CreateSettingsPage();
+}
+
 /// <summary>Что сказали помощнику: вся фраза и то, что после шаблона «*».</summary>
 public sealed class PluginCommandContext
 {
