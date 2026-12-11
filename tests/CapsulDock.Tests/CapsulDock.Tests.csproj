@@ -33,6 +33,9 @@
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\SmartHomeVoice.cs" Link="EWeLink\SmartHomeVoice.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\LayoutRules.cs" Link="LayoutRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\ScreenAskRules.cs" Link="ScreenAskRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeProtocol.cs" Link="Phone\KdeProtocol.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeCert.cs" Link="Phone\KdeCert.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeConnectHost.cs" Link="Phone\KdeConnectHost.cs" />
   </ItemGroup>
 
   <ItemGroup>
