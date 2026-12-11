@@ -116,7 +116,7 @@ public static class PluginHost
         if (_builtInLoaded) return;
         _builtInLoaded = true;
         string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
-        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin(), new LayoutsPlugin(), new ScreenPlugin() })
+        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin(), new LayoutsPlugin(), new ScreenPlugin(), new Phone.PhonePlugin() })
         {
             var info = new PluginInfo
             {

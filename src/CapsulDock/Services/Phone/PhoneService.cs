@@ -359,6 +359,66 @@ internal static class PhoneService
             });
         });
 
+    /// <summary>Позвонить на телефон, чтобы найти его (звонит даже в беззвучном режиме — так делает KDE Connect).</summary>
+    public static async Task<string> RingAsync()
+    {
+        if (!App.Config.PhoneEnabled) return "Телефон выключен в настройках дока.";
+        KdeLink? link = Primary();
+        if (link == null) return App.Config.PhoneDevices.Count == 0
+            ? "Телефон ещё не сопряжён: настройки дока → Телефон."
+            : "Телефон сейчас не на связи.";
+        return await link.SendAsync(KdeProtocol.FindPhone()) ? $"Звоню на {link.Name}." : "Не получилось достучаться до телефона.";
+    }
+
+    /// <summary>Что сказать про заряд.</summary>
+    public static string BatterySpeech()
+    {
+        if (!App.Config.PhoneEnabled) return "Телефон выключен в настройках дока.";
+        KdeLink? link = Primary();
+        if (link == null) return "Телефон сейчас не на связи.";
+        (int Charge, bool Charging)? b = null;
+        Run(() => b = Battery(link.DeviceId));
+        return b == null ? "Телефон не сообщил заряд." : $"На телефоне {b.Value.Charge}%" + (b.Value.Charging ? ", заряжается." : ".");
+    }
+
+    /// <summary>Отправить файлы на телефон по одному (они попадают в «Загрузки» телефона). Папки пропускаются.</summary>
+    public static async Task SendFilesAsync(IEnumerable<string> paths)
+    {
+        KdeLink? link = Primary();
+        if (link == null)
+        {
+            Notify("Телефон", "Телефон не на связи — файлы не отправлены");
+            return;
+        }
+        int sent = 0, skipped = 0;
+        string? error = null;
+        foreach (string path in paths)
+        {
+            if (!File.Exists(path))
+            {
+                skipped++;
+                continue;
+            }
+            try
+            {
+                await link.SendFileAsync(path);
+                sent++;
+                Log.Write($"телефон: отправлен {Path.GetFileName(path)}");
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                Log.Error(ex);
+                break;
+            }
+        }
+        string text = error != null
+            ? $"Не получилось отправить: {error}"
+            : sent == 1 ? "Файл отправлен" : $"Отправлено файлов: {sent}";
+        if (skipped > 0) text += $" (папки не отправляются: {skipped})";
+        Notify(link.Name, text);
+    }
+
     /// <summary>Заряд телефона: (проценты, заряжается) или null.</summary>
     public static (int Charge, bool Charging)? Battery(string id) => Batteries.TryGetValue(id, out var b) ? b : null;
 

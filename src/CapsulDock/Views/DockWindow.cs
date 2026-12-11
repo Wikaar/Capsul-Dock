@@ -196,6 +196,11 @@ public sealed class DockWindow : Window
         }
 
         bool first = true;
+        if (App.Config.PhoneEnabled && App.Config.PhoneDockIcon && App.Config.PhoneDevices.Count > 0)
+        {
+            _items.Children.Add(SeparatorLine());
+            _items.Children.Add(new PhoneTile(Base) { Margin = new Thickness(Base * 0.04, 0, Base * 0.04, DotArea) });
+        }
         if (App.Config.ShowTray)
         {
             AddWidget(new TrayWidget(Base), separatorBefore: first);

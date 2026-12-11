@@ -88,6 +88,8 @@ public sealed class DockConfig
     public string QuickLookHotkey { get; set; } = "";
     /// <summary>Телефон через KDE Connect: сопряжение, уведомления, файлы, «найди телефон».</summary>
     public bool PhoneEnabled { get; set; } = true;
+    /// <summary>Значок сопряжённого телефона в доке: заряд в подсказке, файлы перетаскиванием.</summary>
+    public bool PhoneDockIcon { get; set; } = true;
     /// <summary>Уведомления с телефона карточкой над глазами.</summary>
     public bool PhoneNotifications { get; set; } = true;
     /// <summary>Приложения телефона, чьи уведомления не показываем.</summary>

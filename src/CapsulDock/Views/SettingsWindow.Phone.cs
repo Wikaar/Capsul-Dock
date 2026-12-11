@@ -42,6 +42,13 @@ public sealed partial class SettingsWindow
                     pair.Click += async (_, _) => await PhoneService.PairAsync(id);
                     buttons.Children.Add(pair);
                 }
+                if (d.Paired && d.Connected)
+                {
+                    var ring = ActionButton("Позвонить");
+                    ring.ToolTip = "Найти телефон: он зазвонит даже в беззвучном режиме";
+                    ring.Click += async (_, _) => status.Text = await PhoneService.RingAsync();
+                    buttons.Children.Add(ring);
+                }
                 if (d.Paired)
                 {
                     var unpair = ActionButton("Отключить");
@@ -74,7 +81,7 @@ public sealed partial class SettingsWindow
                 apps.Children.Add(Hint("Приложения появятся здесь после первых уведомлений — снимите галочку, чтобы их не показывать."));
         }
 
-        box.Children.Add(Check("Телефон через KDE Connect (Android): уведомления, заряд, файлы, «найди телефон»",
+        box.Children.Add(Check("Телефон через KDE Connect (Android): уведомления, заряд, файлы, «найди телефон» (Капсе: «найди телефон», «сколько заряда на телефоне»)",
             App.Config.PhoneEnabled, v =>
             {
                 App.Config.PhoneEnabled = v;
@@ -99,6 +106,13 @@ public sealed partial class SettingsWindow
         inner.Children.Add(tools);
         inner.Children.Add(status);
 
+        inner.Children.Add(Check("Значок телефона в доке: заряд в подсказке, перетащите файл — уйдёт на телефон",
+            App.Config.PhoneDockIcon, v =>
+            {
+                App.Config.PhoneDockIcon = v;
+                App.Config.Save();
+                App.RebuildDocks();
+            }));
         inner.Children.Add(Check("Уведомления с телефона карточкой над глазами", App.Config.PhoneNotifications, v =>
         {
             App.Config.PhoneNotifications = v;
