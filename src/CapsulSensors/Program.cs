@@ -25,8 +25,14 @@ internal static class Program
 {
     private static readonly TimeSpan Fresh = TimeSpan.FromSeconds(1.2);
 
-    private static int Main()
+    /// <summary>Папка Дока: помощник установлен отдельно (Program Files), а ждёт CapsulDock.exe из папки, где лежит Док.</summary>
+    private static string _dockFolder = AppContext.BaseDirectory.TrimEnd('\\');
+
+    private static int Main(string[] args)
     {
+        int i = Array.IndexOf(args, "--dock");
+        if (i >= 0 && i + 1 < args.Length && args[i + 1].Trim().Length > 0) _dockFolder = args[i + 1].Trim().TrimEnd('\\');
+
         using var single = new Mutex(true, @"Local\CapsulDock.Sensors", out bool first);
         if (!first) return 0; // уже работает
 
@@ -78,7 +84,7 @@ internal static class Program
 
     private static void WatchDock()
     {
-        string folder = AppContext.BaseDirectory.TrimEnd('\\');
+        string folder = _dockFolder;
         DateTime started = DateTime.Now;
         bool seen = false;
         int missing = 0;
@@ -210,9 +216,9 @@ internal static class Program
     {
         try
         {
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "CapsulDock");
-            Directory.CreateDirectory(folder);
-            string file = Path.Combine(folder, "sensors.log");
+            // журнал — рядом с помощником (Program Files, писать туда может только администратор):
+            // в папку пользователя процесс администратора не пишет — её можно подменить ссылкой на системный файл
+            string file = Path.Combine(AppContext.BaseDirectory, "sensors.log");
             if (File.Exists(file) && new FileInfo(file).Length > 256 * 1024) File.Delete(file);
             File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {ex.GetType().Name}: {ex.Message}\n");
         }

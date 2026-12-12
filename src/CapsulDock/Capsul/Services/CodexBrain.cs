@@ -28,7 +28,8 @@ public sealed record CodexModel(string Id, string Name, IReadOnlyList<string> Ef
 /// </summary>
 public static class CodexBrain
 {
-    private const string DownloadUrl = "https://github.com/openai/codex/releases/latest/download/codex-package-x86_64-pc-windows-msvc.tar.gz";
+    private const string ReleaseApi = "https://api.github.com/repos/openai/codex/releases/latest";
+    private const string PackageAsset = "codex-package-x86_64-pc-windows-msvc.tar.gz";
 
     /// <summary>Папка Codex для Капсулки: вход, настройки и история диалогов — отдельно от вашего Codex.</summary>
     public static string CodexHome => Path.Combine(AppSettings.DataDir, "codex-home");
@@ -79,8 +80,11 @@ public static class CodexBrain
     {
         Directory.CreateDirectory(AppSettings.DataDir);
         string archive = Path.Combine(AppSettings.DataDir, "codex-download.tar.gz");
-        using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) })
-        using (HttpResponseMessage response = await http.GetAsync(DownloadUrl, HttpCompletionOption.ResponseHeadersRead, token))
+        using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(20) };
+        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "CapsulDock");
+        // адрес и SHA-256 пакета — из описания последнего релиза openai/codex: скачанное сверяем с суммой GitHub
+        (string url, string digest) = await LatestPackageAsync(http, token);
+        using (HttpResponseMessage response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, token))
         {
             response.EnsureSuccessStatusCode();
             long total = response.Content.Headers.ContentLength ?? 0;
@@ -98,6 +102,12 @@ public static class CodexBrain
                     if (percent != last) progress?.Report(last = percent);
                 }
             }
+        }
+
+        if (!await Task.Run(() => SafetyRules.FileMatches(archive, digest), token))
+        {
+            File.Delete(archive);
+            throw new InvalidOperationException("Скачанный пакет Codex повреждён или подменён (контрольная сумма не совпала) — не установлен.");
         }
 
         // распаковка рядом, потом подмена: старый пакет не ломается, если распаковка не удалась
@@ -131,6 +141,28 @@ public static class CodexBrain
         {
             // занят — удалится в другой раз
         }
+    }
+
+    /// <summary>Адрес пакета Codex для Windows и его SHA-256 из последнего релиза на GitHub.</summary>
+    private static async Task<(string url, string digest)> LatestPackageAsync(HttpClient http, CancellationToken token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, ReleaseApi);
+        request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+        using HttpResponseMessage response = await http.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+        using System.Text.Json.JsonDocument doc = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(token));
+        foreach (System.Text.Json.JsonElement a in doc.RootElement.GetProperty("assets").EnumerateArray())
+        {
+            if (a.GetProperty("name").GetString() != PackageAsset) continue;
+            string? url = a.GetProperty("browser_download_url").GetString();
+            string? digest = a.TryGetProperty("digest", out System.Text.Json.JsonElement d) ? d.GetString() : null;
+            if (url == null || !url.StartsWith("https://github.com/openai/codex/", StringComparison.Ordinal))
+                throw new InvalidOperationException("Неожиданный адрес пакета Codex в релизе.");
+            if (SafetyRules.ParseSha256(digest) == null)
+                throw new InvalidOperationException("У пакета Codex в релизе нет контрольной суммы — не скачиваю.");
+            return (url, digest!);
+        }
+        throw new InvalidOperationException("В последнем релизе Codex нет пакета для Windows.");
     }
 
     // ---------- процесс ----------
@@ -338,7 +370,7 @@ public static class CodexBrain
     private static void AnswerServerRequest(string method, JsonNode id, JsonObject @params)
     {
         // свои инструменты Капсулки (MCP-сервер capsul) разрешаем всегда — опасное они подтверждают сами
-        bool ours = @params.ToJsonString().Contains("\"" + CapsulMcpServer.Name + "\"", StringComparison.Ordinal);
+        bool ours = SafetyRules.IsOwnMcpRequest(method, @params, CapsulMcpServer.Name);
         if (_guarded) ours = false; // разбор снимка экрана: ничего не разрешаем
         if (method.Contains("elicitation", StringComparison.OrdinalIgnoreCase))
         {
