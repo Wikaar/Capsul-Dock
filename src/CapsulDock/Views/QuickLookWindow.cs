@@ -325,7 +325,7 @@ internal sealed class QuickLookWindow : Window
     {
         try
         {
-            Process.Start(new ProcessStartInfo(_path) { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(_path) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

@@ -130,7 +130,7 @@ public static class SensorBridge
     {
         try
         {
-            using Process? p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\"")
+            using Process? p = ProcessLaunch.Start(new ProcessStartInfo("schtasks.exe", $"/Query /TN \"{TaskName}\"")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             });
@@ -153,7 +153,7 @@ public static class SensorBridge
         try
         {
             if (!Installed()) return;
-            using Process? p = Process.Start(new ProcessStartInfo("schtasks.exe", $"/Run /TN \"{TaskName}\"")
+            using Process? p = ProcessLaunch.Start(new ProcessStartInfo("schtasks.exe", $"/Run /TN \"{TaskName}\"")
             {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             });
@@ -187,9 +187,10 @@ public static class SensorBridge
         // могла бы подменить любая программа пользователя между записью и чтением с правами администратора.
         string script = $$"""
             $ErrorActionPreference = 'Stop'
+            $launcher = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
             $src = {{Q(source)}}; $dst = {{Q(InstallDir)}}; $dock = {{Q(dock)}}; $user = {{Q(user)}}
             Stop-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}} -ErrorAction SilentlyContinue
-            Get-Process -Name CapsulSensors -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process -Name CapsulSensors -ErrorAction SilentlyContinue | Where-Object Id -ne $launcher | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Milliseconds 500
             New-Item -ItemType Directory -Force -Path $dst | Out-Null
             Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
@@ -211,8 +212,9 @@ public static class SensorBridge
     {
         string script = $$"""
             $ErrorActionPreference = 'Stop'
+            $launcher = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
             Stop-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}} -ErrorAction SilentlyContinue
-            Get-Process -Name CapsulSensors -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process -Name CapsulSensors -ErrorAction SilentlyContinue | Where-Object Id -ne $launcher | Stop-Process -Force -ErrorAction SilentlyContinue
             Unregister-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}} -Confirm:$false -ErrorAction SilentlyContinue
             Start-Sleep -Milliseconds 500
             Remove-Item -LiteralPath {{Q(InstallDir)}} -Recurse -Force -ErrorAction SilentlyContinue
@@ -235,17 +237,29 @@ public static class SensorBridge
     /// <summary>Строка PowerShell в одинарных кавычках (внутри одинарная кавычка удваивается).</summary>
     internal static string Q(string s) => "'" + s.Replace("'", "''") + "'";
 
+    /// <summary>
+    /// Скрипт с правами администратора без мелькания консоли: через UAC запускается помощник из релиза
+    /// (sensors\CapsulSensors.exe, WinExe — окна консоли у него нет), а он выполняет PowerShell с CreateNoWindow.
+    /// Это тот самый файл, который скрипт установки и так копирует в Program Files и запускает с наивысшими правами,
+    /// так что доверия он не добавляет. Помощника нет (только удаление) — по-старому, PowerShell через runas.
+    /// </summary>
     private static bool RunElevatedPowerShell(string script, out string error)
     {
         error = "";
         try
         {
             string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
-            using Process? p = Process.Start(new ProcessStartInfo("powershell.exe",
-                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded)
-            {
-                UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
-            });
+            ProcessStartInfo psi = File.Exists(BundledExe)
+                ? new ProcessStartInfo(BundledExe, "--elevated-script " + encoded)
+                {
+                    UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(BundledExe)!,
+                }
+                : new ProcessStartInfo("powershell.exe",
+                    "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded)
+                {
+                    UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
+                };
+            using Process? p = ProcessLaunch.Start(psi);
             if (p == null) return false;
             p.WaitForExit(60000);
             if (p.HasExited && p.ExitCode != 0) error = $"PowerShell завершился с кодом {p.ExitCode}";

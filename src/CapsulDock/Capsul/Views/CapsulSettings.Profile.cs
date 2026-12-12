@@ -108,7 +108,7 @@ public partial class CapsulSettings
         try
         {
             // именно Блокнот: у .md часто нет программы по умолчанию
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", "\"" + Personality.EnsureFile() + "\"")
+            global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", "\"" + Personality.EnsureFile() + "\"")
                 { UseShellExecute = true });
             PersonalityStatus.Text = "Открыто в Блокноте. Сохраните файл (Ctrl+S) — Капсулка подхватит изменения со следующей фразы.";
         }

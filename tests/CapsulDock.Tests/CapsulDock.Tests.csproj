@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\CapsulDock\Services\SettingsFile.cs" Link="SettingsFile.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\ProcessLaunchText.cs" Link="ProcessLaunchText.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\CalendarWrite.cs" Link="CalendarWrite.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\SleepPhrases.cs" Link="SleepPhrases.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\AssistantName.cs" Link="AssistantName.cs" />

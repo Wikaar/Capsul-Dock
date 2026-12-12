@@ -261,7 +261,9 @@ internal static class Log
             {
                 Directory.CreateDirectory(DockConfig.Folder);
                 string path = System.IO.Path.Combine(DockConfig.Folder, "log.txt");
-                if (File.Exists(path) && new FileInfo(path).Length > 1_000_000) File.Delete(path);
+                // старое не стираем сразу: журнал запусков процессов пишется часто, а ошибки за прошлые дни тоже нужны
+                if (File.Exists(path) && new FileInfo(path).Length > 1_000_000)
+                    File.Move(path, System.IO.Path.Combine(DockConfig.Folder, "log.old.txt"), overwrite: true);
                 File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {text}{Environment.NewLine}");
             }
         }

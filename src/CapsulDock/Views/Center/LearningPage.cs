@@ -136,7 +136,7 @@ internal static class LearningPage
             string file = Path.Combine(LongMemory.Folder, "Правила.md");
             if (File.Exists(file))
             {
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true }); }
+                try { global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = true }); }
                 catch (Exception ex) { Log.Error(ex); }
             }
             else

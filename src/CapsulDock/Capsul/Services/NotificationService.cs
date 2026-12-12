@@ -60,17 +60,17 @@ public sealed class NotificationItem
             else if (IsDiscord)
                 Start("discord://");
             else
-                Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{AppId}") { UseShellExecute = true });
+                global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{AppId}") { UseShellExecute = true });
         }
         catch (Exception ex)
         {
             App.LogError(ex);
-            try { Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{AppId}") { UseShellExecute = true }); }
+            try { global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{AppId}") { UseShellExecute = true }); }
             catch { /* ничего не вышло */ }
         }
     }
 
-    private static void Start(string uri) => Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+    private static void Start(string uri) => global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
 
     /// <summary>Имя процесса программы по её AppUserModelId (Discord → Discord, Telegram → Telegram и т. п.).</summary>
     private string GuessProcessName()

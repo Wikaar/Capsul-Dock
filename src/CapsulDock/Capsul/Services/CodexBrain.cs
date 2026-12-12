@@ -197,7 +197,7 @@ public static class CodexBrain
             string pathDir = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(exe)!)!, "codex-path");
             if (Directory.Exists(pathDir)) info.Environment["PATH"] = pathDir + ";" + Environment.GetEnvironmentVariable("PATH");
             lock (ErrorTail) ErrorTail.Clear();
-            var process = Process.Start(info) ?? throw new InvalidOperationException("Codex не запустился");
+            var process = global::CapsulDock.Services.ProcessLaunch.Start(info) ?? throw new InvalidOperationException("Codex не запустился");
             process.EnableRaisingEvents = true;
             process.Exited += (_, _) => OnExited(process);
             _process = process;
@@ -253,6 +253,13 @@ public static class CodexBrain
             "default_tools_approval_mode = \"approve\"\n";
         File.WriteAllText(Path.Combine(CodexHome, "config.toml"), config, new UTF8Encoding(false));
     }
+
+    /// <summary>
+    /// Без полного доступа у Codex нет инструмента команд вовсе (features.shell_tool = false). Раньше в режиме
+    /// «только инструменты Капсулки» Codex всё равно сам запускал «безопасные» команды на чтение (PowerShell)
+    /// и процесс разбора команд — лишние процессы на каждый вопрос, хотя настройки обещают «без команд PowerShell».
+    /// </summary>
+    private static JsonObject NoShell() => new() { ["features.shell_tool"] = false };
 
     private static string WorkDir => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
@@ -359,6 +366,13 @@ public static class CodexBrain
         {
             AnswerServerRequest(method, idNode.DeepClone(), @params);
             return;
+        }
+        // команды, которые Codex запускает сам (его дочерние процессы), — в тот же журнал, что и наши запуски
+        if (method == "item/started" && @params["item"] is JsonObject { } started && started["type"]?.ToString() == "commandExecution")
+        {
+            string command = started["command"]?.ToString() ?? "";
+            if (command.Length > 300) command = command[..300] + "…";
+            global::CapsulDock.Services.Log.Write($"PROC Codex (дочерний процесс codex.exe) → {command} [cwd {started["cwd"]}]");
         }
         Notified?.Invoke(method, @params);
     }
@@ -533,7 +547,10 @@ public static class CodexBrain
             {
                 // отдельная ветка «только посмотреть»: без доступа к компьютеру и без инструментов Капсулки,
                 // основной диалог не трогаем — текст со снимка экрана не должен стать командой
-                var start = new JsonObject { ["cwd"] = WorkDir, ["approvalPolicy"] = "untrusted", ["sandbox"] = "read-only" };
+                var start = new JsonObject
+                {
+                    ["cwd"] = WorkDir, ["approvalPolicy"] = "untrusted", ["sandbox"] = "read-only", ["config"] = NoShell(),
+                };
                 if (s.CodexModel.Length > 0) start["model"] = s.CodexModel;
                 JsonNode? started = await RequestAsync("thread/start", start, TimeSpan.FromSeconds(30), token);
                 threadId = started?["thread"]?["id"]?.ToString() ?? throw new CodexException("Codex не начал диалог");
@@ -546,6 +563,7 @@ public static class CodexBrain
                     ["approvalPolicy"] = s.CodexFullAccess ? "never" : "untrusted",
                     ["sandbox"] = s.CodexFullAccess ? "danger-full-access" : "read-only",
                 };
+                if (!s.CodexFullAccess) start["config"] = NoShell();
                 if (s.CodexModel.Length > 0) start["model"] = s.CodexModel;
                 JsonNode? started = await RequestAsync("thread/start", start, TimeSpan.FromSeconds(30), token);
                 _threadId = started?["thread"]?["id"]?.ToString() ?? throw new CodexException("Codex не начал диалог");

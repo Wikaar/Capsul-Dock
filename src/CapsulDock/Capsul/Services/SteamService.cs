@@ -79,7 +79,7 @@ public sealed partial class SteamService
     {
         try
         {
-            Process.Start(new ProcessStartInfo($"steam://rungameid/{appId}") { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo($"steam://rungameid/{appId}") { UseShellExecute = true });
         }
         catch (Exception ex)
         {
@@ -91,7 +91,7 @@ public sealed partial class SteamService
     {
         try
         {
-            Process.Start(new ProcessStartInfo("steam://open/downloads") { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("steam://open/downloads") { UseShellExecute = true });
         }
         catch (Exception ex)
         {

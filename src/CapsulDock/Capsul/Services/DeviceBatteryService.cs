@@ -376,7 +376,7 @@ public sealed class DeviceBatteryService : IDisposable
                 RedirectStandardError = true,
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
             };
-            using Process? p = Process.Start(psi);
+            using Process? p = global::CapsulDock.Services.ProcessLaunch.Start(psi);
             if (p == null) return "";
             Task<string> output = p.StandardOutput.ReadToEndAsync();
             _ = p.StandardError.ReadToEndAsync();

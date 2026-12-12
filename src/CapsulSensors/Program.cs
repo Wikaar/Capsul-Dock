@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -30,6 +31,12 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        // Док включает или выключает датчики: запускает этот exe через UAC (runas) с готовым скриптом,
+        // а мы выполняем PowerShell уже без окна консоли. PowerShell, запущенный через runas напрямую,
+        // успевал мелькнуть окном, а у этого exe (WinExe) консоли нет вовсе.
+        int elevated = Array.IndexOf(args, ElevatedScriptArg);
+        if (elevated >= 0) return elevated + 1 < args.Length ? RunHiddenPowerShell(args[elevated + 1]) : 2;
+
         int i = Array.IndexOf(args, "--dock");
         if (i >= 0 && i + 1 < args.Length && args[i + 1].Trim().Length > 0) _dockFolder = args[i + 1].Trim().TrimEnd('\\');
 
@@ -79,6 +86,34 @@ internal static class Program
                 // канал занят чужим процессом или что-то сломалось — не крутимся вхолостую
                 Thread.Sleep(Math.Min(60_000, 1000 * ++errors));
             }
+        }
+    }
+
+    private const string ElevatedScriptArg = "--elevated-script";
+
+    /// <summary>Выполнить скрипт (Base64, UTF-16 — как -EncodedCommand) в PowerShell без окна; код выхода — его.</summary>
+    private static int RunHiddenPowerShell(string encoded)
+    {
+        try
+        {
+            Convert.FromBase64String(encoded); // только Base64 — ничего, кроме скрипта, в командную строку не попадёт
+            string system = Environment.SystemDirectory;
+            var psi = new ProcessStartInfo(Path.Combine(system, "WindowsPowerShell", "v1.0", "powershell.exe"),
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + encoded)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = system,
+            };
+            using Process? p = Process.Start(psi);
+            if (p == null) return 3;
+            p.WaitForExit();
+            return p.ExitCode;
+        }
+        catch (Exception ex)
+        {
+            Log(ex);
+            return 4;
         }
     }
 

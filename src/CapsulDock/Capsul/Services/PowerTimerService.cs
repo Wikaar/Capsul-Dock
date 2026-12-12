@@ -127,10 +127,10 @@ public sealed class PowerTimerService
             switch (action)
             {
                 case PowerAction.Shutdown:
-                    Process.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false });
+                    global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("shutdown", "/s /t 0") { CreateNoWindow = true, UseShellExecute = false });
                     break;
                 case PowerAction.Restart:
-                    Process.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false });
+                    global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("shutdown", "/r /t 0") { CreateNoWindow = true, UseShellExecute = false });
                     break;
                 case PowerAction.Sleep:
                     SetSuspendState(false, false, false);

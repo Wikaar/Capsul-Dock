@@ -153,7 +153,7 @@ public static class SteamVoice
         if (!steam && target.StartsWith("steam://")) target = "https://store.steampowered.com/";
         try
         {
-            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(target) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

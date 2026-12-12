@@ -52,7 +52,7 @@ public static class OfficeDocs
         switch (action)
         {
             case "print":
-                Process.Start(new ProcessStartInfo(Last) { Verb = "print", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
+                global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(Last) { Verb = "print", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden });
                 return "Документ отправлен на принтер по умолчанию";
             case "pdf":
                 string? pdf = await ToPdfAsync(Last);
@@ -78,7 +78,7 @@ public static class OfficeDocs
         {
             try
             {
-                using Process? p = Process.Start(new ProcessStartInfo(soffice,
+                using Process? p = global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(soffice,
                     $"--headless --convert-to pdf --outdir \"{Path.GetDirectoryName(docx)}\" \"{docx}\"")
                 {
                     UseShellExecute = false,

@@ -87,11 +87,11 @@ internal static class NetworkState
     {
         try
         {
-            Process.Start(new ProcessStartInfo("ms-availablenetworks:") { UseShellExecute = true });
+            ProcessLaunch.Start(new ProcessStartInfo("ms-availablenetworks:") { UseShellExecute = true });
         }
         catch
         {
-            try { Process.Start(new ProcessStartInfo("ms-settings:network") { UseShellExecute = true }); }
+            try { ProcessLaunch.Start(new ProcessStartInfo("ms-settings:network") { UseShellExecute = true }); }
             catch (Exception ex) { Log.Error(ex); }
         }
     }
