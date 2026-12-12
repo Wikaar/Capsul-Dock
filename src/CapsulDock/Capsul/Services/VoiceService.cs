@@ -51,6 +51,9 @@ public sealed partial class VoiceService : IDisposable
     private DateTime _commandUntil;
     private bool _heardSomething;    // в режиме команды уже что-то сказали
     private bool _deaf;              // пока думаем и говорим — не слушаем себя
+    private DateTime _ownVoiceAt;    // когда последний раз звучал голос Капсулки (в т. ч. объявления «сама»)
+    private bool _ownVoiceHeard;     // микрофон пропускал её голос — после него сбросить распознавание
+    private const int OwnVoiceTailMs = 700; // хвост собственного голоса в микрофоне и паузы между фразами
     private bool _greeted;           // на это обращение уже ответили «Слушаю, сэр»
     private volatile bool _greeting; // Капсулка отвечает на имя — микрофон не отправляем в Gemini
     private DateTime _liveLoudAt;    // когда в живом режиме последний раз звучал голос в микрофоне
@@ -521,6 +524,19 @@ public sealed partial class VoiceService : IDisposable
                 LiveAudio(read * 2);
                 continue;
             }
+            // Капсулка говорит сама, не в разговоре (Claude закончил, загрузки, напоминания, плагины): микрофон
+            // слышит её голос. Без этого «Сэр, Claude закончил работу: Capsul Dock…» распознавалось как имя
+            // и команда — и мозг включал музыку с названием проекта.
+            if (!_deaf && OwnVoiceNow())
+            {
+                _ownVoiceHeard = true;
+                continue;
+            }
+            if (_ownVoiceHeard)
+            {
+                _ownVoiceHeard = false;
+                ResetRecognizer(); // недослушанный хвост её же фразы не должен стать командой
+            }
             if (_deaf)
             {
                 // своё же озвучивание за команду не принимаем — но «стоп» и «Капсулка» слышим
@@ -545,6 +561,18 @@ public sealed partial class VoiceService : IDisposable
             ResetRecognizer();
             Set(VoiceState.Waiting, "");
         }
+    }
+
+    /// <summary>Звучит голос Капсулки или только что смолк (хвост в микрофоне, паузы между предложениями).</summary>
+    private bool OwnVoiceNow()
+    {
+        DateTime now = DateTime.Now;
+        if (App.Speech.IsSpeaking)
+        {
+            _ownVoiceAt = now;
+            return true;
+        }
+        return (now - _ownVoiceAt).TotalMilliseconds < OwnVoiceTailMs;
     }
 
     private void Recognize(int bytes)
