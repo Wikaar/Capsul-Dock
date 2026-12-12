@@ -418,7 +418,7 @@ public sealed class DownloadService
                     continue; // процесс уже закрылся
                 }
                 if (!Launchers.TryGetValue(pname, out string? display)) continue;
-                string? path = ImagePath(p.Id);
+                string? path = ProcessPaths.Of(p.Id);
                 if (pname.Equals("Agent", StringComparison.OrdinalIgnoreCase)
                     && path?.Contains("Battle.net", StringComparison.OrdinalIgnoreCase) != true) continue;
                 long bytes = WriteBytes(p.Id);
@@ -473,7 +473,7 @@ public sealed class DownloadService
             using (p)
             {
                 if (icon != null) continue;
-                string? path = ImagePath(p.Id);
+                string? path = ProcessPaths.Of(p.Id);
                 if (path != null) icon = IconFromFile(path);
             }
         }
@@ -523,9 +523,6 @@ public sealed class DownloadService
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetProcessIoCounters(IntPtr process, out IO_COUNTERS counters);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
-
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern int SHGetKnownFolderPath(ref Guid id, uint flags, IntPtr token, out IntPtr path);
 
@@ -536,22 +533,6 @@ public sealed class DownloadService
         try
         {
             return GetProcessIoCounters(h, out IO_COUNTERS c) ? (long)c.WriteTransferCount : -1;
-        }
-        finally
-        {
-            CloseHandle(h);
-        }
-    }
-
-    private static string? ImagePath(int pid)
-    {
-        IntPtr h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-        if (h == IntPtr.Zero) return null;
-        try
-        {
-            var sb = new StringBuilder(1024);
-            int size = sb.Capacity;
-            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : null;
         }
         finally
         {

@@ -102,17 +102,12 @@ public sealed class PcmVoicePlayer : IDisposable
         lock (_lock) ScheduleClose();
     }
 
-    private void EnsureOpen()
+    /// <summary>
+    /// Моно-голос → формат устройства вывода по умолчанию (обычно 48 кГц стерео float): пересэмплирование и каналы.
+    /// Общее для этого плеера и Gemini Live.
+    /// </summary>
+    internal static ISampleProvider ForDefaultDevice(ISampleProvider mono, int sourceRate)
     {
-        if (_out != null) return;
-        _buffer = new BufferedWaveProvider(Format)
-        {
-            BufferDuration = TimeSpan.FromMinutes(3),
-            DiscardOnBufferOverflow = true,
-            ReadFully = true, // пока сеть не успела — играем тишину, а не останавливаемся
-        };
-        _written = 0;
-
         int rate = 48000, channels = 2;
         try
         {
@@ -126,12 +121,8 @@ public sealed class PcmVoicePlayer : IDisposable
         {
             // по умолчанию 48 кГц стерео
         }
-
-        // Neural Core разбирает этот же звук (громкость и полосы частот), пока его окно открыто
-        _meter = new MeterSampleProvider(new AssistantAudioMeter.Tap(_buffer.ToSampleProvider()));
-        _volume = new VolumeSampleProvider(_meter);
-        ISampleProvider sp = _volume;
-        if (rate != SampleRate) sp = new WdlResamplingSampleProvider(sp, rate);
+        ISampleProvider sp = mono;
+        if (rate != sourceRate) sp = new WdlResamplingSampleProvider(sp, rate);
         if (channels == 2) sp = new MonoToStereoSampleProvider(sp);
         else if (channels > 2)
         {
@@ -140,6 +131,24 @@ public sealed class PcmVoicePlayer : IDisposable
             multi.ConnectInputToOutput(0, 1);
             sp = multi;
         }
+        return sp;
+    }
+
+    private void EnsureOpen()
+    {
+        if (_out != null) return;
+        _buffer = new BufferedWaveProvider(Format)
+        {
+            BufferDuration = TimeSpan.FromMinutes(3),
+            DiscardOnBufferOverflow = true,
+            ReadFully = true, // пока сеть не успела — играем тишину, а не останавливаемся
+        };
+        _written = 0;
+
+        // Neural Core разбирает этот же звук (громкость и полосы частот), пока его окно открыто
+        _meter = new MeterSampleProvider(new AssistantAudioMeter.Tap(_buffer.ToSampleProvider()));
+        _volume = new VolumeSampleProvider(_meter);
+        ISampleProvider sp = ForDefaultDevice(_volume, SampleRate);
 
         // 60 мс буфера устройства: голос начинается почти сразу и не заикается
         _out = new WasapiOut(AudioClientShareMode.Shared, true, 60);

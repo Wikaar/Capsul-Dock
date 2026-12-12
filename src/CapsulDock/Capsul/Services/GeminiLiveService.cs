@@ -119,34 +119,12 @@ public sealed class GeminiLiveService : IDisposable
             BufferDuration = TimeSpan.FromMinutes(2),
             DiscardOnBufferOverflow = true,
         };
-        // 24 кГц моно → формат устройства вывода (обычно 48 кГц стерео float)
-        int rate = 48000, channels = 2;
-        try
-        {
-            using var enumerator = new MMDeviceEnumerator();
-            using MMDevice device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            WaveFormat mix = device.AudioClient.MixFormat;
-            rate = mix.SampleRate;
-            channels = mix.Channels;
-        }
-        catch
-        {
-            // по умолчанию 48 кГц стерео
-        }
         // Neural Core: голос модели перехватывается здесь, до громкости и пересэмплирования (только копия, пока ядро открыто)
         ISampleProvider sp = new VolumeSampleProvider(new AssistantAudioMeter.Tap(_play.ToSampleProvider()))
         {
             Volume = (float)Math.Clamp(App.Settings.VoiceVolume, 0.1, 1.0),
         };
-        if (rate != 24000) sp = new WdlResamplingSampleProvider(sp, rate);
-        if (channels == 2) sp = new MonoToStereoSampleProvider(sp);
-        else if (channels > 2)
-        {
-            var multi = new MultiplexingSampleProvider(new[] { sp }, channels);
-            multi.ConnectInputToOutput(0, 0);
-            multi.ConnectInputToOutput(0, 1);
-            sp = multi;
-        }
+        sp = PcmVoicePlayer.ForDefaultDevice(sp, 24000); // 24 кГц моно → формат устройства вывода
         _out = new WasapiOut(AudioClientShareMode.Shared, 100);
         _out.Init(sp);
         _out.Play();

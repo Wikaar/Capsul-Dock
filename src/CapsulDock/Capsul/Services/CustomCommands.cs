@@ -208,12 +208,17 @@ public static class CustomCommands
         psi.Environment["CAPSUL_TEXT"] = text;
         using Process p = Process.Start(psi) ?? throw new InvalidOperationException("PowerShell не запустился");
         Task<string> read = p.StandardOutput.ReadToEndAsync();
+        // поток ошибок тоже читаем: иначе при большом выводе ошибок PowerShell встаёт, заполнив буфер, и команда «висит» 30 секунд
+        Task<string> errors = p.StandardError.ReadToEndAsync();
         Task waited = p.WaitForExitAsync();
         if (await Task.WhenAny(waited, Task.Delay(TimeSpan.FromSeconds(30))) != waited)
         {
             try { p.Kill(true); } catch { /* уже закрылся */ }
             throw new TimeoutException("команда работает дольше 30 секунд — остановил");
         }
-        return (await read).Trim();
+        string output = (await read).Trim();
+        string error = (await errors).Trim();
+        // вывода нет, а команда упала — честно сказать, что не вышло (раньше молча отвечало «готово»)
+        return output.Length == 0 && p.ExitCode != 0 && error.Length > 0 ? "Ошибка: " + error : output;
     }
 }

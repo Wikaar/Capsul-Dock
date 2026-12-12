@@ -37,8 +37,8 @@ public static class WCalendarClient
 
     private static string Refresh
     {
-        get => Unprotect(App.Config.WCalendarRefreshProtected);
-        set => App.Config.WCalendarRefreshProtected = Protect(value);
+        get => WikarIsland.Services.Secrets.Unprotect(App.Config.WCalendarRefreshProtected);
+        set => App.Config.WCalendarRefreshProtected = WikarIsland.Services.Secrets.Protect(value);
     }
 
     /// <summary>Войти. null — получилось, иначе причина по-русски.</summary>
@@ -195,23 +195,6 @@ public static class WCalendarClient
 
     private static string Short(string s) => s.Length > 200 ? s[..200] : s;
 
-    private static string Protect(string value) => string.IsNullOrWhiteSpace(value) ? "" : Convert.ToBase64String(
-        System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(value), null,
-            System.Security.Cryptography.DataProtectionScope.CurrentUser));
-
-    private static string Unprotect(string value)
-    {
-        if (value.Length == 0) return "";
-        try
-        {
-            return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
-                Convert.FromBase64String(value), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
-        }
-        catch
-        {
-            return "";
-        }
-    }
 }
 
 /// <summary>

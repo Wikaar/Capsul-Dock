@@ -233,76 +233,59 @@ public sealed class AppSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public string GoogleClientSecret
     {
-        get => Unprotect(GoogleSecretProtected);
-        set => GoogleSecretProtected = Protect(value);
+        get => Secrets.Unprotect(GoogleSecretProtected);
+        set => GoogleSecretProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string GoogleRefresh
     {
-        get => Unprotect(GoogleRefreshProtected);
-        set => GoogleRefreshProtected = Protect(value);
+        get => Secrets.Unprotect(GoogleRefreshProtected);
+        set => GoogleRefreshProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string YandexToken
     {
-        get => Unprotect(YandexTokenProtected);
-        set => YandexTokenProtected = Protect(value);
+        get => Secrets.Unprotect(YandexTokenProtected);
+        set => YandexTokenProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string SpotifyRefresh
     {
-        get => Unprotect(SpotifyRefreshProtected);
-        set => SpotifyRefreshProtected = Protect(value);
+        get => Secrets.Unprotect(SpotifyRefreshProtected);
+        set => SpotifyRefreshProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string DiscordBotKey
     {
-        get => Unprotect(DiscordBotKeyProtected);
-        set => DiscordBotKeyProtected = Protect(value);
+        get => Secrets.Unprotect(DiscordBotKeyProtected);
+        set => DiscordBotKeyProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string FishKey
     {
-        get => Unprotect(FishKeyProtected);
-        set => FishKeyProtected = Protect(value);
+        get => Secrets.Unprotect(FishKeyProtected);
+        set => FishKeyProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string GroqKey
     {
-        get => Unprotect(GroqKeyProtected);
-        set => GroqKeyProtected = Protect(value);
+        get => Secrets.Unprotect(GroqKeyProtected);
+        set => GroqKeyProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public string GeminiKey
     {
-        get => Unprotect(GeminiKeyProtected);
-        set => GeminiKeyProtected = Protect(value);
+        get => Secrets.Unprotect(GeminiKeyProtected);
+        set => GeminiKeyProtected = Secrets.Protect(value);
     }
 
-    private static string Protect(string value) => string.IsNullOrWhiteSpace(value) ? "" : Convert.ToBase64String(
-        System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(value.Trim()), null,
-            System.Security.Cryptography.DataProtectionScope.CurrentUser));
-
-    private static string Unprotect(string value)
-    {
-        if (value.Length == 0) return "";
-        try
-        {
-            return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
-                Convert.FromBase64String(value), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
-        }
-        catch
-        {
-            return "";
-        }
-    }
     public string VoiceHotkey { get; set; } = "Ctrl+Alt+K";
 
     // мозг: любой OpenAI-совместимый API
@@ -328,24 +311,10 @@ public sealed class AppSettings
     [System.Text.Json.Serialization.JsonIgnore]
     public string AiKey
     {
-        get
-        {
-            if (AiKeyProtected.Length == 0) return "";
-            try
-            {
-                byte[] data = System.Security.Cryptography.ProtectedData.Unprotect(
-                    Convert.FromBase64String(AiKeyProtected), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
-                return System.Text.Encoding.UTF8.GetString(data);
-            }
-            catch
-            {
-                return "";
-            }
-        }
-        set => AiKeyProtected = string.IsNullOrWhiteSpace(value) ? "" : Convert.ToBase64String(
-            System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(value.Trim()), null,
-                System.Security.Cryptography.DataProtectionScope.CurrentUser));
+        get => Secrets.Unprotect(AiKeyProtected);
+        set => AiKeyProtected = Secrets.Protect(value);
     }
+
     /// <summary>Программы, уведомления которых не показываем (AppUserModelId).</summary>
     public List<string> MutedNotificationApps { get; set; } = new();
 

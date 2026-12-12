@@ -56,29 +56,18 @@ public sealed class DockIcon : StackPanel
                 // игра с обложкой — скруглённый квадрат с картинкой
                 var cover = new Border { CornerRadius = new CornerRadius(baseSize * 0.22), Background = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) };
                 _box.Child = cover;
-                LoadCover(cover, item);
+                ItemImages.LoadCoverInto(cover, item);
             }
             else
             {
                 var img = new Image { Stretch = Stretch.Uniform };
                 RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                 _box.Child = img;
-                LoadIcon(img, item);
+                ItemImages.LoadIconInto(img, item);
             }
         }
         ToolTipService.SetInitialShowDelay(this, 150);
         ToolTipService.SetBetweenShowDelay(this, 0);
-    }
-
-    private static async void LoadIcon(Image img, AppItem item)
-    {
-        img.Source = await ItemImages.IconAsync(item);
-    }
-
-    private static async void LoadCover(Border b, AppItem item)
-    {
-        ImageSource? cover = await ItemImages.CoverAsync(item);
-        if (cover != null) b.Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
     }
 
     /// <summary>Заменить картинку значка (стопка рисует превью своих файлов).</summary>
