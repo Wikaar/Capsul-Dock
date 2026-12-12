@@ -42,7 +42,6 @@ public partial class PanelWindow : Window
     private readonly DispatcherTimer _closeTimer;
     private readonly DispatcherTimer _tickTimer;
     private string _current = "home";
-    private bool _loadingSettings;
     private bool _updatingSlider;
     private DateTime? _outsideSince;
     private IntPtr _previousForeground;

@@ -284,10 +284,6 @@ internal static partial class DockSettings
         return box;
     }
 
-    /// <summary>
-    /// Помощник CapsulSensors: температуру Ryzen видно только с правами администратора и драйвером PawnIO,
-    /// а сам Док от администратора запускать нельзя (перестанет работать перетаскивание файлов из Проводника).
-    /// </summary>
     /// <summary>Откуда виджет «Календарь» берёт события: Google или свой сервер WCalendar (только просмотр).</summary>
     private static FrameworkElement CalendarSettings()
     {
@@ -583,6 +579,10 @@ internal static partial class DockSettings
         return box;
     }
 
+    /// <summary>
+    /// Помощник CapsulSensors: температуру Ryzen видно только с правами администратора и драйвером PawnIO,
+    /// а сам Док от администратора запускать нельзя (перестанет работать перетаскивание файлов из Проводника).
+    /// </summary>
     private static FrameworkElement SensorSettings()
     {
         var box = new StackPanel();
@@ -603,14 +603,19 @@ internal static partial class DockSettings
         {
             status.Text = "Проверяю…";
             bool installed = await System.Threading.Tasks.Task.Run(SensorBridge.Installed);
+            bool refresh = installed && await System.Threading.Tasks.Task.Run(SensorBridge.NeedsRefresh);
             await System.Threading.Tasks.Task.Run(() => SensorBridge.Read()); // свежие показания
-            enable.Visibility = installed ? Visibility.Collapsed : Visibility.Visible;
+            enable.Content = refresh ? "Обновить помощник (нужны права администратора)" : "Включить датчик (нужны права администратора)";
+            enable.Visibility = installed && !refresh ? Visibility.Collapsed : Visibility.Visible;
             disable.Visibility = installed ? Visibility.Visible : Visibility.Collapsed;
             pawn.Visibility = !installed || SensorBridge.NoDriver ? Visibility.Visible : Visibility.Collapsed;
             string state = !installed ? "Выключен."
                 : !SensorBridge.Running ? "Включён, но помощник сейчас не отвечает — запустится с Доком или при следующем входе в Windows."
                 : SensorBridge.NoDriver ? "Работает, но температуры процессора нет: установите драйвер PawnIO и перезагрузите компьютер."
                 : "Работает: температура процессора — в виджете «Система» и в голосовом «состояние системы».";
+            if (refresh)
+                state = "Помощник нужно обновить: теперь он ставится в Program Files, где его не может подменить другая программа. " +
+                        "Нажмите «Обновить помощник» — Windows один раз спросит разрешение.";
             status.Text = (note != null ? note + " " : "") + state;
         }
 

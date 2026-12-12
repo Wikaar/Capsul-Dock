@@ -103,10 +103,12 @@ internal static class ExplorerSelection
     /// <summary>Первый выделенный объект ShellFolderView.</summary>
     private static Item? First(dynamic folderView)
     {
-        dynamic items = folderView.SelectedItems();
-        if (items == null || (int)items.Count == 0) return null;
-        dynamic item = items.Item(0);
-        string path = item.Path;
+        dynamic? items = folderView.SelectedItems();
+        if (items is null) return null;
+        if ((int)items!.Count == 0) return null;
+        dynamic? item = items!.Item(0);
+        if (item is null) return null; // выделение успело сброситься
+        string? path = item!.Path;
         // zip для оболочки тоже «папка» — смотрим на диск
         return string.IsNullOrEmpty(path) ? null : new Item(path, System.IO.Directory.Exists(path));
     }

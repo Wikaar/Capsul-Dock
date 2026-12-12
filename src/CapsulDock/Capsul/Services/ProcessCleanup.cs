@@ -136,7 +136,7 @@ public static class ProcessCleanup
     public static bool IsGameProcess(int pid, string processName)
     {
         if (BattleNetService.GameProcesses.Contains(processName, StringComparer.OrdinalIgnoreCase)) return true;
-        string? path = ImagePath(pid);
+        string? path = ProcessPaths.Of(pid);
         if (path == null) return false;
         if (path.Contains(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase)) return true;
         if (path.Contains(@"\Epic Games\", StringComparison.OrdinalIgnoreCase)) return true;
@@ -249,22 +249,6 @@ public static class ProcessCleanup
         return GlobalMemoryStatusEx(ref s) ? ((long)s.ullAvailPhys, (long)s.ullTotalPhys) : (0, 0);
     }
 
-    private static string? ImagePath(int pid)
-    {
-        IntPtr h = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
-        if (h == IntPtr.Zero) return null;
-        try
-        {
-            var sb = new StringBuilder(1024);
-            int size = sb.Capacity;
-            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : null;
-        }
-        finally
-        {
-            CloseHandle(h);
-        }
-    }
-
     [StructLayout(LayoutKind.Sequential)]
     private struct MEMORYSTATUSEX
     {
@@ -281,13 +265,4 @@ public static class ProcessCleanup
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX buffer);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-
-    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
-
-    [DllImport("kernel32.dll")]
-    private static extern bool CloseHandle(IntPtr handle);
 }

@@ -31,7 +31,46 @@ public static class SensorBridge
     /// <summary>Помощник работает, а температуры CPU нет — не установлен драйвер PawnIO.</summary>
     public static bool NoDriver { get; private set; }
 
-    public static string ExePath => Path.Combine(AppContext.BaseDirectory, "CapsulSensors.exe");
+    /// <summary>Помощник в релизе: sensors\CapsulSensors.exe рядом с Доком (папка пользователя — только как источник копии).</summary>
+    public static string BundledExe => Path.Combine(AppContext.BaseDirectory, "sensors", "CapsulSensors.exe");
+
+    /// <summary>
+    /// Куда помощник ставится: Program Files\Capsul Dock\Sensors. Писать туда может только администратор, поэтому
+    /// задача «с наивысшими правами» не запустит подменённый файл (раньше она запускала exe из папки Дока,
+    /// которую может менять любая программа пользователя, — это была лазейка к правам администратора).
+    /// </summary>
+    public static string InstallDir => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Capsul Dock", "Sensors");
+
+    public static string InstalledExe => Path.Combine(InstallDir, "CapsulSensors.exe");
+
+    /// <summary>
+    /// Задача есть, но помощник надо поставить заново: старая установка (запуск из папки Дока)
+    /// или в релизе новая версия помощника. Кнопка в настройках — «Обновить помощник».
+    /// </summary>
+    public static bool NeedsRefresh()
+    {
+        try
+        {
+            if (!File.Exists(InstalledExe)) return true;
+            if (!File.Exists(BundledExe)) return false;
+            return !SameFile(InstalledExe, BundledExe);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool SameFile(string a, string b)
+    {
+        var fa = new FileInfo(a);
+        var fb = new FileInfo(b);
+        if (fa.Length != fb.Length) return false;
+        using FileStream sa = fa.OpenRead();
+        using FileStream sb = fb.OpenRead();
+        return System.Security.Cryptography.SHA256.HashData(sa).AsSpan().SequenceEqual(System.Security.Cryptography.SHA256.HashData(sb));
+    }
 
     private static string PipeName
     {
@@ -127,33 +166,58 @@ public static class SensorBridge
     }
 
     /// <summary>
-    /// Создать задачу «при входе в систему, с наивысшими правами» и сразу запустить помощник.
+    /// Скопировать помощник в Program Files, создать задачу «при входе в систему, с наивысшими правами» и сразу запустить.
     /// Один запрос UAC. false — отказались в окне UAC или нет файла помощника.
     /// </summary>
     public static bool Install(out string error)
     {
         error = "";
-        if (!File.Exists(ExePath))
+        string source = Path.GetDirectoryName(BundledExe)!;
+        if (!File.Exists(BundledExe))
         {
-            error = "Нет файла CapsulSensors.exe рядом с Доком — переустановите Док из релиза.";
+            error = "Нет файла sensors\\CapsulSensors.exe рядом с Доком — переустановите Док из релиза.";
             return false;
         }
         string user;
         try { user = WindowsIdentity.GetCurrent().Name; }
         catch { user = Environment.UserDomainName + "\\" + Environment.UserName; }
+        string dock = AppContext.BaseDirectory.TrimEnd('\\');
 
-        string xmlPath = Path.Combine(Path.GetTempPath(), "CapsulSensors-task.xml");
-        File.WriteAllText(xmlPath, TaskXml(user), Encoding.Unicode); // schtasks ждёт UTF-16
-        // одна команда с повышением: создать задачу и запустить
-        string cmd = $"/c schtasks /Create /TN \"{TaskName}\" /XML \"{xmlPath}\" /F && schtasks /Run /TN \"{TaskName}\"";
-        return RunElevated(cmd, out error);
+        // Всё одной командой PowerShell с повышением, без временных файлов: файл задачи во %TEMP%
+        // могла бы подменить любая программа пользователя между записью и чтением с правами администратора.
+        string script = $$"""
+            $ErrorActionPreference = 'Stop'
+            $src = {{Q(source)}}; $dst = {{Q(InstallDir)}}; $dock = {{Q(dock)}}; $user = {{Q(user)}}
+            Stop-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}} -ErrorAction SilentlyContinue
+            Get-Process -Name CapsulSensors -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 500
+            New-Item -ItemType Directory -Force -Path $dst | Out-Null
+            Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
+            $exe = Join-Path $dst 'CapsulSensors.exe'
+            $action = New-ScheduledTaskAction -Execute $exe -Argument ('--dock "' + $dock + '"') -WorkingDirectory $dst
+            $trigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+            $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
+            $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
+            Register-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}} -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'Capsul Dock: датчики температуры CPU/GPU (только чтение, для виджета «Система»).' -Force | Out-Null
+            # старый помощник лежал прямо в папке Дока — убираем, чтобы его больше никто не запускал
+            Remove-Item -LiteralPath (Join-Path $dock 'CapsulSensors.exe') -Force -ErrorAction SilentlyContinue
+            Start-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}}
+            """;
+        return RunElevatedPowerShell(script, out error);
     }
 
-    /// <summary>Остановить помощник и удалить задачу. Один запрос UAC.</summary>
+    /// <summary>Остановить помощник, удалить задачу и его папку в Program Files. Один запрос UAC.</summary>
     public static bool Uninstall(out string error)
     {
-        string cmd = $"/c schtasks /End /TN \"{TaskName}\" & schtasks /Delete /TN \"{TaskName}\" /F";
-        bool ok = RunElevated(cmd, out error);
+        string script = $$"""
+            $ErrorActionPreference = 'Stop'
+            Stop-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}} -ErrorAction SilentlyContinue
+            Get-Process -Name CapsulSensors -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Unregister-ScheduledTask -TaskPath {{Q(TaskPath)}} -TaskName {{Q(TaskLeaf)}} -Confirm:$false -ErrorAction SilentlyContinue
+            Start-Sleep -Milliseconds 500
+            Remove-Item -LiteralPath {{Q(InstallDir)}} -Recurse -Force -ErrorAction SilentlyContinue
+            """;
+        bool ok = RunElevatedPowerShell(script, out error);
         if (ok)
         {
             lock (Gate)
@@ -165,18 +229,26 @@ public static class SensorBridge
         return ok;
     }
 
-    private static bool RunElevated(string args, out string error)
+    private const string TaskPath = @"\Capsul Dock\";
+    private const string TaskLeaf = "CapsulSensors";
+
+    /// <summary>Строка PowerShell в одинарных кавычках (внутри одинарная кавычка удваивается).</summary>
+    internal static string Q(string s) => "'" + s.Replace("'", "''") + "'";
+
+    private static bool RunElevatedPowerShell(string script, out string error)
     {
         error = "";
         try
         {
-            using Process? p = Process.Start(new ProcessStartInfo("cmd.exe", args)
+            string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            using Process? p = Process.Start(new ProcessStartInfo("powershell.exe",
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " + encoded)
             {
                 UseShellExecute = true, Verb = "runas", WindowStyle = ProcessWindowStyle.Hidden,
             });
             if (p == null) return false;
-            p.WaitForExit(30000);
-            if (p.HasExited && p.ExitCode != 0) error = $"schtasks завершился с кодом {p.ExitCode}";
+            p.WaitForExit(60000);
+            if (p.HasExited && p.ExitCode != 0) error = $"PowerShell завершился с кодом {p.ExitCode}";
             return p.HasExited && p.ExitCode == 0;
         }
         catch (System.ComponentModel.Win32Exception)
@@ -191,52 +263,4 @@ public static class SensorBridge
             return false;
         }
     }
-
-    private static string Esc(string s) => System.Security.SecurityElement.Escape(s) ?? s;
-
-    private static string TaskXml(string user) => $"""
-        <?xml version="1.0" encoding="UTF-16"?>
-        <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-          <RegistrationInfo>
-            <Description>Capsul Dock: датчики температуры CPU/GPU (только чтение, для виджета «Система»).</Description>
-          </RegistrationInfo>
-          <Triggers>
-            <LogonTrigger>
-              <Enabled>true</Enabled>
-              <UserId>{Esc(user)}</UserId>
-            </LogonTrigger>
-          </Triggers>
-          <Principals>
-            <Principal id="Author">
-              <UserId>{Esc(user)}</UserId>
-              <LogonType>InteractiveToken</LogonType>
-              <RunLevel>HighestAvailable</RunLevel>
-            </Principal>
-          </Principals>
-          <Settings>
-            <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-            <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-            <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-            <AllowHardTerminate>true</AllowHardTerminate>
-            <StartWhenAvailable>true</StartWhenAvailable>
-            <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-            <IdleSettings>
-              <StopOnIdleEnd>false</StopOnIdleEnd>
-              <RestartOnIdle>false</RestartOnIdle>
-            </IdleSettings>
-            <AllowStartOnDemand>true</AllowStartOnDemand>
-            <Enabled>true</Enabled>
-            <Hidden>false</Hidden>
-            <RunOnlyIfIdle>false</RunOnlyIfIdle>
-            <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-            <Priority>7</Priority>
-          </Settings>
-          <Actions Context="Author">
-            <Exec>
-              <Command>{Esc(ExePath)}</Command>
-              <WorkingDirectory>{Esc(AppContext.BaseDirectory.TrimEnd('\\'))}</WorkingDirectory>
-            </Exec>
-          </Actions>
-        </Task>
-        """;
 }

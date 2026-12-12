@@ -36,8 +36,8 @@ public sealed class EWeLinkSettings
     [JsonIgnore]
     public string AppSecret
     {
-        get => Unprotect(AppSecretProtected);
-        set => AppSecretProtected = Protect(value.Trim());
+        get => WikarIsland.Services.Secrets.Unprotect(AppSecretProtected);
+        set => AppSecretProtected = WikarIsland.Services.Secrets.Protect(value.Trim());
     }
 
     [JsonIgnore]
@@ -45,12 +45,12 @@ public sealed class EWeLinkSettings
     {
         get
         {
-            string json = Unprotect(SessionProtected);
+            string json = WikarIsland.Services.Secrets.Unprotect(SessionProtected);
             if (json.Length == 0) return null;
             try { return JsonSerializer.Deserialize<EWeLinkSession>(json); }
             catch (JsonException) { return null; }
         }
-        set => SessionProtected = value == null ? "" : Protect(JsonSerializer.Serialize(value));
+        set => SessionProtected = value == null ? "" : WikarIsland.Services.Secrets.Protect(JsonSerializer.Serialize(value));
     }
 
     [JsonIgnore]
@@ -67,21 +67,6 @@ public sealed class EWeLinkSettings
 
     public void Save() => CapsulDock.Services.SettingsStore.Save(CapsulDock.Services.SettingsStore.EWeLinkBlock, this);
 
-    private static string Protect(string value) => value.Length == 0 ? "" :
-        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(value), null, DataProtectionScope.CurrentUser));
-
-    private static string Unprotect(string value)
-    {
-        if (value.Length == 0) return "";
-        try
-        {
-            return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(value), null, DataProtectionScope.CurrentUser));
-        }
-        catch
-        {
-            return ""; // другой пользователь или компьютер — войти заново
-        }
-    }
 }
 
 /// <summary>

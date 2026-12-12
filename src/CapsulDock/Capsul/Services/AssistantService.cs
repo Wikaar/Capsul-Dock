@@ -1870,6 +1870,12 @@ public sealed partial class AssistantService
                 // ms-settings:, steam://, mailto: и т. п. — открываем как есть, https:// только для обычных адресов
                 if (!Regex.IsMatch(url, @"^[a-z][a-z0-9+.\-]*:", RegexOptions.IgnoreCase) || Regex.IsMatch(url, @"^[^/]+\.[a-z]{2,}:\d", RegexOptions.IgnoreCase))
                     url = "https://" + url;
+                // адрес мог подсказать чужой текст (сайт, письмо, исследование): файлы, сетевые папки и опасные схемы не открываем
+                if (!SafetyRules.IsSafeToOpen(url))
+                {
+                    App.LogVoice($"  open_url: отказано — {url[..Math.Min(url.Length, 120)]}");
+                    return "НЕ получилось: такой адрес открывать нельзя (это файл, сетевая папка или небезопасная ссылка). Открыть можно сайт или ссылку приложения.";
+                }
                 AppIndex.OpenUri(url);
                 return "Открыто";
             case "web_search":

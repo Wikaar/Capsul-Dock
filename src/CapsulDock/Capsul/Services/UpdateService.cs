@@ -38,6 +38,9 @@ public sealed class UpdateService
     public string? LatestTag { get; private set; }
     public string? LatestNotes { get; private set; }
     public string? AssetUrl { get; private set; }
+
+    /// <summary>Контрольная сумма архива из GitHub («sha256:…»).</summary>
+    public string? AssetDigest { get; private set; }
     public bool Available { get; private set; }
     public bool IsBusy { get; private set; }
 
@@ -51,9 +54,17 @@ public sealed class UpdateService
         JsonElement root = doc.RootElement;
         LatestTag = root.GetProperty("tag_name").GetString();
         LatestNotes = root.TryGetProperty("body", out JsonElement body) ? body.GetString() : null;
-        AssetUrl = root.GetProperty("assets").EnumerateArray()
-            .Select(a => a.GetProperty("browser_download_url").GetString())
-            .FirstOrDefault(u => u != null && u.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase));
+        AssetUrl = null;
+        AssetDigest = null;
+        foreach (JsonElement a in root.GetProperty("assets").EnumerateArray())
+        {
+            string? u = a.GetProperty("browser_download_url").GetString();
+            if (u == null || !u.EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase)) continue;
+            AssetUrl = u;
+            // GitHub сам считает SHA-256 каждого файла релиза — по нему проверяем скачанный архив
+            AssetDigest = a.TryGetProperty("digest", out JsonElement d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+            break;
+        }
 
         Available = AssetUrl != null && Version.TryParse(LatestTag?.TrimStart('v', 'V'), out Version? latest) && latest > Current;
         App.Settings.LastUpdateCheck = DateTime.Now;
@@ -113,6 +124,15 @@ public sealed class UpdateService
                         progress.Report($"Скачиваю… {percent}%");
                     }
                 }
+            }
+
+            progress.Report("Проверяю архив…");
+            if (SafetyRules.ParseSha256(AssetDigest) == null)
+                throw new InvalidOperationException("У релиза нет контрольной суммы — обновление не установлено. Скачайте архив вручную со страницы релизов.");
+            if (!await Task.Run(() => SafetyRules.FileMatches(zip, AssetDigest)))
+            {
+                File.Delete(zip);
+                throw new InvalidOperationException("Скачанный архив повреждён или подменён (контрольная сумма не совпала) — обновление не установлено.");
             }
 
             progress.Report("Распаковываю…");

@@ -52,8 +52,7 @@ public sealed class YouTubeVideoProvider : IMusicProvider
 
     private VideoWindow? _window;
     private Task<CoreWebView2>? _init;
-    private readonly Dictionary<int, TaskCompletionSource<string>> _pending = new();
-    private int _nextId;
+    private readonly YouTubeInnertube _api = new("YouTube");
     private MusicState? _state;
     private bool _loggedIn;
     private bool _active;
@@ -135,22 +134,9 @@ public sealed class YouTubeVideoProvider : IMusicProvider
             "chrome.webview.postMessage(JSON.stringify({type:'esc'}));},true);})();");
 
         _ = AdBlock.EnsureAsync(core);
-        await NavigateAsync(core, Home);
+        await YouTubeInnertube.NavigateAsync(core, Home);
         await CheckLoginAsync(core);
         return core;
-    }
-
-    private static Task NavigateAsync(CoreWebView2 core, string url)
-    {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        void Done(object? s, CoreWebView2NavigationCompletedEventArgs e)
-        {
-            core.NavigationCompleted -= Done;
-            tcs.TrySetResult();
-        }
-        core.NavigationCompleted += Done;
-        core.Navigate(url);
-        return Task.WhenAny(tcs.Task, Task.Delay(20000));
     }
 
     private async Task CheckLoginAsync(CoreWebView2 core)
@@ -231,7 +217,7 @@ public sealed class YouTubeVideoProvider : IMusicProvider
         string? url = await LoginWindow.CaptureAsync(start, u => u.StartsWith(Home, StringComparison.OrdinalIgnoreCase), "Вход в YouTube");
         if (url == null) return "Вход отменён.";
         CoreWebView2 core = await CoreAsync();
-        await NavigateAsync(core, Home);
+        await YouTubeInnertube.NavigateAsync(core, Home);
         await CheckLoginAsync(core);
         return _loggedIn ? null : "Google не подтвердил вход — попробуй ещё раз.";
     }
@@ -255,7 +241,7 @@ public sealed class YouTubeVideoProvider : IMusicProvider
     {
         JsonNode? r = await InnertubeAsync("search", new Dictionary<string, object> { ["query"] = query, ["params"] = VideosFilter }, ct);
         var found = new List<JsonNode>();
-        Walk(r, found);
+        YouTubeInnertube.Walk(r, "videoRenderer", found);
         var list = new List<MusicTrack>();
         foreach (JsonNode item in found)
         {
@@ -272,24 +258,7 @@ public sealed class YouTubeVideoProvider : IMusicProvider
     {
         CoreWebView2 core = await CoreAsync();
         EnsureOnSite(core);
-        int id = ++_nextId;
-        var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pending[id] = tcs;
-        string js =
-            "(async()=>{try{const b=" + JsonSerializer.Serialize(payload) + ";b.context=ytcfg.get('INNERTUBE_CONTEXT');" +
-            "const r=await fetch('/youtubei/v1/" + endpoint + "?prettyPrint=false',{method:'POST',credentials:'include'," +
-            "headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});" +
-            "chrome.webview.postMessage(JSON.stringify({id:" + id + ",ok:r.ok,body:await r.text()}));}" +
-            "catch(e){chrome.webview.postMessage(JSON.stringify({id:" + id + ",ok:false,body:String(e)}));}})();";
-        await core.ExecuteScriptAsync(js);
-        Task finished = await Task.WhenAny(tcs.Task, Task.Delay(15000, ct));
-        if (finished != tcs.Task)
-        {
-            _pending.Remove(id);
-            ct.ThrowIfCancellationRequested();
-            throw new MusicException("YouTube не ответил.");
-        }
-        return JsonNode.Parse(await tcs.Task);
+        return await _api.CallAsync(core, endpoint, payload, ct);
     }
 
     private void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -302,31 +271,11 @@ public sealed class YouTubeVideoProvider : IMusicProvider
                 if (_window?.Mode == VideoMode.Full) _window.SetMode(_window.BeforeFull);
                 return;
             }
-            int id = (int?)n?["id"] ?? -1;
-            if (!_pending.Remove(id, out TaskCompletionSource<string>? tcs)) return;
-            if ((bool?)n?["ok"] == true) tcs.TrySetResult(n?["body"]?.ToString() ?? "");
-            else tcs.TrySetException(new MusicException("YouTube: ошибка запроса."));
+            _api.TryComplete(n, e.Source);
         }
         catch (Exception ex)
         {
             App.LogError(ex);
-        }
-    }
-
-    private static void Walk(JsonNode? node, List<JsonNode> found)
-    {
-        switch (node)
-        {
-            case JsonObject o:
-                foreach (KeyValuePair<string, JsonNode?> kv in o)
-                {
-                    if (kv.Key == "videoRenderer" && kv.Value != null) found.Add(kv.Value);
-                    else Walk(kv.Value, found);
-                }
-                break;
-            case JsonArray a:
-                foreach (JsonNode? x in a) Walk(x, found);
-                break;
         }
     }
 
@@ -373,7 +322,7 @@ public sealed class YouTubeVideoProvider : IMusicProvider
         _queue = Array.Empty<MusicTrack>();
         _queueIndex = -1;
         ShowWindow();
-        if (!core.Source.StartsWith(Home, StringComparison.OrdinalIgnoreCase) || VideoId(core.Source) != null) await NavigateAsync(core, Home);
+        if (!core.Source.StartsWith(Home, StringComparison.OrdinalIgnoreCase) || VideoId(core.Source) != null) await YouTubeInnertube.NavigateAsync(core, Home);
         _active = true;
     }
 
@@ -389,7 +338,7 @@ public sealed class YouTubeVideoProvider : IMusicProvider
         CoreWebView2 core = await CoreAsync();
         _active = true;
         ShowWindow();
-        await NavigateAsync(core, url);
+        await YouTubeInnertube.NavigateAsync(core, url);
         EnsureOnSite(core);
         for (int i = 0; i < 10; i++)
         {

@@ -26,6 +26,9 @@ public static class CapsulMcpServer
 
     private static TcpListener? _listener;
 
+    /// <summary>Предел тела запроса (и суммы кусков chunked) — 8 МБ.</summary>
+    private const int MaxBody = 8 * 1024 * 1024;
+
     public static int Port { get; private set; }
 
     /// <summary>Секрет на один запуск Капсулки: без него сервер отвечает 401.</summary>
@@ -126,7 +129,9 @@ public static class CapsulMcpServer
             while (true)
             {
                 string size = (await ReadLineAsync(stream) ?? "0").Split(';')[0].Trim();
-                int n = Convert.ToInt32(size.Length == 0 ? "0" : size, 16);
+                if (!int.TryParse(size.Length == 0 ? "0" : size, System.Globalization.NumberStyles.AllowHexSpecifier, null, out int n) || n < 0)
+                    throw new IOException("неверный размер куска");
+                if (all.Length + n > MaxBody) throw new IOException("слишком большой запрос");
                 if (n == 0)
                 {
                     while (await ReadLineAsync(stream) is { Length: > 0 }) { } // хвостовые заголовки
@@ -165,7 +170,7 @@ public static class CapsulMcpServer
 
     private static async Task<byte[]> ReadExactAsync(Stream stream, int count)
     {
-        if (count > 8 * 1024 * 1024) throw new IOException("слишком большой запрос");
+        if (count < 0 || count > MaxBody) throw new IOException("слишком большой запрос");
         var buffer = new byte[count];
         int done = 0;
         while (done < count)
@@ -200,7 +205,7 @@ public static class CapsulMcpServer
     private static async Task<(int status, string? body, Dictionary<string, string>? headers)> HandleAsync(HttpRequest request)
     {
         if (!request.Path.StartsWith("/mcp", StringComparison.Ordinal)) return (404, null, null);
-        if (!request.Headers.TryGetValue("authorization", out string? auth) || auth != "Bearer " + Token) return (401, null, null);
+        if (!request.Headers.TryGetValue("authorization", out string? auth) || !SafetyRules.SecretEquals(auth, "Bearer " + Token)) return (401, null, null);
         if (request.Method == "DELETE") return (200, null, null); // конец сессии
         if (request.Method != "POST") return (405, null, new Dictionary<string, string> { ["Allow"] = "POST, DELETE" });
 

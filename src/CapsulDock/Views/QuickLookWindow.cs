@@ -250,7 +250,7 @@ internal sealed class QuickLookWindow : Window
         if (!video)
         {
             var icon = new Image { Width = 160, Height = 160, VerticalAlignment = VerticalAlignment.Center };
-            LoadThumb(icon, path);
+            ItemImages.LoadThumbInto(icon, path, 256, 768);
             grid.Children.Add(icon);
         }
         grid.Children.Add(_media);
@@ -315,15 +315,8 @@ internal sealed class QuickLookWindow : Window
     private void ShowThumbnail(string path)
     {
         var img = new Image { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxWidth = 512, MaxHeight = 512 };
-        LoadThumb(img, path);
+        ItemImages.LoadThumbInto(img, path, 256, 768);
         _body.Content = img;
-    }
-
-    private static async void LoadThumb(Image img, string path)
-    {
-        img.Source = await IconLoader.GetAsync(path, 256);
-        ImageSource? big = await IconLoader.ThumbAsync(path, 768);
-        if (big != null) img.Source = big;
     }
 
     // ---------- действия ----------

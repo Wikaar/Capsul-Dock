@@ -198,22 +198,8 @@ public sealed class DockConfig
     [JsonIgnore]
     public string ClaudeAdminKey
     {
-        get
-        {
-            if (ClaudeAdminKeyProtected.Length == 0) return "";
-            try
-            {
-                return System.Text.Encoding.UTF8.GetString(System.Security.Cryptography.ProtectedData.Unprotect(
-                    Convert.FromBase64String(ClaudeAdminKeyProtected), null, System.Security.Cryptography.DataProtectionScope.CurrentUser));
-            }
-            catch
-            {
-                return "";
-            }
-        }
-        set => ClaudeAdminKeyProtected = string.IsNullOrWhiteSpace(value) ? "" : Convert.ToBase64String(
-            System.Security.Cryptography.ProtectedData.Protect(System.Text.Encoding.UTF8.GetBytes(value.Trim()), null,
-                System.Security.Cryptography.DataProtectionScope.CurrentUser));
+        get => WikarIsland.Services.Secrets.Unprotect(ClaudeAdminKeyProtected);
+        set => ClaudeAdminKeyProtected = WikarIsland.Services.Secrets.Protect(value);
     }
 
     // ---------- загрузка и сохранение ----------

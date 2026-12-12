@@ -463,6 +463,48 @@ internal static class ItemImages
         return IconLoader.GetAsync(source, size);
     }
 
+    /// <summary>Подставить значок ярлыка в картинку, когда загрузится (ошибка — в журнал, картинка остаётся пустой).</summary>
+    public static async void LoadIconInto(System.Windows.Controls.Image img, AppItem item, int size = 256)
+    {
+        try
+        {
+            img.Source = await IconAsync(item, size);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+
+    /// <summary>Обложка игры фоном рамки, когда загрузится.</summary>
+    public static async void LoadCoverInto(System.Windows.Controls.Border b, AppItem item)
+    {
+        try
+        {
+            ImageSource? cover = await CoverAsync(item);
+            if (cover != null) b.Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+
+    /// <summary>Файл: сразу значок (size), затем превью (thumb), если Windows его умеет.</summary>
+    public static async void LoadThumbInto(System.Windows.Controls.Image img, string path, int size, int thumb)
+    {
+        try
+        {
+            img.Source = await IconLoader.GetAsync(path, size);
+            ImageSource? big = await IconLoader.ThumbAsync(path, thumb);
+            if (big != null) img.Source = big;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+
     public static Task<ImageSource?> CoverAsync(AppItem item)
     {
         if (!HasCover(item) || !File.Exists(item.Image)) return Task.FromResult<ImageSource?>(null);

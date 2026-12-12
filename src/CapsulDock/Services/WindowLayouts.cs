@@ -183,28 +183,10 @@ internal static class WindowLayouts
     }
 
     /// <summary>Путь к exe процесса (работает и для чужих процессов без прав администратора).</summary>
-    public static string ExePath(int pid)
-    {
-        IntPtr h = OpenProcess(0x1000 /* PROCESS_QUERY_LIMITED_INFORMATION */, false, pid);
-        if (h == IntPtr.Zero) return "";
-        try
-        {
-            var sb = new StringBuilder(1024);
-            int size = sb.Capacity;
-            return QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : "";
-        }
-        finally
-        {
-            CloseHandle(h);
-        }
-    }
+    public static string ExePath(int pid) => WikarIsland.Services.ProcessPaths.Of(pid) ?? "";
 
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int cmd);
     [DllImport("user32.dll")] private static extern bool IsZoomed(IntPtr hWnd);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out Native.RECT value, int size);
-    [DllImport("kernel32.dll")] private static extern IntPtr OpenProcess(int access, bool inherit, int pid);
-    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr h);
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
-    private static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
 }

@@ -333,15 +333,8 @@ internal sealed class StackTile
     {
         var img = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-        LoadThumb(img, e.Path);
+        ItemImages.LoadThumbInto(img, e.Path, 128, 128);
         return img;
-    }
-
-    private static async void LoadThumb(Image img, string path)
-    {
-        img.Source = await IconLoader.GetAsync(path, 128);
-        ImageSource? thumb = await IconLoader.ThumbAsync(path, 128);
-        if (thumb != null) img.Source = thumb;
     }
 
     /// <summary>Клик — открыть, перетаскивание — отдать файл другой программе, правый клик — меню.</summary>

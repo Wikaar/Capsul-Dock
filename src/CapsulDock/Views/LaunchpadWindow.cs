@@ -318,7 +318,7 @@ public sealed class LaunchpadWindow : Window
         {
             var img = new Image { Width = 52, Height = 52, Stretch = Stretch.Uniform };
             RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-            LoadIcon(img, item);
+            ItemImages.LoadIconInto(img, item);
             var tile = new StackPanel
             {
                 Width = 92,
@@ -500,24 +500,16 @@ public sealed class LaunchpadWindow : Window
     {
         var img = new Image { Width = IconSize, Height = IconSize, Stretch = Stretch.Uniform };
         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
-        LoadIcon(img, item);
+        ItemImages.LoadIconInto(img, item);
         return img;
     }
-
-    private static async void LoadIcon(Image img, AppItem item) => img.Source = await ItemImages.IconAsync(item);
 
     /// <summary>Обложка игры квадратиком размером со значок (в поиске и в разделе «Программы»).</summary>
     private static Border CoverThumb(AppItem item)
     {
         var b = new Border { Width = IconSize, Height = IconSize, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) };
-        LoadCover(b, item);
+        ItemImages.LoadCoverInto(b, item);
         return b;
-    }
-
-    private static async void LoadCover(Border b, AppItem item)
-    {
-        ImageSource? cover = await ItemImages.CoverAsync(item);
-        if (cover != null) b.Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
     }
 
     /// <summary>Карточка игры: вертикальная обложка, как в библиотеке Steam.</summary>
@@ -535,13 +527,13 @@ public sealed class LaunchpadWindow : Window
         };
         if (ItemImages.HasCover(item))
         {
-            LoadCover(card, item);
+            ItemImages.LoadCoverInto(card, item);
         }
         else
         {
             // обложки нет — значок по центру карточки
             card.Child = new Image { Width = 84, Height = 84, Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            LoadIcon((Image)card.Child, item);
+            ItemImages.LoadIconInto((Image)card.Child, item);
         }
         return WireTile(item, card);
     }

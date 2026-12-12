@@ -24,8 +24,8 @@ jobs:
       - name: Publish (проверка самодостаточной сборки)
         run: dotnet publish src/CapsulDock/CapsulDock.csproj -c Release -r win-x64 --self-contained true -o publish
 
-      - name: Publish sensors helper (CapsulSensors.exe рядом с доком)
-        run: dotnet publish src/CapsulSensors/CapsulSensors.csproj -c Release -r win-x64 --self-contained true -o publish
+      - name: Publish sensors helper (sensors\CapsulSensors.exe — одним файлом, ставится в Program Files)
+        run: dotnet publish src/CapsulSensors/CapsulSensors.csproj -c Release -r win-x64 --self-contained true -o publish/sensors
 
       - name: Sample plugin (пример DLL-плагина — plugin-samples\HelloPlugin)
         shell: pwsh
@@ -39,6 +39,13 @@ jobs:
           New-Item -ItemType Directory -Force -Path publish/plugin-samples/SynologyPlugin | Out-Null
           Get-ChildItem synology-out -Filter *.dll | Where-Object { $_.Name -ne 'CapsulDock.PluginApi.dll' } | Copy-Item -Destination publish/plugin-samples/SynologyPlugin/
           if (-not (Test-Path publish/plugin-samples/SynologyPlugin/SynologyPlugin.dll)) { throw 'SynologyPlugin.dll missing' }
+
+      - name: Check sensors helper (один файл в sensors\)
+        shell: pwsh
+        run: |
+          if (-not (Test-Path publish/sensors/CapsulSensors.exe)) { throw 'sensors/CapsulSensors.exe missing' }
+          if (Test-Path publish/CapsulSensors.exe) { throw 'CapsulSensors.exe must not lie next to CapsulDock.exe' }
+          Get-ChildItem publish/sensors | Format-Table Name, Length
 
       - name: Check brain core (ролик и шейдер мозга в сборке)
         shell: pwsh
