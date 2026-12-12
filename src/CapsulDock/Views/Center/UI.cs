@@ -154,7 +154,7 @@ internal static class UI
         try
         {
             System.IO.Directory.CreateDirectory(path);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

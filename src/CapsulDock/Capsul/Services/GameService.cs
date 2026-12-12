@@ -200,6 +200,7 @@ public sealed class GameService : IDisposable
                         ? "PresentMon не запустился" + (_lastError != null ? $": {_lastError}" : "")
                         : "Для FPS нужны права администратора";
             };
+            global::CapsulDock.Services.ProcessLaunch.Note(psi);
             proc.Start();
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();

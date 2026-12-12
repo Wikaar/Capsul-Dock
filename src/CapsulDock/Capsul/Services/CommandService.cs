@@ -146,7 +146,7 @@ public static class CommandService
             else if (Regex.IsMatch(name, @"^[\w-]+(\.[\w-]+)+(/.*)?$")) OpenUrl("https://" + name);
             else
             {
-                try { Process.Start(new ProcessStartInfo(name) { UseShellExecute = true }); }
+                try { global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(name) { UseShellExecute = true }); }
                 catch { return $"Не нашёл «{name}». Добавь программу в ярлыки на «Главной»"; }
             }
             return null;
@@ -180,7 +180,7 @@ public static class CommandService
 
     private static void OpenUrl(string url)
     {
-        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+        try { global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
         catch (Exception ex) { App.LogError(ex); }
     }
 

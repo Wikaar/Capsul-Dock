@@ -385,12 +385,12 @@ public static class SystemCatalog
             if (runAs) target = target[6..];
             if (target.StartsWith("shell:", StringComparison.Ordinal))
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true });
+                global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", target) { UseShellExecute = true });
                 return "";
             }
             if (target.StartsWith('%'))
             {
-                Process.Start(new ProcessStartInfo("explorer.exe", Environment.ExpandEnvironmentVariables(target)) { UseShellExecute = true });
+                global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", Environment.ExpandEnvironmentVariables(target)) { UseShellExecute = true });
                 return "";
             }
             int space = target.IndexOf(' ');
@@ -399,7 +399,7 @@ public static class SystemCatalog
                 ? new ProcessStartInfo(target[..space], target[(space + 1)..]) { UseShellExecute = true }
                 : new ProcessStartInfo(target) { UseShellExecute = true };
             if (runAs) psi.Verb = "runas";
-            Process.Start(psi);
+            global::CapsulDock.Services.ProcessLaunch.Start(psi);
             return e.Admin && !SystemMonitorService.IsAdmin ? $"Открываю {e.Name}. Подтвердите запрос Windows, сэр." : "";
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)

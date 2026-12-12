@@ -276,7 +276,7 @@ public sealed class SystemMonitorService : IDisposable
         {
             if (Environment.ProcessPath is not { } exe) return false;
             // новый экземпляр дождётся, пока этот закроется (иначе его остановит защита от двойного запуска)
-            Process.Start(new ProcessStartInfo(exe, $"--wait-for {Environment.ProcessId}") { UseShellExecute = true, Verb = "runas" });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(exe, $"--wait-for {Environment.ProcessId}") { UseShellExecute = true, Verb = "runas" });
             return true;
         }
         catch

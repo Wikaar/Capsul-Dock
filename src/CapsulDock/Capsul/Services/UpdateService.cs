@@ -147,7 +147,7 @@ public sealed class UpdateService
             // Новая версия сама заменяет старую: ждёт, пока этот процесс закроется, копирует свои файлы
             // в папку острова и запускает её. Никаких скриптов — их антивирусы принимают за загрузчики вирусов.
             progress.Report("Перезапускаю…");
-            Process.Start(new ProcessStartInfo(Path.Combine(extract, "CapsulDock.exe"),
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(Path.Combine(extract, "CapsulDock.exe"),
                 $"--apply-update \"{target}\" --update-from {Environment.ProcessId}")
             {
                 UseShellExecute = false,
@@ -238,7 +238,7 @@ public sealed class UpdateService
 
         try
         {
-            Process.Start(new ProcessStartInfo(Path.Combine(target, "CapsulDock.exe")) { UseShellExecute = true, WorkingDirectory = target });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(Path.Combine(target, "CapsulDock.exe")) { UseShellExecute = true, WorkingDirectory = target });
         }
         catch (Exception ex)
         {

@@ -79,7 +79,7 @@ internal static class ShellHelper
     {
         try
         {
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         }
         catch (Exception ex)
         {
@@ -92,7 +92,7 @@ internal static class ShellHelper
     {
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
         }
         catch (Exception ex)
         {

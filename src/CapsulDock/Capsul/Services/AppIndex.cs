@@ -396,7 +396,7 @@ public static class AppIndex
     {
         try
         {
-            Process.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
         }
         catch (Exception ex)
         {

@@ -146,14 +146,14 @@ public static class CustomCommands
                 case "say":
                     return new AssistantReply(reply.Length > 0 ? reply : value, Silent: true);
                 case "open":
-                    Process.Start(new ProcessStartInfo(Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'))) { UseShellExecute = true });
+                    global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'))) { UseShellExecute = true });
                     return Done(reply);
                 case "url":
                     string url = c.Value.Contains("{текст}", StringComparison.OrdinalIgnoreCase) || c.Value.Contains("{text}", StringComparison.OrdinalIgnoreCase)
                         ? CommandMatcher.Fill(c.Value, Uri.EscapeDataString(r))
                         : value;
                     if (!url.Contains("://", StringComparison.Ordinal)) url = "https://" + url.Trim();
-                    Process.Start(new ProcessStartInfo(url.Trim()) { UseShellExecute = true });
+                    global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(url.Trim()) { UseShellExecute = true });
                     return Done(reply);
                 case "powershell":
                     string output = await RunPowerShellAsync(c.Value, r);
@@ -206,7 +206,7 @@ public static class CustomCommands
         psi.ArgumentList.Add("[Console]::OutputEncoding=[Text.Encoding]::UTF8; $text = $env:CAPSUL_TEXT; " +
                              script.Replace("{текст}", "$text", StringComparison.OrdinalIgnoreCase).Replace("{text}", "$text", StringComparison.OrdinalIgnoreCase));
         psi.Environment["CAPSUL_TEXT"] = text;
-        using Process p = Process.Start(psi) ?? throw new InvalidOperationException("PowerShell не запустился");
+        using Process p = global::CapsulDock.Services.ProcessLaunch.Start(psi) ?? throw new InvalidOperationException("PowerShell не запустился");
         Task<string> read = p.StandardOutput.ReadToEndAsync();
         // поток ошибок тоже читаем: иначе при большом выводе ошибок PowerShell встаёт, заполнив буфер, и команда «висит» 30 секунд
         Task<string> errors = p.StandardError.ReadToEndAsync();

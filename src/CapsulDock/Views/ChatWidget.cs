@@ -362,14 +362,14 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         img.MouseLeftButtonUp += (_, e) =>
         {
             e.Handled = true;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+            try { global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
             catch (Exception ex) { Log.Error(ex); }
         };
         var menu = new ContextMenu();
         var show = new MenuItem { Header = "Показать в папке" };
         show.Click += (_, _) =>
         {
-            try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + path + "\""); }
+            try { global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + path + "\"")); }
             catch (Exception ex) { Log.Error(ex); }
         };
         var copy = new MenuItem { Header = "Копировать картинку" };

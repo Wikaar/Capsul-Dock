@@ -355,10 +355,10 @@ public static class FileFinder
     {
         if (Directory.Exists(path))
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
             return;
         }
-        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+        global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
     }
 
     public static void OpenFile(string path) => ShellHelper.Open(path);
@@ -395,7 +395,7 @@ public static class FileFinder
     }
 
     public static void OpenFolder(string path) =>
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+        global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
 
     // ---------- текст для ответа ----------
 

@@ -539,7 +539,7 @@ public static class App
         if (Environment.ProcessPath is not { } exe) return;
         _skipSave = !saveSettings;
         if (!saveSettings) AppSettings.Frozen = true;
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--wait-for {Environment.ProcessId}") { UseShellExecute = true });
+        global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo(exe, $"--wait-for {Environment.ProcessId}") { UseShellExecute = true });
         Quit();
     }
 

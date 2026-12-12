@@ -48,7 +48,7 @@ internal static partial class DockSettings
         {
             try
             {
-                System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + SettingsStore.FilePath + "\"");
+                global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + SettingsStore.FilePath + "\""));
             }
             catch (Exception ex)
             {
@@ -639,7 +639,7 @@ internal static partial class DockSettings
         };
         pawn.Click += (_, _) =>
         {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(SensorBridge.PawnIoUrl) { UseShellExecute = true }); }
+            try { global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo(SensorBridge.PawnIoUrl) { UseShellExecute = true }); }
             catch (Exception ex) { Log.Error(ex); }
         };
         box.Loaded += (_, _) => Refresh();

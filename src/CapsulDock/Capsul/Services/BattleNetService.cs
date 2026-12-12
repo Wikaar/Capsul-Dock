@@ -150,7 +150,7 @@ public static class BattleNetService
     {
         try
         {
-            Process.Start(new ProcessStartInfo(exe, $"--exec=\"launch {code}\"") { UseShellExecute = false });
+            global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(exe, $"--exec=\"launch {code}\"") { UseShellExecute = false });
         }
         catch (Exception ex)
         {

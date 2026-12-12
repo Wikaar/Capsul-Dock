@@ -18,7 +18,7 @@
     <AssemblyName>CapsulSensors</AssemblyName>
     <RootNamespace>CapsulSensors</RootNamespace>
     <Product>Capsul Dock — датчики</Product>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <!-- Публикуется одним файлом в sensors\ рядом с Доком: при включении он копируется в Program Files
          (писать туда может только администратор), и задача с наивысшими правами запускает уже эту копию. -->
     <PublishSingleFile>true</PublishSingleFile>

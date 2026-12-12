@@ -483,7 +483,7 @@ public sealed class StatusWidget : WidgetTile
 
     private static void Shell(string what)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(what) { UseShellExecute = true }); }
+        try { global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo(what) { UseShellExecute = true }); }
         catch (Exception ex) { Log.Error(ex); }
     }
 }
@@ -637,7 +637,7 @@ public sealed class ClaudeUsagePanel : LivePanel
 
     private static void Shell(string what)
     {
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(what) { UseShellExecute = true }); }
+        try { global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo(what) { UseShellExecute = true }); }
         catch (Exception ex) { Log.Error(ex); }
     }
 }

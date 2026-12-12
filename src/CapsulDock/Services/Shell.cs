@@ -620,7 +620,7 @@ internal static class Launcher
                 string dir = Path.GetDirectoryName(ShellLink.Target(item.Path)) ?? "";
                 if (Directory.Exists(dir)) psi.WorkingDirectory = dir;
             }
-            Process.Start(psi);
+            ProcessLaunch.Start(psi);
         }
         catch (Exception ex)
         {
@@ -634,7 +634,7 @@ internal static class Launcher
     {
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            ProcessLaunch.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
         }
         catch (Exception ex)
         {
