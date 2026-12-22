@@ -124,6 +124,33 @@ public sealed class DockIcon : StackPanel
         return new Viewbox { Child = new Grid { Width = 52, Height = 52, Children = { tile } } };
     }
 
+    /// <summary>Кнопка окна Капсулы: тёмная плитка с нейроядром — бирюзовое слева, фиолетовое справа, в центре звезда.</summary>
+    public static DockIcon ForCapsul(double baseSize)
+    {
+        var icon = new DockIcon(null, baseSize) { ToolTip = "Окно Капсулы" };
+        var ring = new LinearGradientBrush(Color.FromRgb(0x3F, 0xE0, 0xD0), Color.FromRgb(0xA7, 0x78, 0xFF), 0);
+        Ellipse Orbit(double w, double h, double opacity) => new() { Width = w, Height = h, Stroke = ring, StrokeThickness = 1.6, Opacity = opacity };
+        var star = new Ellipse
+        {
+            Width = 16,
+            Height = 16,
+            Fill = new RadialGradientBrush(new GradientStopCollection
+            {
+                new(Colors.White, 0), new(Color.FromRgb(0x5A, 0xB4, 0xFF), 0.45), new(Color.FromArgb(0, 0x5A, 0xB4, 0xFF), 1),
+            }),
+        };
+        var tile = new Border
+        {
+            CornerRadius = new CornerRadius(12),
+            Background = new LinearGradientBrush(Color.FromRgb(0x14, 0x20, 0x40), Color.FromRgb(0x04, 0x08, 0x18), 90),
+            BorderBrush = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            Child = new Grid { Children = { Orbit(36, 36, 1), Orbit(36, 14, 0.6), Orbit(14, 36, 0.6), star } },
+        };
+        icon._box.Child = new Viewbox { Child = new Grid { Width = 52, Height = 52, Children = { tile } } };
+        return icon;
+    }
+
     /// <summary>Увеличение под курсором (1 — обычный размер).</summary>
     public double Scale
     {

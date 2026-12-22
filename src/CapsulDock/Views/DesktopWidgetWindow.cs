@@ -6,6 +6,7 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CapsulDock.Services;
 
 namespace CapsulDock.Views;
@@ -19,7 +20,11 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
     public DesktopWidgetConfig Config { get; }
     private IntPtr _hwnd;
     private bool _dragging;
-    private readonly FrameworkElement _sized;
+    private FrameworkElement _sized;
+    private readonly Border _card;
+
+    /// <summary>Только что добавлен: лежит поверх окон, пока его не перетащили или не прошло несколько секунд.</summary>
+    private bool _fresh;
 
     /// <summary>В виджете печатают (чат): окно держит фокус и не уходит вниз, пока не потеряет его.</summary>
     private bool _typing;
@@ -41,7 +46,7 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
         TextElement.SetForeground(this, (Brush)Application.Current.Resources["TextBrush"]);
 
         // ручки размера: правый край — ширина, нижний — высота, угол — весь виджет (сохраняется в настройках)
-        _sized = WidgetSizer.Wrap((FrameworkElement)WidgetFactory.Build(config.Kind), config, () => Config.Locked, () => App.Config.Save(), 16);
+        _sized = Build();
         var card = new Border
         {
             Margin = new Thickness(14),
@@ -53,6 +58,7 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
             Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["SoftShadow"],
             Child = _sized,
         };
+        _card = card;
         Content = card;
         ContextMenu = Menu();
 
@@ -63,12 +69,13 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
             _dragging = true;
             try { DragMove(); } catch { /* кнопку отпустили раньше */ }
             _dragging = false;
+            _fresh = false;
             SavePosition();
             SendToBottom();
         };
         Activated += (_, _) =>
         {
-            if (!_dragging && !_typing) SendToBottom();
+            if (!_dragging && !_typing && !_fresh) SendToBottom();
         };
         Deactivated += (_, _) =>
         {
@@ -76,7 +83,30 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
             _typing = false;
             SendToBottom();
         };
+        // плагины загружаются позже виджетов, их включают и выключают — содержимое собираем заново
+        if (config.Kind.StartsWith("plugin:", StringComparison.Ordinal))
+        {
+            PluginHost.Changed += OnPluginsChanged;
+            Closed += (_, _) => PluginHost.Changed -= OnPluginsChanged;
+        }
     }
+
+    private FrameworkElement Build() =>
+        WidgetSizer.Wrap((FrameworkElement)WidgetFactory.Build(Config.Kind), Config, () => Config.Locked, () => App.Config.Save(), 16);
+
+    private void OnPluginsChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        if (_card.Parent == null) return;
+        try
+        {
+            _sized = Build();
+            _card.Child = _sized;
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    });
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -90,12 +120,28 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
     }
 
     /// <summary>Поставить на сохранённое место (физические пиксели — верно на мониторах с разным масштабом).</summary>
-    public void PlaceAndShow()
+    /// <param name="fresh">Виджет только что добавили: показать поверх окон и через несколько секунд опустить.</param>
+    public void PlaceAndShow(bool fresh = false)
     {
         new WindowInteropHelper(this).EnsureHandle();
         Show();
         Native.SetWindowPos(_hwnd, Native.HWND_BOTTOM, Config.X, Config.Y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOACTIVATE);
         EnsureOnScreen();
+        if (!fresh) return;
+        _fresh = true;
+        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0,
+            Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
+        var settle = new DispatcherTimer { Interval = TimeSpan.FromSeconds(8) };
+        settle.Tick += (_, _) =>
+        {
+            if (_dragging) return; // отпустят — ляжет под окна сам
+            settle.Stop();
+            if (!_fresh) return;
+            _fresh = false;
+            if (!_typing) SendToBottom();
+        };
+        settle.Start();
+        Closed += (_, _) => settle.Stop();
     }
 
     /// <summary>Монитор отключили — виджет переезжает на основной, чтобы не потеряться за краем.</summary>
@@ -133,7 +179,7 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         // WM_WINDOWPOSCHANGING: кто бы ни поднимал окно — оставляем его внизу, над рабочим столом
-        if (msg == 0x0046 && !_dragging && !_typing)
+        if (msg == 0x0046 && !_dragging && !_typing && !_fresh)
         {
             var pos = Marshal.PtrToStructure<WINDOWPOS>(lParam);
             if ((pos.flags & Native.SWP_NOZORDER) == 0)

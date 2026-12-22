@@ -222,12 +222,13 @@ public sealed class WidgetGalleryWindow : GlassWindow
         var p = new StackPanel();
         p.Children.Add(new TextBlock
         {
-            Text = "Виджет появится в центре экрана, где сейчас курсор. Перетащите его мышью куда нужно, " +
+            Text = "Виджет появится в центре экрана, где сейчас курсор, поверх окон, а через несколько секунд ляжет под них. Перетащите его мышью куда нужно, " +
                    "в том числе на другой монитор. Правый клик по виджету: закрепить или убрать.",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.7,
             Margin = new Thickness(0, 0, 0, 12),
         });
+        // у виджетов плагинов описаний нет: их вид («plugin:id:kind») заранее неизвестен
         var descriptions = new System.Collections.Generic.Dictionary<string, string>
         {
             ["clock"] = "Большие часы с секундами и датой",
@@ -243,7 +244,7 @@ public sealed class WidgetGalleryWindow : GlassWindow
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 4) };
             string k = kind;
             var add = new Button { Content = "Добавить", Style = (Style)Application.Current.Resources["PillButton"] };
-            add.Click += (_, _) => App.AddDesktopWidget(k);
+            add.Click += (_, _) => add.Content = App.AddDesktopWidget(k) ? "Добавлен ✓" : "Не получилось";
             DockPanel.SetDock(add, Dock.Right);
             row.Children.Add(add);
             row.Children.Add(new StackPanel
@@ -252,7 +253,7 @@ public sealed class WidgetGalleryWindow : GlassWindow
                 Children =
                 {
                     new TextBlock { Text = title, FontSize = 15, FontWeight = FontWeights.SemiBold },
-                    new TextBlock { Text = descriptions[kind], FontSize = 12, Opacity = 0.6 },
+                    new TextBlock { Text = descriptions.GetValueOrDefault(kind, "Виджет плагина"), FontSize = 12, Opacity = 0.6 },
                 },
             });
             p.Children.Add(row);

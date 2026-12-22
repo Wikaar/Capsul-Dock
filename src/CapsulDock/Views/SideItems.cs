@@ -34,6 +34,10 @@ internal static class SideItems
 
     public static List<SideItem> Visible() => All().Where(i => !App.Config.CapsulWindow.HiddenItems.Contains(i.Key)).ToList();
 
+    /// <summary>Виджеты, которые можно положить на рабочий стол из этой панели.</summary>
+    public static IReadOnlyList<(string Kind, string Title)> DesktopKinds(SideItem item) =>
+        item.Plugin is { } plugin ? PluginHost.WidgetsOf(plugin.Id) : new[] { (item.Key, item.Title) };
+
     /// <summary>Содержимое раскрытой панели (кроме чата — его окно держит само, чтобы не терять черновик).</summary>
     public static FrameworkElement Build(SideItem item) => Scroll(item.Plugin is { } plugin ? PluginContent(plugin) : Fit(WidgetFactory.Build(item.Key)));
 

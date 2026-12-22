@@ -116,9 +116,11 @@ public sealed class DockWindow : Window
         };
         _watch.Tick += (_, _) => Watch();
         App.TasksChanged += OnTasksChanged;
+        CapsulWindow.OpenChanged += OnCapsulWindow;
         Closed += (_, _) =>
         {
             App.TasksChanged -= OnTasksChanged;
+            CapsulWindow.OpenChanged -= OnCapsulWindow;
             _watch.Stop();
             foreach (WidgetTile w in _widgets) w.Detach();
             ReleaseAppBar();
@@ -143,6 +145,14 @@ public sealed class DockWindow : Window
 
     // ---------- состав дока ----------
 
+    /// <summary>Кнопка окна Капсулы (выключается в настройках); точка под ней — окно открыто.</summary>
+    private DockIcon? _capsulIcon;
+
+    private void OnCapsulWindow()
+    {
+        if (_capsulIcon != null) _capsulIcon.Running = CapsulWindow.IsOpen;
+    }
+
     /// <summary>Пересобрать док по настройкам (после изменения ярлыков или виджетов).</summary>
     public void Rebuild()
     {
@@ -165,6 +175,26 @@ public sealed class DockWindow : Window
         var launchpad = DockIcon.ForLaunchpad(Base);
         launchpad.Click += (_, _) => App.ToggleLaunchpad();
         AddIcon(launchpad, _items);
+
+        _capsulIcon = null;
+        if (App.Config.ShowCapsulButton)
+        {
+            _capsulIcon = DockIcon.ForCapsul(Base);
+            _capsulIcon.Running = CapsulWindow.IsOpen;
+            _capsulIcon.Click += (_, _) => CapsulWindow.DockClick(LastForeground);
+            var menu = new ContextMenu();
+            menu.Items.Add(Item("Открыть окно Капсулы", () => CapsulWindow.Open()));
+            menu.Items.Add(Item("Центр Капсулы…", () => CenterWindow.Open("control")));
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Item("Убрать кнопку из дока", () =>
+            {
+                App.Config.ShowCapsulButton = false;
+                App.Config.Save();
+                App.RebuildDocks();
+            }));
+            _capsulIcon.ContextMenu = menu;
+            AddIcon(_capsulIcon, _items);
+        }
 
         foreach (AppItem item in App.Config.Pinned)
         {
@@ -569,6 +599,7 @@ public sealed class DockWindow : Window
     {
         menu.Items.Clear();
         menu.Items.Add(Item("Launchpad", App.ToggleLaunchpad));
+        menu.Items.Add(Item("Окно Капсулы", () => CapsulWindow.Open()));
         if (App.Config.SearchEnabled) menu.Items.Add(Item($"Быстрый поиск ({App.Config.SearchHotkey})", SearchWindow.Toggle));
         menu.Items.Add(Item("Виджеты на рабочий стол…", App.ShowWidgetGallery));
         var system = new MenuItem { Header = "Добавить системный значок" };

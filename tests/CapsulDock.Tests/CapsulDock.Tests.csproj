@@ -29,6 +29,8 @@
     <Compile Include="..\..\src\CapsulDock\Services\CoreSphere.cs" Link="CoreSphere.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\KnowledgeCard.cs" Link="KnowledgeCard.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\CalendarDay.cs" Link="CalendarDay.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\WeatherData.cs" Link="WeatherData.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\WeatherAnswer.cs" Link="WeatherAnswer.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\DrawPhrases.cs" Link="DrawPhrases.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\EWeLinkApi.cs" Link="EWeLink\EWeLinkApi.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\EWeLinkClient.cs" Link="EWeLink\EWeLinkClient.cs" />

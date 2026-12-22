@@ -430,33 +430,44 @@ public partial class App : Application
         _gallery.Activate();
     }
 
-    /// <summary>Новый виджет — в середину монитора, где сейчас курсор.</summary>
-    public static void AddDesktopWidget(string kind)
+    /// <summary>Новый виджет — в середину монитора, где сейчас курсор. false — не получилось (причина в журнале).</summary>
+    public static bool AddDesktopWidget(string kind)
     {
         MonitorInfo m = Monitors.UnderCursor();
+        int step = Config.DesktopWidgets.Count % 8 * (int)(28 * m.Scale); // добавленные подряд не ложатся точно друг на друга
         var cfg = new DesktopWidgetConfig
         {
             Kind = kind,
-            X = m.Work.Left + m.Work.Width / 2 - (int)(180 * m.Scale),
-            Y = m.Work.Top + m.Work.Height / 2 - (int)(150 * m.Scale),
+            X = m.Work.Left + m.Work.Width / 2 - (int)(180 * m.Scale) + step,
+            Y = m.Work.Top + m.Work.Height / 2 - (int)(250 * m.Scale) + step,
         };
+        if (!ShowDesktopWidget(cfg, fresh: true)) return false;
         Config.DesktopWidgets.Add(cfg);
         Config.Save();
-        ShowDesktopWidget(cfg);
+        return true;
     }
 
-    private static void ShowDesktopWidget(DesktopWidgetConfig cfg)
+    /// <param name="fresh">Только что добавлен — сначала показать поверх окон, чтобы его было видно.</param>
+    private static bool ShowDesktopWidget(DesktopWidgetConfig cfg, bool fresh = false)
     {
+        DesktopWidgetWindow? w = null;
         try
         {
-            var w = new DesktopWidgetWindow(cfg);
+            w = new DesktopWidgetWindow(cfg);
             DesktopWidgets.Add(w);
-            w.PlaceAndShow();
+            w.PlaceAndShow(fresh);
             DesktopWidgetsChanged?.Invoke();
+            return true;
         }
         catch (Exception ex)
         {
             Log.Error(ex);
+            if (w != null)
+            {
+                DesktopWidgets.Remove(w);
+                w.Close();
+            }
+            return false;
         }
     }
 
@@ -509,6 +520,7 @@ public partial class App : Application
     {
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add("Launchpad", null, (_, _) => ToggleLaunchpad());
+        menu.Items.Add("Окно Капсулы", null, (_, _) => CapsulWindow.Open());
         menu.Items.Add("Центр Капсулы", null, (_, _) => ShowSettings("control"));
         // микрофон помощника — выключить/включить из трея
         var mic = new WF.ToolStripMenuItem("Выключить микрофон");

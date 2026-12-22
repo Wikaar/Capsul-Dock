@@ -320,14 +320,15 @@ public sealed class WeatherPanel : LivePanel
             Children.Add(hours);
 
             Children.Add(new Border { Height = 1, Background = Res<Brush>("DividerBrush"), Margin = new Thickness(0, 8, 0, 6) });
-            foreach (DayForecast d in w.Days.Take(6))
+            Children.Add(Text($"Прогноз на {w.Days.Count} дн.", 12, sub: true));
+            foreach (DayForecast d in w.Days)
             {
                 var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
-                string day = d.Date == DateTime.Today ? "Сегодня" : d.Date.ToString("ddd, d MMM", Ru).TrimEnd('.');
-                row.Children.Add(Text(Capitalize(day), 13));
+                row.ToolTip = WikarIsland.Services.WeatherSymbols.Text(d.Symbol);
+                row.Children.Add(Text(WikarIsland.Services.WeatherAnswer.DayName(d.Date, DateTime.Today), 13));
                 var icon = new WeatherIcon { Symbol = d.Symbol, Width = 22, Height = 22 };
                 Grid.SetColumn(icon, 1);
                 row.Children.Add(icon);
