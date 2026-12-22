@@ -134,7 +134,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     }
 
     /// <summary>Половина высоты ролика в пикселях: мозг и облако точек целиком помещаются.</summary>
-    private static double Scale(double w, double h) => Math.Max(0, Math.Min(w / (Aspect * 2.6), h / 2.9));
+    private static double Scale(double w, double h) => Math.Max(0, Math.Min(w / (Aspect * 3.05), h / 3.2));
 
     /// <summary>Громкость голоса Капсулки 0..1. Можно звать не из потока окна.</summary>
     public void SetAudioLevel(float level)

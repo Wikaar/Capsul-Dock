@@ -217,7 +217,7 @@ public sealed class CapsulWindow : Window
         head.Children.Add(caption);
         head.MouseLeftButtonDown += (_, e) =>
         {
-            if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+            if (e.ButtonState == MouseButtonState.Pressed) DragWindow(e.GetPosition(this));
         };
 
         // ---------- боковая панель ----------
@@ -258,6 +258,7 @@ public sealed class CapsulWindow : Window
         _scene.RowDefinitions.Add(new RowDefinition());
         _scene.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Grid.SetRow(coreFoot, 1);
+        Grid.SetRowSpan(coreBox, 2); // подпись лежит поверх нижнего края: облако точек не обрезается
         _scene.Children.Add(coreBox);
         _scene.Children.Add(coreFoot);
 
@@ -331,7 +332,11 @@ public sealed class CapsulWindow : Window
         StateChanged += (_, _) =>
         {
             // развернуть могут Win+↑ и перетаскивание к верхнему краю — полноэкранного режима у окна нет
-            if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
+            if (WindowState == WindowState.Maximized)
+            {
+                _snappedToTop = true;
+                WindowState = WindowState.Normal;
+            }
             else
             {
                 CheckCovered();
@@ -345,6 +350,23 @@ public sealed class CapsulWindow : Window
             e.Handled = true;
             KnowledgeCards.Close();
         };
+    }
+
+    private bool _snappedToTop;
+
+    /// <summary>Перетаскивание за шапку. Отпустили у верхнего края — Windows разворачивает окно, а при возврате
+    /// размера ставит его на старое место; поэтому сами кладём его к верхнему краю под указатель.</summary>
+    private void DragWindow(Point grab)
+    {
+        _snappedToTop = false;
+        DragMove();
+        _ = Dispatcher.BeginInvoke(() =>
+        {
+            if (!_snappedToTop || WindowState != WindowState.Normal) return;
+            Point p = Mouse.GetPosition(this);
+            Left += p.X - grab.X;
+            Top += p.Y;
+        }, DispatcherPriority.Background);
     }
 
     private static Button HeadButton(string glyph, string tip, Action click)

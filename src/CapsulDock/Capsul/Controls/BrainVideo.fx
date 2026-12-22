@@ -15,6 +15,9 @@ float4 main(float2 uv : TEXCOORD) : COLOR
     rgb = lerp(rgb, saturate(float3(lum, lum, lum) * 1.7), Whiten);
     rgb = saturate(rgb * Gain);
     float a = max(rgb.r, max(rgb.g, rgb.b));
-    float k = saturate((a - 0.03) / 0.05);
+    // порог — по исходной яркости: усиление и белое сияние не должны проявлять шум чёрного фона.
+    // К краям кадра картинка сходит на нет, иначе вокруг мозга виден прямоугольник ролика.
+    float2 d = uv * 2 - 1;
+    float k = saturate(max(c.r, max(c.g, c.b)) * 20 - 0.6) * saturate((1 - dot(d, d)) * 6);
     return float4(rgb * k, a * k);
 }
