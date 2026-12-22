@@ -2296,6 +2296,11 @@ public partial class PanelWindow : Window
                 status.Text = "Не понял время — начни с «в 18:30», «через 20 мин», «завтра в 9» или «каждый день в 9:00»";
                 return;
             }
+            if (due <= DateTime.Now)
+            {
+                status.Text = "Это время уже прошло: " + CommandService.FormatDue(due);
+                return;
+            }
             App.Reminders.Add(what.Length > 0 ? char.ToUpper(what[0]) + what[1..] : "Напоминание", due, repeat);
         }
         remBox.KeyDown += (_, a) => { if (a.Key == Key.Enter) AddReminder(); };

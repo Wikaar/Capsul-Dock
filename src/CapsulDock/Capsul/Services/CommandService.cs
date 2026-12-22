@@ -82,6 +82,7 @@ public static class CommandService
         {
             if (!TryParseReminder(m.Groups[1].Value, out DateTime due, out string what, out string repeat))
                 return "Не понял время. Примеры: «напомни в 18:30 …», «напомни через 20 мин …», «напомни завтра в 9 …»";
+            if (due <= DateTime.Now) return "Это время уже прошло: " + FormatDue(due);
             App.Reminders.Add(what.Length > 0 ? Capitalize(what) : "Напоминание", due, repeat);
             App.Pill.ShowNotification(new NotificationItem
             {
