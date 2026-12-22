@@ -216,8 +216,16 @@ public sealed class SpeechService
         long start = _pcm.Written;
         if (VoiceCache.Get(fishId, text) is { } cached && Wav.TryGetPcm(cached, out int offset, out int length))
         {
-            _pcm.Write(cached, offset, length);
-            return start;
+            try
+            {
+                _pcm.Write(cached, offset, length);
+                return start;
+            }
+            catch (AudioOutputException ex)
+            {
+                App.LogError(ex);
+                return null; // фразу сыграет обычный проигрыватель
+            }
         }
 
         bool heard = false;
@@ -227,12 +235,13 @@ public sealed class SpeechService
             await FishAudioTts.StreamAsync(text, (chunk, count) =>
             {
                 if (token.IsCancellationRequested) return;
+                long mark = _pcm.Written;
+                _pcm.Write(chunk, 0, count);
                 if (!heard)
                 {
-                    heard = true;
-                    start = _pcm.Written; // фраза началась тут — пока ждали сеть, предыдущая могла доиграть
+                    heard = true; // только когда звук принят устройством: иначе фраза пропала бы молча
+                    start = mark; // фраза началась тут — пока ждали сеть, предыдущая могла доиграть
                 }
-                _pcm.Write(chunk, 0, count);
                 keep?.Write(chunk, 0, count);
             }, token);
             LastError = null;
@@ -243,6 +252,13 @@ public sealed class SpeechService
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             throw;
+        }
+        catch (AudioOutputException ex)
+        {
+            // Fish Audio ни при чём: не открылось устройство — ту же фразу сыграет обычный проигрыватель
+            LastError = ex.Message;
+            App.LogError(ex);
+            return heard ? start : null;
         }
         catch (Exception ex)
         {
@@ -663,19 +679,27 @@ public sealed class SpeechService
     private static Task SendText(ClientWebSocket ws, string text, CancellationToken ct) =>
         ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
 
-    /// <summary>Проиграть фразу: WAV своего голоса — потоковым плеером, mp3 Edge — MediaPlayer.</summary>
+    /// <summary>Проиграть фразу: WAV своего голоса — потоковым плеером (не открылся — MediaPlayer), mp3 Edge — MediaPlayer.</summary>
     private async Task PlayAsync(byte[] mp3, CancellationToken token)
     {
-        if (Wav.TryGetPcm(mp3, out int offset, out int length))
+        bool wav = Wav.TryGetPcm(mp3, out int offset, out int length);
+        if (wav)
         {
-            _pcm.Write(mp3, offset, length);
-            await _pcm.WaitDrainedAsync(token);
-            return;
+            try
+            {
+                _pcm.Write(mp3, offset, length);
+                await _pcm.WaitDrainedAsync(token);
+                return;
+            }
+            catch (AudioOutputException ex)
+            {
+                App.LogError(ex);
+            }
         }
         string dir = Path.Combine(Path.GetTempPath(), "CapsulDock");
         Directory.CreateDirectory(dir);
         // чередуем два файла: MediaPlayer может ещё держать предыдущий
-        string file = Path.Combine(dir, $"voice{_fileIndex++ % 2}.mp3");
+        string file = Path.Combine(dir, $"voice{_fileIndex++ % 2}.{(wav ? "wav" : "mp3")}");
         await File.WriteAllBytesAsync(file, mp3, token);
 
         var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -692,7 +716,7 @@ public sealed class SpeechService
             using (token.Register(() => done.TrySetResult(false)))
             {
                 // страховка: если MediaEnded не пришёл, отпускаем через длину фразы с запасом
-                Task safety = Task.Delay(TimeSpan.FromSeconds(5 + mp3.Length / 6000.0), CancellationToken.None);
+                Task safety = Task.Delay(TimeSpan.FromSeconds(5 + mp3.Length / (wav ? PcmVoicePlayer.SampleRate * 2.0 : 6000.0)), CancellationToken.None);
                 await Task.WhenAny(done.Task, safety);
             }
         }

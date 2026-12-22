@@ -124,7 +124,7 @@ public sealed class GeminiLiveService : IDisposable
         {
             Volume = (float)Math.Clamp(App.Settings.VoiceVolume, 0.1, 1.0),
         };
-        sp = PcmVoicePlayer.ForDefaultDevice(sp, 24000); // 24 кГц моно → формат устройства вывода
+        sp = PcmVoicePlayer.ForDefaultDevice(sp); // 24 кГц моно → стерео с частотой устройства вывода
         _out = new WasapiOut(AudioClientShareMode.Shared, 100);
         _out.Init(sp);
         _out.Play();

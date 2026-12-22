@@ -102,60 +102,77 @@ public sealed class PcmVoicePlayer : IDisposable
         lock (_lock) ScheduleClose();
     }
 
-    /// <summary>
-    /// Моно-голос → формат устройства вывода по умолчанию (обычно 48 кГц стерео float): пересэмплирование и каналы.
-    /// Общее для этого плеера и Gemini Live.
-    /// </summary>
-    internal static ISampleProvider ForDefaultDevice(ISampleProvider mono, int sourceRate)
+    /// <summary>Моно-голос → стерео с частотой устройства вывода по умолчанию. Общее для этого плеера и Gemini Live.</summary>
+    internal static ISampleProvider ForDefaultDevice(ISampleProvider mono) =>
+        VoiceOutput.ToStereo(mono, DefaultMixFormat()?.SampleRate ?? 48000);
+
+    /// <summary>Формат устройства вывода по умолчанию; null — устройства нет или оно не отвечает.</summary>
+    private static WaveFormat? DefaultMixFormat()
     {
-        int rate = 48000, channels = 2;
         try
         {
             using var enumerator = new MMDeviceEnumerator();
             using MMDevice device = enumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia);
-            WaveFormat mix = device.AudioClient.MixFormat;
-            rate = mix.SampleRate;
-            channels = mix.Channels;
+            return device.AudioClient.MixFormat;
         }
         catch
         {
-            // по умолчанию 48 кГц стерео
+            return null;
         }
-        ISampleProvider sp = mono;
-        if (rate != sourceRate) sp = new WdlResamplingSampleProvider(sp, rate);
-        if (channels == 2) sp = new MonoToStereoSampleProvider(sp);
-        else if (channels > 2)
-        {
-            var multi = new MultiplexingSampleProvider(new[] { sp }, channels);
-            multi.ConnectInputToOutput(0, 0);
-            multi.ConnectInputToOutput(0, 1);
-            sp = multi;
-        }
-        return sp;
     }
 
     private void EnsureOpen()
     {
         if (_out != null) return;
-        _buffer = new BufferedWaveProvider(Format)
+        var buffer = new BufferedWaveProvider(Format)
         {
             BufferDuration = TimeSpan.FromMinutes(3),
             DiscardOnBufferOverflow = true,
             ReadFully = true, // пока сеть не успела — играем тишину, а не останавливаемся
         };
-        _written = 0;
 
         // Neural Core разбирает этот же звук (громкость и полосы частот), пока его окно открыто
-        _meter = new MeterSampleProvider(new AssistantAudioMeter.Tap(_buffer.ToSampleProvider()));
-        _volume = new VolumeSampleProvider(_meter);
-        ISampleProvider sp = ForDefaultDevice(_volume, SampleRate);
+        var meter = new MeterSampleProvider(new AssistantAudioMeter.Tap(buffer.ToSampleProvider()));
+        var volume = new VolumeSampleProvider(meter);
 
-        // 60 мс буфера устройства: голос начинается почти сразу и не заикается
-        _out = new WasapiOut(AudioClientShareMode.Shared, true, 60);
-        _out.Init(sp);
-        _out.Play();
+        WasapiOut? output = null;
+        try
+        {
+            // 60 мс буфера устройства: голос начинается почти сразу и не заикается
+            output = new WasapiOut(AudioClientShareMode.Shared, true, 60);
+            output.Init(ForDefaultDevice(volume));
+            output.PlaybackStopped += OnStopped;
+            output.Play();
+        }
+        catch (Exception ex)
+        {
+            // поля не трогаем: плеер остаётся закрытым, и следующая фраза попробует открыть устройство заново
+            output?.Dispose();
+            WaveFormat? mix = DefaultMixFormat();
+            string format = mix == null ? "устройство не отвечает" : $"{mix.SampleRate} Гц, каналов: {mix.Channels}";
+            throw new AudioOutputException($"Не открылся вывод звука ({format})", ex);
+        }
+        _buffer = buffer;
+        _meter = meter;
+        _volume = volume;
+        _out = output;
+        _written = 0;
         _idleTimer ??= new Timer(_ => CloseIfIdle());
     }
+
+    /// <summary>
+    /// Воспроизведение остановилось само (наушники отключили, сменили формат): отпускаем устройство, иначе следующие
+    /// фразы уходили бы в тишину. Не в потоке воспроизведения: закрытие ждёт его завершения.
+    /// </summary>
+    private void OnStopped(object? sender, StoppedEventArgs e) => Task.Run(() =>
+    {
+        lock (_lock)
+        {
+            if (!ReferenceEquals(sender, _out)) return; // закрыли сами
+            if (e.Exception != null) App.LogError(new InvalidOperationException("Вывод голоса прервался", e.Exception));
+            CloseDevice();
+        }
+    });
 
     private void ScheduleClose() => _idleTimer?.Change(IdleClose, Timeout.InfiniteTimeSpan);
 
