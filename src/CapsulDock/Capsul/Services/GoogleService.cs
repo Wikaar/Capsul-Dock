@@ -50,6 +50,9 @@ public sealed class GoogleService
     private Timer? _refreshTimer;
     private Timer? _alertTimer;
     private int _refreshing;
+    private int _failures;
+    private bool _watching;
+    private readonly SemaphoreSlim _tokenLock = new(1, 1);
 
     public IReadOnlyList<CalendarEvent> Events { get; private set; } = Array.Empty<CalendarEvent>();
     public IReadOnlyList<GoogleTask> Tasks { get; private set; } = Array.Empty<GoogleTask>();
@@ -59,6 +62,15 @@ public sealed class GoogleService
     public bool IsConfigured => App.Settings.GoogleClientId.Length > 0 && App.Settings.GoogleClientSecret.Length > 0;
     public bool IsSignedIn => IsConfigured && App.Settings.GoogleRefresh.Length > 0;
 
+    /// <summary>Вход был, но Google его больше не принимает: пробовать снова бесполезно, нужен новый вход.</summary>
+    /// <remarks>Почта остаётся в настройках, а выход из аккаунта стирает и её, — так причина видна и после перезапуска.</remarks>
+    public bool SignInExpired => IsConfigured && App.Settings.GoogleRefresh.Length == 0 && (_expired || App.Settings.GoogleEmail.Length > 0);
+
+    private bool _expired;
+
+    /// <summary>Вход истёк — позвать пользователя войти заново. Вызывается не из UI-потока, один раз на каждый случай.</summary>
+    public event Action? SignInLost;
+
     public event Action? Changed;
     /// <summary>До события осталось 10 минут (или меньше, если узнали позже). Вызывается не из UI-потока.</summary>
     public event Action<CalendarEvent>? EventSoon;
@@ -66,7 +78,10 @@ public sealed class GoogleService
     public void Start()
     {
         if (!IsSignedIn) return;
-        _refreshTimer ??= new Timer(_ => _ = RefreshAsync(), null, TimeSpan.FromSeconds(8), TimeSpan.FromMinutes(5));
+        WatchConnection();
+        // одноразовый: следующий срок ставит RefreshAsync — через 5 минут, а после неудачи скорее
+        if (_refreshTimer == null)
+            _refreshTimer = new Timer(_ => _ = RefreshAsync(), null, GoogleRules.First, Timeout.InfiniteTimeSpan);
         _alertTimer ??= new Timer(_ => CheckSoon(), null, TimeSpan.FromSeconds(20), TimeSpan.FromSeconds(30));
     }
 
@@ -76,6 +91,44 @@ public sealed class GoogleService
         _refreshTimer = null;
         _alertTimer?.Dispose();
         _alertTimer = null;
+    }
+
+    /// <summary>Появилась сеть или компьютер проснулся — подключаемся сразу, а не ждём очередного срока.</summary>
+    private void WatchConnection()
+    {
+        if (_watching) return;
+        _watching = true;
+        System.Net.NetworkInformation.NetworkChange.NetworkAvailabilityChanged += (_, e) => { if (e.IsAvailable) RetrySoon("появилась сеть"); };
+        System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += (_, _) => { if (_failures > 0) RetrySoon("сеть изменилась"); };
+        Microsoft.Win32.SystemEvents.PowerModeChanged += (_, e) => { if (e.Mode == Microsoft.Win32.PowerModes.Resume) RetrySoon("компьютер проснулся"); };
+    }
+
+    private void RetrySoon(string why)
+    {
+        if (!IsSignedIn) return;
+        if (_failures > 0) CapsulDock.Services.Log.Write($"Google: {why} — подключаюсь снова");
+        Schedule(TimeSpan.FromSeconds(2)); // дать подняться адресу и DNS
+    }
+
+    private void Schedule(TimeSpan delay)
+    {
+        try { _refreshTimer?.Change(delay, Timeout.InfiniteTimeSpan); }
+        catch (ObjectDisposedException) { /* вышли из аккаунта */ }
+    }
+
+    /// <summary>
+    /// Проверить соединение по-настоящему: новый ключ доступа, список календарей, события и задачи. Ответ — для человека.
+    /// </summary>
+    public async Task<string> CheckAsync()
+    {
+        if (!IsConfigured) return "Не настроено: вставьте Client ID и секрет, затем войдите.";
+        if (!IsSignedIn) return SignInExpired ? GoogleRules.Expired : "Не подключено: вход в Google не выполнен.";
+        for (int i = 0; i < 100 && Volatile.Read(ref _refreshing) == 1; i++) await Task.Delay(200); // идёт обычное обновление
+        _access = null; // проверяем и сам вход, а не только ещё живой ключ
+        await RefreshAsync();
+        if (LastError != null) return "Не получилось: " + LastError;
+        return $"Соединение есть, проверено в {LastUpdate:HH:mm:ss}. Событий на неделю: {Events.Count}, задач: {Tasks.Count}." +
+               (CanWrite ? "" : " Записывать в календарь нельзя: нужно войти заново и дать право записи.");
     }
 
     // ---------- вход ----------
@@ -149,9 +202,11 @@ public sealed class GoogleService
             App.Settings.GoogleScopes = j["scope"]?.ToString() ?? "";
             App.Settings.Save();
             LastError = null;
+            _expired = false;
+            _failures = 0;
             Start();
             await RefreshAsync();
-            return null;
+            return LastError == null ? null : "Вход выполнен, но данные не загрузились: " + LastError;
         }
         catch (OperationCanceledException)
         {
@@ -179,6 +234,9 @@ public sealed class GoogleService
         App.Settings.GoogleScopes = "";
         App.Settings.Save();
         _access = null;
+        _expired = false;
+        LastError = null;
+        _failures = 0;
         Events = Array.Empty<CalendarEvent>();
         Tasks = Array.Empty<GoogleTask>();
         Changed?.Invoke();
@@ -204,53 +262,76 @@ public sealed class GoogleService
     {
         using HttpResponseMessage resp = await Http.PostAsync("https://oauth2.googleapis.com/token", new FormUrlEncodedContent(form));
         string body = await resp.Content.ReadAsStringAsync();
-        JsonNode? j = JsonNode.Parse(body);
+        JsonNode? j = GoogleRules.ParseJson(body);
         if (!resp.IsSuccessStatusCode)
         {
             string err = j?["error"]?.ToString() ?? ((int)resp.StatusCode).ToString();
-            if (form["grant_type"] == "refresh_token" && err == "invalid_grant")
+            if (form["grant_type"] == "refresh_token" && GoogleRules.IsExpired(err))
             {
                 // отозвали доступ или истёк (приложение в режиме «Тестирование» — 7 дней)
-                App.Settings.GoogleRefresh = "";
-                App.Settings.Save();
-                throw new InvalidOperationException("Вход в Google истёк — войди заново. Чтобы не повторялось каждую неделю, переведи приложение в Google Cloud в режим «В продакшене» (Publish app).");
+                if (form["refresh_token"] == App.Settings.GoogleRefresh) // за это время могли войти заново — новый вход не трогаем
+                {
+                    App.Settings.GoogleRefresh = "";
+                    App.Settings.Save();
+                    _expired = true;
+                    CapsulDock.Services.Log.Write("Google: вход истёк или отозван (invalid_grant) — нужен новый вход");
+                    SignInLost?.Invoke();
+                }
+                throw new InvalidOperationException(GoogleRules.Expired);
             }
             throw new InvalidOperationException("Google не выдал доступ: " + (j?["error_description"]?.ToString() ?? err));
         }
-        _access = j?["access_token"]?.ToString();
-        _accessUntil = DateTime.UtcNow.AddSeconds(((int?)j?["expires_in"] ?? 3600) - 60);
+        if (j == null) throw new HttpRequestException("Google ответил не по-своему — возможно, сеть просит войти на своей странице");
+        _access = j["access_token"]?.ToString();
+        _accessUntil = DateTime.UtcNow.AddSeconds(((int?)j["expires_in"] ?? 3600) - 60);
         return j;
     }
 
     private async Task<string> AccessAsync()
     {
         if (_access != null && DateTime.UtcNow < _accessUntil) return _access;
-        if (!IsSignedIn) throw new InvalidOperationException("Сначала войди в Google.");
-        await TokenAsync(new Dictionary<string, string>
+        // капсула и виджет спрашивают одновременно — новый ключ берём один раз
+        await _tokenLock.WaitAsync();
+        try
         {
-            ["grant_type"] = "refresh_token",
-            ["refresh_token"] = App.Settings.GoogleRefresh,
-            ["client_id"] = App.Settings.GoogleClientId,
-            ["client_secret"] = App.Settings.GoogleClientSecret,
-        });
-        return _access ?? throw new InvalidOperationException("Google не выдал доступ.");
+            if (_access != null && DateTime.UtcNow < _accessUntil) return _access;
+            if (!IsSignedIn) throw new InvalidOperationException(SignInExpired ? GoogleRules.Expired : "Сначала войдите в Google.");
+            await TokenAsync(new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token",
+                ["refresh_token"] = App.Settings.GoogleRefresh,
+                ["client_id"] = App.Settings.GoogleClientId,
+                ["client_secret"] = App.Settings.GoogleClientSecret,
+            });
+            return _access ?? throw new InvalidOperationException("Google не выдал доступ.");
+        }
+        finally
+        {
+            _tokenLock.Release();
+        }
     }
 
-    private async Task<JsonNode?> SendAsync(HttpMethod method, string url, object? body = null)
+    private async Task<JsonNode?> SendAsync(HttpMethod method, string url, object? body = null, bool retry = true)
     {
         using var req = new HttpRequestMessage(method, url);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await AccessAsync());
         if (body != null) req.Content = JsonContent.Create(body);
         using HttpResponseMessage resp = await Http.SendAsync(req);
         string text = await resp.Content.ReadAsStringAsync();
+        if (resp.StatusCode == HttpStatusCode.Unauthorized && retry)
+        {
+            _access = null; // ключ отозван раньше срока — берём новый и повторяем один раз
+            return await SendAsync(method, url, body, retry: false);
+        }
         if (!resp.IsSuccessStatusCode)
         {
-            string msg = JsonNode.Parse(text.Length > 0 ? text : "{}")?["error"]?["message"]?.ToString() ?? ((int)resp.StatusCode).ToString();
+            string msg = GoogleRules.ParseJson(text)?["error"]?["message"]?.ToString() ?? ((int)resp.StatusCode).ToString();
             if (msg.Contains("has not been used", StringComparison.OrdinalIgnoreCase) || msg.Contains("is disabled", StringComparison.OrdinalIgnoreCase))
                 msg = "В Google Cloud не включён нужный API (Google Calendar API и Google Tasks API — оба).";
             throw new InvalidOperationException(msg);
         }
-        return text.Length > 0 ? JsonNode.Parse(text) : null;
+        if (text.Length == 0) return null;
+        return GoogleRules.ParseJson(text) ?? throw new HttpRequestException("Google ответил не по-своему — возможно, сеть просит войти на своей странице");
     }
 
     // ---------- календарь и задачи: чтение ----------
@@ -264,15 +345,19 @@ public sealed class GoogleService
             Tasks = await LoadTasksAsync();
             LastError = null;
             LastUpdate = DateTime.Now;
+            if (_failures > 0) CapsulDock.Services.Log.Write($"Google: снова на связи (неудачных попыток: {_failures})");
+            _failures = 0;
         }
         catch (Exception ex)
         {
-            LastError = ex.Message;
-            if (ex is not InvalidOperationException) App.LogError(ex);
+            LastError = ex is HttpRequestException or TaskCanceledException ? GoogleRules.NoNetwork : ex.Message;
+            _failures++;
+            if (_failures == 1) App.LogError(new InvalidOperationException("Google не ответил", ex)); // остальные попытки не засоряют журнал
         }
         finally
         {
             Interlocked.Exchange(ref _refreshing, 0);
+            Schedule(GoogleRules.RetryDelay(_failures));
         }
         Changed?.Invoke();
     }
@@ -457,6 +542,22 @@ public sealed class GoogleService
         await SendAsync(HttpMethod.Patch, $"https://tasks.googleapis.com/tasks/v1/lists/{Uri.EscapeDataString(task.ListId)}/tasks/{Uri.EscapeDataString(task.Id)}",
             new Dictionary<string, object> { ["status"] = "completed" });
         Tasks = Tasks.Where(t => t.Id != task.Id).ToList();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Напоминание изменили — поправить созданную для него задачу.</summary>
+    public async Task UpdateTaskAsync(string id, string title, DateTime due, string notes)
+    {
+        await SendAsync(HttpMethod.Patch, "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks/" + Uri.EscapeDataString(id),
+            new Dictionary<string, object> { ["title"] = title, ["notes"] = notes, ["due"] = due.Date.ToString("yyyy-MM-dd") + "T00:00:00.000Z" });
+        await RefreshAsync();
+    }
+
+    /// <summary>Напоминание удалили — убрать созданную для него задачу.</summary>
+    public async Task DeleteTaskAsync(string id)
+    {
+        await SendAsync(HttpMethod.Delete, "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks/" + Uri.EscapeDataString(id));
+        Tasks = Tasks.Where(t => t.Id != id).ToList();
         Changed?.Invoke();
     }
 

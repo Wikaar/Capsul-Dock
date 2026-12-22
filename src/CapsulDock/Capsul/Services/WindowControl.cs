@@ -180,11 +180,18 @@ public static class WindowControl
         return names.Count == 0 ? "На панели задач ничего не открыто, сэр." : "Открыто: " + string.Join(", ", names) + ".";
     }
 
-    public static void MinimizeForeground()
+    /// <summary>Хоть одно из окон ещё на экране (скрытое в трей — уже нет).</summary>
+    public static bool AnyVisible(IEnumerable<OpenWindow> windows) => windows.Any(w => IsWindow(w.Handle) && IsWindowVisible(w.Handle));
+
+    public static bool IsMinimized(OpenWindow w) => IsIconic(w.Handle);
+
+    /// <summary>Свернуть активное окно. false — активно наше окно, рабочий стол или ничего.</summary>
+    public static bool MinimizeForeground()
     {
         IntPtr fg = GetForegroundWindow();
-        if (fg == IntPtr.Zero || NativeMethods.ForegroundIsOurs() || ShellClasses.Contains(ClassName(fg))) return;
+        if (fg == IntPtr.Zero || NativeMethods.ForegroundIsOurs() || ShellClasses.Contains(ClassName(fg))) return false;
         ShowWindow(fg, SW_MINIMIZE);
+        return IsIconic(fg);
     }
 
     private static (string name, string product) Describe(int pid)

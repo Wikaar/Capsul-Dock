@@ -98,7 +98,7 @@ public sealed partial class AssistantService
             });
         if (tools)
         {
-            JsonArray list = ToClaudeTools(Tools());
+            JsonArray list = ToClaudeTools(ToolDeclarations());
             if (list.Count > 0 && list[^1] is JsonObject last) last["cache_control"] = new JsonObject { ["type"] = "ephemeral" };
             body["tools"] = list;
         }

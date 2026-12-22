@@ -15,10 +15,15 @@ public static class CommandService
     public static readonly (string example, string description)[] Examples =
     {
         ("таймер 10 мин чай", "таймер с подписью"),
+        ("сколько на таймере", "сколько осталось"),
+        ("отмени таймер", "ещё: пауза, продолжи таймер"),
         ("помидор", "Pomodoro: 25 мин работы, 5 отдыха"),
         ("напомни в 18:30 позвонить маме", "напоминание на время"),
         ("напомни через 20 мин выключить духовку", "напоминание через…"),
         ("напомни каждый день в 9:00 таблетки", "повторяющееся"),
+        ("мои напоминания", "список с номерами"),
+        ("перенеси напоминание 1 на завтра в 9", "изменить время или текст"),
+        ("удали напоминание 1", "по номеру или словам"),
         ("выключи через 1 ч", "таймер выключения ПК"),
         ("скрин / скрин весь", "скриншот области или экрана"),
         ("заметка купить молоко", "новая заметка"),
@@ -37,6 +42,17 @@ public static class CommandService
         if (text.Length == 0) return null;
         string lower = text.ToLowerInvariant();
         Match m;
+
+        // --- таймер и напоминания: проверить, отменить, изменить (ответ остаётся в строке) ---
+        if (CustomCommands.GroupEnabled("timers"))
+        {
+            string said = RuNumbers.Digitize(lower);
+            if (TimerVoice.Parse(said) is { } timer) return AssistantService.TimerDo(timer);
+            if (ReminderRules.Parse(said) is { } reminders)
+                return reminders.Action == ReminderAction.RemoveAll
+                    ? "Удалить все сразу можно голосом: Капсулка переспросит. Здесь — по одному: «удали напоминание 1»"
+                    : AssistantService.ReminderDo(reminders);
+        }
 
         // --- таймеры ---
         if ((m = Regex.Match(lower, @"^(таймер|timer)\s+(.+)$")).Success)
@@ -197,111 +213,13 @@ public static class CommandService
         return s.Length == 0 ? s : char.ToUpper(s[0]) + s[1..];
     }
 
-    // ---------- разбор времени ----------
+    // ---------- разбор времени (сама логика — в TimeParse) ----------
 
-    private const string UnitPattern = @"(секунд\w*|сек|с|s|минут\w*|мин|м|m|час\w*|ч|h)";
+    public static bool TryParseDuration(string input, out TimeSpan duration, out string rest) =>
+        TimeParse.TryParseDuration(input, out duration, out rest);
 
-    /// <summary>«10», «10 мин», «1,5 часа», «полчаса», «час», «1:30» (мин:сек). Остаток строки — подпись.</summary>
-    public static bool TryParseDuration(string input, out TimeSpan duration, out string rest)
-    {
-        string s = input.Trim().ToLowerInvariant();
-        duration = TimeSpan.Zero;
-        rest = "";
-        Match m;
-        if ((m = Regex.Match(s, @"^полчаса\b\s*(.*)$")).Success)
-        {
-            duration = TimeSpan.FromMinutes(30);
-            rest = m.Groups[1].Value;
-            return true;
-        }
-        if ((m = Regex.Match(s, @"^час\b\s*(.*)$")).Success)
-        {
-            duration = TimeSpan.FromHours(1);
-            rest = m.Groups[1].Value;
-            return true;
-        }
-        if ((m = Regex.Match(s, @"^(\d{1,3}):(\d{2})\b\s*(.*)$")).Success)
-        {
-            duration = TimeSpan.FromMinutes(int.Parse(m.Groups[1].Value)) + TimeSpan.FromSeconds(int.Parse(m.Groups[2].Value));
-            rest = m.Groups[3].Value;
-            return duration > TimeSpan.Zero;
-        }
-        // одна или несколько пар «число единица»: «1 ч 30 мин»
-        var total = TimeSpan.Zero;
-        int pos = 0;
-        var pair = new Regex(@"\G\s*(\d+(?:[.,]\d+)?)\s*" + UnitPattern + @"?(?=\s|$)");
-        while ((m = pair.Match(s, pos)).Success && m.Length > 0)
-        {
-            double n = double.Parse(m.Groups[1].Value.Replace(',', '.'), CultureInfo.InvariantCulture);
-            string unit = m.Groups[2].Value;
-            total += unit.StartsWith('с') || unit == "s" ? TimeSpan.FromSeconds(n)
-                : unit.StartsWith('ч') || unit == "h" ? TimeSpan.FromHours(n)
-                : TimeSpan.FromMinutes(n); // без единицы — минуты
-            pos = m.Index + m.Length;
-        }
-        if (total <= TimeSpan.Zero) return false;
-        duration = total;
-        rest = s[pos..].Trim();
-        return true;
-    }
+    public static bool TryParseReminder(string input, out DateTime due, out string text, out string repeat) =>
+        TimeParse.TryParseReminder(input, DateTime.Now, out due, out text, out repeat);
 
-    /// <summary>«в 18:30 …», «через 20 мин …», «завтра в 9 …», «каждый день в 9:00 …», «по будням в 8 …».</summary>
-    public static bool TryParseReminder(string input, out DateTime due, out string text, out string repeat)
-    {
-        string s = input.Trim();
-        due = default;
-        text = "";
-        repeat = "none";
-        Match m;
-
-        if ((m = Regex.Match(s, @"^(каждый день|ежедневно|по будням|каждую неделю|еженедельно)\s+", RegexOptions.IgnoreCase)).Success)
-        {
-            string r = m.Groups[1].Value.ToLowerInvariant();
-            repeat = r.Contains("будн") ? "weekdays" : r.Contains("недел") ? "weekly" : "daily";
-            s = s[m.Length..];
-        }
-
-        if ((m = Regex.Match(s, @"^через\s+(.+)$", RegexOptions.IgnoreCase)).Success)
-        {
-            if (!TryParseDuration(m.Groups[1].Value, out TimeSpan d, out _)) return false;
-            // текст берём из исходной строки (с регистром), отрезав часть со временем
-            string original = m.Groups[1].Value;
-            TryParseDuration(original, out _, out string restLower);
-            text = original.Length >= restLower.Length ? original[^restLower.Length..].Trim() : restLower;
-            due = DateTime.Now + d;
-            return true;
-        }
-
-        DateTime day = DateTime.Today;
-        bool explicitDay = false;
-        if ((m = Regex.Match(s, @"^(сегодня|завтра|послезавтра)\s+", RegexOptions.IgnoreCase)).Success)
-        {
-            string w = m.Groups[1].Value.ToLowerInvariant();
-            day = w == "завтра" ? day.AddDays(1) : w == "послезавтра" ? day.AddDays(2) : day;
-            explicitDay = true;
-            s = s[m.Length..];
-        }
-
-        if ((m = Regex.Match(s, @"^(?:в\s+)?(\d{1,2})(?:[:.](\d{2}))?(?:\s*(?:ч|часов|часа|час))?(?=\s|$)\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline)).Success)
-        {
-            int h = int.Parse(m.Groups[1].Value);
-            int min = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 0;
-            if (h > 23 || min > 59) return false;
-            due = day.AddHours(h).AddMinutes(min);
-            if (!explicitDay && due <= DateTime.Now) due = due.AddDays(1);
-            if (repeat == "weekdays")
-                while (due.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) due = due.AddDays(1);
-            text = m.Groups[3].Value.Trim();
-            return true;
-        }
-        return false;
-    }
-
-    public static string FormatDue(DateTime due)
-    {
-        string time = due.ToString("HH:mm");
-        if (due.Date == DateTime.Today) return $"сегодня в {time}";
-        if (due.Date == DateTime.Today.AddDays(1)) return $"завтра в {time}";
-        return due.ToString("d MMMM в HH:mm", new CultureInfo("ru-RU"));
-    }
+    public static string FormatDue(DateTime due) => TimeParse.FormatDue(due, DateTime.Now);
 }

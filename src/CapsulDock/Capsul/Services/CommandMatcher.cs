@@ -14,7 +14,8 @@ public sealed class UserCommand
     public string Name { get; set; } = "";
     /// <summary>Фразы-триггеры. «*» в конце — дальше любые слова, они подставляются вместо {текст}.</summary>
     public List<string> Phrases { get; set; } = new();
-    /// <summary>phrase — сказать помощнику другие фразы (по строке), open — открыть программу/файл/папку, url — сайт,
+    /// <summary>phrase — сказать помощнику другие фразы (по строке), open — открыть программу/файл/папку, app — запустить программу по названию,
+    /// close — закрыть её (оба проверяют результат), url — сайт,
     /// powershell — выполнить команду, say — только ответить.</summary>
     public string Action { get; set; } = "phrase";
     public string Value { get; set; } = "";

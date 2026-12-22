@@ -256,6 +256,13 @@ public sealed partial class AssistantService
             return custom;
         }
 
+        // таймер и напоминания: проверить, отменить, изменить — до плагинов и музыки («выключи таймер», «поставь таймер на паузу» — не им)
+        if (CustomCommands.GroupEnabled("timers") && TimerReminderCommand(text) is { } timers)
+        {
+            App.LogVoice($"  таймеры и напоминания → «{timers.Text}»");
+            return timers;
+        }
+
         // команды DLL-плагинов
         if (await CapsulDock.Services.PluginHost.TryHandleAsync(text) is { } plugin)
         {
@@ -480,16 +487,16 @@ public sealed partial class AssistantService
         {
             if (!CommandService.TryParseDuration(UnitsToShort(m.Groups[1].Value), out TimeSpan d, out string rest))
                 return new AssistantReply("Не расслышал время для таймера.");
-            App.FocusTimer.Start(d, rest.Length > 0 ? char.ToUpper(rest[0]) + rest[1..] : "");
-            return new AssistantReply($"Таймер на {Human(d)}.", Silent: true);
+            return new AssistantReply(ForVoice(TimerStart(d, rest)), Silent: true);
         }
         if ((m = Regex.Match(t, @"^напомни\w*\s+(.+)$")).Success)
         {
             string when = UnitsToShort(Regex.Replace(m.Groups[1].Value, @"\bв (\d{1,2}) (\d{2})\b", "в $1:$2"));
             if (!CommandService.TryParseReminder(when, out DateTime due, out string what, out string repeat))
                 return new AssistantReply("Не понял, когда напомнить. Скажите, например: напомни через двадцать минут проверить духовку.");
-            App.Reminders.Add(what.Length > 0 ? char.ToUpper(what[0]) + what[1..] : "Напоминание", due, repeat);
-            return new AssistantReply($"Напомню {CommandService.FormatDue(due)}.", Silent: true);
+            if (due <= DateTime.Now) return new AssistantReply($"Это время уже прошло, сэр: {CommandService.FormatDue(due)}.");
+            Reminder added = App.Reminders.Add(what.Length > 0 ? ReminderRules.Capitalize(what) : "Напоминание", due, repeat);
+            return new AssistantReply(ForVoice(Saved($"Напомню {CommandService.FormatDue(added.Due)}" + (added.Repeat != "none" ? $", {added.RepeatName}." : "."))), Silent: true);
         }
         // долгая память: «запомни, что …», «забудь, что …», «что ты обо мне помнишь»
         if (LongMemory.Enabled)
@@ -573,8 +580,7 @@ public sealed partial class AssistantService
         }
         if (Regex.IsMatch(t, @"^(отмени выключение|не выключай|отмена выключения)$"))
         {
-            App.PowerTimer.Cancel();
-            return new AssistantReply("Выключение отменено.", Silent: true);
+            return new AssistantReply(ForVoice(PowerCancel()), Silent: true);
         }
 
         // --- поиск и сайты ---
@@ -1078,7 +1084,7 @@ public sealed partial class AssistantService
         catch (Exception ex)
         {
             App.LogError(new InvalidOperationException("Календарь не прочитался", ex));
-            return "Не получилось прочитать календарь, сэр: " + ex.Message;
+            return "Не получилось прочитать календарь, сэр: " + (ex is HttpRequestException or TaskCanceledException ? GoogleRules.NoNetwork : ex.Message);
         }
     }
 
@@ -1297,8 +1303,28 @@ public sealed partial class AssistantService
     }
 
     /// <summary>Инструменты, которые ждут результата: музыка и запуск программы (ждём окно, чтобы следующий шаг его нашёл).</summary>
-    private async Task<string> RunToolAsync(string name, JsonObject args) => name switch
+    private async Task<string> RunToolAsync(string name, JsonObject args)
     {
+        try
+        {
+            return ToolOutcomes.Normalize(await RunToolCoreAsync(name, args));
+        }
+        catch (Exception ex)
+        {
+            App.LogError(new InvalidOperationException($"Инструмент {name} не выполнился", ex));
+            return ToolOutcomes.FromException(ex);
+        }
+    }
+
+    private async Task<string> RunToolCoreAsync(string name, JsonObject args) => name switch
+    {
+        "close_app" => await CloseAppToolAsync(Arg(args, "name"), Arg(args, "force").Equals("true", StringComparison.OrdinalIgnoreCase)),
+        "window" => await WindowToolAsync(args),
+        "media" => await MediaToolAsync(Arg(args, "action")),
+        "screenshot" => await ScreenshotToolAsync(Arg(args, "full").Equals("true", StringComparison.OrdinalIgnoreCase)),
+        "tasks" => await TasksToolAsync(),
+        "timer" => TimerTool(args),
+        "reminder" => ReminderTool(args),
         "play_music" => await PlayMusicToolAsync(args),
         "open_app" => await OpenAppToolAsync(args["name"]?.ToString() ?? ""),
         "find_files" => await FindFilesToolAsync(args),
@@ -1335,7 +1361,7 @@ public sealed partial class AssistantService
         return await VideoControl.ToolAsync(action, query, number, where);
     }
 
-    private static async Task<string> OpenAppToolAsync(string name)
+    internal static async Task<string> OpenAppToolAsync(string name)
     {
         AppEntry? e = AppIndex.FindConfident(name);
         if (e == null)
@@ -1347,7 +1373,7 @@ public sealed partial class AssistantService
                 return $"Запускаю {folder} из папки {Path.GetDirectoryName(exe)}";
             }
             (AppEntry? guess, double score) = AppIndex.Find(name);
-            if (guess == null || score < 0.55) return $"Не найдено: {name}. Можно поискать папку через find_files с kind=folder.";
+            if (guess == null || score < 0.55) return $"{ToolOutcomes.Failed}«{name}» не найдено. Можно поискать папку через find_files с kind=folder.";
             e = guess;
         }
         List<string> variants = NameVariants(e.Name);
@@ -1403,7 +1429,14 @@ public sealed partial class AssistantService
     // ---------- для Gemini Live ----------
 
     /// <summary>Те же инструменты, что у ИИ-разговора (формат OpenAI) — GeminiLiveService переводит их в свой.</summary>
-    public static JsonArray ToolDeclarations() => Tools();
+    public static JsonArray ToolDeclarations()
+    {
+        JsonArray tools = Tools();
+        foreach (JsonNode? tool in tools) // чего ждать в ответ — чтобы мозг точнее сообщал результат (Groq обходится общим правилом)
+            if (tool?["function"] is JsonObject fn)
+                fn["description"] = fn["description"] + ToolOutcomes.Describe(fn["name"]?.ToString() ?? "");
+        return tools;
+    }
 
     public static string LiveSystemPrompt() =>
         // живой разговор строит подсказку заранее, до первой фразы — правила берём последние, а не под прошлую команду
@@ -1434,18 +1467,18 @@ public sealed partial class AssistantService
             if (_pending == null || DateTime.Now > _pendingUntil) return "Нечего подтверждать";
             Func<string> action = _pending;
             _pending = null;
-            string done = action();
-            return done.Length > 0 ? done : "Выполнено";
+            try
+            {
+                string done = action();
+                return done.Length > 0 ? ToolOutcomes.Normalize(done) : "Выполнено";
+            }
+            catch (Exception ex)
+            {
+                App.LogError(ex);
+                return ToolOutcomes.FromException(ex);
+            }
         }
-        try
-        {
-            return await RunToolAsync(name, args);
-        }
-        catch (Exception ex)
-        {
-            App.LogError(ex);
-            return "Ошибка: " + ex.Message;
-        }
+        return await RunToolAsync(name, args);
     }
 
     /// <summary>Подсказка с выбранным обращением вместо «сэр», плюс имя и пол пользователя.</summary>
@@ -1469,6 +1502,7 @@ public sealed partial class AssistantService
             "если он вернул «НЕ получилось» — так и скажи, никогда не утверждай, что музыка играет. " +
             "Интернет-радио (станция по названию или жанру, следующая станция, выключить, в избранное) — только radio; " +
             "название станции передавай как услышал («Европа Плюс», «Шансон», «джаз»). " +
+            ToolOutcomes.PromptRule +
             "Никогда не говори, что что-то запущено, открыто или включено, если ты не вызвал для этого инструмент и он не подтвердил успех. " +
             "Что открыто на компьютере — list_windows. " +
             "Игры Battle.net (World of Warcraft, Diablo, Overwatch, Hearthstone) open_app запускает сразу, без кнопки «Играть». " +
@@ -1486,7 +1520,7 @@ public sealed partial class AssistantService
             "для поиска — app_keys ctrl+f (или клик по полю поиска), app_type с текстом и enter. Музыку на паузу и следующий трек — media-команды. " +
             "Выключение и перезагрузку без задержки делай только через инструмент power — он сам спросит подтверждение. " +
             "Следить за изменением (новый релиз репозитория GitHub, цена игры в Steam, страница сайта) — monitor; задания по расписанию " +
-            "(«каждую пятницу в пять расскажи новости», «завтра в 9 скажи погоду») — schedule; простое напоминание — reminder. " +
+            "(«каждую пятницу в пять расскажи новости», «завтра в 9 скажи погоду») — schedule; обычные напоминания (создать, показать, изменить, удалить) — reminder. " +
             "На «кто такой», «что такое», «расскажи про …» вызывай show_card и прочитай его текст как есть, 2–3 предложения, своими словами не дополняй; " +
             "уточнение по той же теме («а когда он умер?») — ответь сам и передай ответ в show_card с follow_up=true и answer. " +
             LongMemory.PromptBlock() + " " +
@@ -1643,10 +1677,22 @@ public sealed partial class AssistantService
                 {
                     ["feature"] = Enum("Что", "dnd"), ["on"] = Bool("Включить?"),
                 }, "feature", "on"),
-            Fn("timer", "Таймер обратного отсчёта в капсуле.",
-                new JsonObject { ["minutes"] = Num("Минут"), ["label"] = Str("Подпись") }, "minutes"),
-            Fn("reminder", "Напоминание.",
-                new JsonObject { ["text"] = Str("О чём напомнить"), ["at"] = Str("Время ЧЧ:ММ сегодня/завтра"), ["in_minutes"] = Num("Или через сколько минут") }, "text"),
+            Fn("timer", "Таймер обратного отсчёта (один). status — идёт ли и сколько осталось, cancel — отменить, add — добавить минуты.",
+                new JsonObject
+                {
+                    ["action"] = Enum("Действие", "start", "status", "cancel", "pause", "resume", "add", "pomodoro"),
+                    ["minutes"] = Num("Минут: для start и add"), ["label"] = Str("Подпись"),
+                }, "action"),
+            Fn("reminder", "Обычные напоминания: создать, показать список, изменить, удалить. Для edit передавай только то, что меняется.",
+                new JsonObject
+                {
+                    ["action"] = Enum("Действие", "add", "list", "edit", "remove", "remove_all"),
+                    ["text"] = Str("О чём напомнить; для edit — новый текст"),
+                    ["which"] = Str("Для edit и remove: номер из list, слова из текста или ЧЧ:ММ"),
+                    ["at"] = Str("Время ЧЧ:ММ"), ["date"] = Str("ГГГГ-ММ-ДД, today или tomorrow (пусто — ближайшее такое время)"),
+                    ["in_minutes"] = Num("Или через сколько минут"),
+                    ["repeat"] = Enum("Повтор", "none", "daily", "weekdays", "weekly"),
+                }, "action"),
             Fn("screenshot", "Скриншот.", new JsonObject { ["full"] = Bool("Весь экран (иначе выделить область)") }),
             Fn("note", "Сохранить заметку («запиши», «заметка»). Факты о пользователе («запомни, что я …») — не сюда, а в remember.",
                 new JsonObject { ["text"] = Str("Текст") }, "text"),
@@ -1682,7 +1728,7 @@ public sealed partial class AssistantService
                 new JsonObject { ["what"] = Str("Что забыть — ключевые слова") }, "what"),
             Fn("recall", "Долгая память: что ты помнишь о пользователе («что ты обо мне помнишь»).", new JsonObject()),
             Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя. sleep — только когда пользователь прямо говорит о компьютере или ПК («усыпи компьютер», «спящий режим»); «засыпай», «спи», «усни», «иди спать» относятся к тебе, а не к компьютеру: power не вызывай (в живом разговоре — end_conversation).",
-                new JsonObject { ["action"] = Enum("Действие", "shutdown", "restart", "sleep", "lock", "cancel"), ["delay_minutes"] = Num("Через сколько минут") }, "action"),
+                new JsonObject { ["action"] = Enum("Действие", "shutdown", "restart", "sleep", "lock", "cancel", "status"), ["delay_minutes"] = Num("Через сколько минут") }, "action"),
             Fn("system_info", "Загрузка и температура процессора, видеокарты, память.", new JsonObject()),
             Fn("weather", "Текущая погода в городе пользователя.", new JsonObject()),
             Fn("device_battery", "Заряд беспроводных наушников, мыши и других устройств.", new JsonObject()),
@@ -1771,23 +1817,6 @@ public sealed partial class AssistantService
                     ? "Режим беседы включён: отвечай развёрнуто, до 6–8 предложений, пока не попросят короче"
                     : "Режим беседы выключен: снова одно-два предложения";
             }
-            case "open_app":
-            {
-                AppEntry? e = AppIndex.FindConfident(S("name"));
-                if (e == null)
-                {
-                    if (GameFolders.FindProgram(S("name")) is (string folder, string exe))
-                    {
-                        ShellHelper.Open(exe);
-                        return $"Запускаю {folder}";
-                    }
-                    (AppEntry? guess, double score) = AppIndex.Find(S("name"));
-                    if (guess == null || score < 0.55) return $"Не найдено: {S("name")}";
-                    e = guess;
-                }
-                e.Launch();
-                return $"Запущено: {e.Name}";
-            }
             case "list_windows":
                 return WindowControl.Describe();
             case "app_click":
@@ -1798,13 +1827,6 @@ public sealed partial class AssistantService
                 return AppAutomation.Keys(S("app"), S("keys"));
             case "app_type":
                 return AppAutomation.Type(S("app"), S("text"), B("enter"));
-            case "close_app":
-            {
-                List<OpenWindow> found = WindowControl.Find(NameVariants(S("name")), out string shown);
-                if (found.Count == 0) return $"Не открыто: {S("name")}";
-                WindowControl.Close(found, B("force"));
-                return $"Закрыто: {shown}";
-            }
             case "system_tool":
             {
                 if (S("action") == "list") return "Умею открыть: " + SystemCatalog.Describe();
@@ -1846,22 +1868,6 @@ public sealed partial class AssistantService
                 ProcessCleanup.Plan? plan = ProcessCleanup.CloseAllExceptPlan(ProcessCleanup.SplitNames(S("keep")), B("include_games"), out string nothing);
                 return PlanForAi(plan, nothing);
             }
-            case "window":
-            {
-                string action = S("action");
-                if (action == "minimize_all") return $"Свёрнуто окон: {WindowControl.MinimizeAll()}";
-                if (action == "restore_all") return $"Возвращено окон: {WindowControl.RestoreAll()}";
-                if (S("name").Length == 0)
-                {
-                    if (action == "minimize") WindowControl.MinimizeForeground();
-                    return "Готово";
-                }
-                List<OpenWindow> found = WindowControl.Find(NameVariants(S("name")), out string shown);
-                if (found.Count == 0) return $"Не открыто: {S("name")}";
-                if (action == "restore") WindowControl.Restore(found);
-                else WindowControl.Minimize(found);
-                return $"Готово: {shown}";
-            }
             case "open_url":
                 string url = S("url");
                 // ms-settings:, steam://, mailto: и т. п. — открываем как есть, https:// только для обычных адресов
@@ -1873,27 +1879,20 @@ public sealed partial class AssistantService
                     App.LogVoice($"  open_url: отказано — {url[..Math.Min(url.Length, 120)]}");
                     return "НЕ получилось: такой адрес открывать нельзя (это файл, сетевая папка или небезопасная ссылка). Открыть можно сайт или ссылку приложения.";
                 }
-                AppIndex.OpenUri(url);
-                return "Открыто";
+                return AppIndex.OpenUri(url) is { } openError ? ToolOutcomes.Failed + openError : "Передано браузеру, страницу не проверял";
             case "web_search":
-                AppIndex.OpenUri(S("site") == "youtube"
+                if (S("query").Trim().Length == 0) return ToolOutcomes.Failed + "не указано, что искать.";
+                return AppIndex.OpenUri(S("site") == "youtube"
                     ? "https://www.youtube.com/results?search_query=" + Uri.EscapeDataString(S("query"))
-                    : "https://www.google.com/search?q=" + Uri.EscapeDataString(S("query")));
-                return "Поиск открыт";
+                    : "https://www.google.com/search?q=" + Uri.EscapeDataString(S("query"))) is { } searchError
+                    ? ToolOutcomes.Failed + searchError
+                    : "Поиск открыт в браузере; что нашлось, ты не видишь";
             case "set_volume":
                 if (N("percent") is double p) App.Audio.Volume = (float)Math.Clamp(p / 100, 0, 1);
                 else if (N("change") is double c) App.Audio.Step((float)(c / 100));
+                else return ToolOutcomes.Failed + "не указано, какую громкость сделать (percent или change).";
                 App.Panel.RefreshSound();
                 return $"Громкость {Math.Round(App.Audio.Volume * 100)}%";
-            case "media":
-                switch (S("action"))
-                {
-                    case "next": App.Media.Next(); break;
-                    case "previous": App.Media.Previous(); break;
-                    case "pause": if (App.Media.Current?.IsPlaying == true) App.Media.PlayPause(); break;
-                    default: if (App.Media.Current?.IsPlaying != true) App.Media.PlayPause(); break;
-                }
-                return "Готово";
             case "toggle":
             {
                 bool on = B("on");
@@ -1902,27 +1901,8 @@ public sealed partial class AssistantService
                     case "dnd": App.SetDnd(on); break;
                     default: return "Такой функции нет";
                 }
-                return on ? "Включено" : "Выключено";
+                return App.Settings.DndManual ? "Режим «не беспокоить» включён" : "Режим «не беспокоить» выключен";
             }
-            case "timer":
-                App.FocusTimer.Start(TimeSpan.FromMinutes(Math.Clamp(N("minutes") ?? 5, 0.1, 24 * 60)), S("label"));
-                return "Таймер запущен";
-            case "reminder":
-            {
-                DateTime due;
-                if (N("in_minutes") is double mins) due = DateTime.Now.AddMinutes(mins);
-                else if (TimeSpan.TryParse(S("at"), out TimeSpan at))
-                {
-                    due = DateTime.Today + at;
-                    if (due <= DateTime.Now) due = due.AddDays(1);
-                }
-                else return "Не указано время";
-                App.Reminders.Add(S("text"), due, "none");
-                return "Напомню " + CommandService.FormatDue(due);
-            }
-            case "screenshot":
-                App.Panel.Screenshot(full: B("full"));
-                return "Готово";
             case "schedule":
                 return S("action") switch
                 {
@@ -1938,6 +1918,7 @@ public sealed partial class AssistantService
                 return LongMemory.Recall();
             case "note":
             {
+                if (S("text").Trim().Length == 0) return ToolOutcomes.Failed + "пустой текст заметки.";
                 Note note = App.Notes.Create();
                 note.Text = S("text");
                 note.Updated = DateTime.Now;
@@ -1950,9 +1931,9 @@ public sealed partial class AssistantService
                 double delay = N("delay_minutes") ?? 0;
                 if (action == "cancel")
                 {
-                    App.PowerTimer.Cancel();
-                    return "Таймер выключения отменён";
+                    return PowerCancel();
                 }
+                if (action == "status") return PowerStatus();
                 if (action == "lock")
                 {
                     LockWorkStation();
@@ -1962,7 +1943,7 @@ public sealed partial class AssistantService
                 if (delay > 0)
                 {
                     App.PowerTimer.StartIn(TimeSpan.FromMinutes(delay), a);
-                    return $"{PowerTimerService.ActionName(a)} через {delay:0} мин";
+                    return PowerStatus();
                 }
                 if (a == PowerAction.Sleep)
                 {
@@ -1983,16 +1964,11 @@ public sealed partial class AssistantService
                 return WeatherText();
             case "device_battery":
                 return BatteryText("");
-            case "tasks":
-                return App.Google.IsSignedIn
-                    ? (App.Google.Tasks.Count == 0 ? "Задач нет" : string.Join("; ", App.Google.Tasks.Take(15).Select(x => x.Title + (x.Due is DateTime dd ? $" (срок {dd:dd.MM})" : ""))))
-                    : "Google Задачи не подключены";
-
             case "now_playing":
                 MediaInfo? mi = App.Media.Current;
                 return mi == null ? "Ничего не играет" : $"{mi.Title} — {mi.Artist} ({(mi.IsPlaying ? "играет" : "пауза")})";
         }
-        return "Нет такого инструмента";
+        return $"Нет такого инструмента: {name}";
     }
 
     private bool _askedConfirmation;
@@ -2076,7 +2052,7 @@ public sealed partial class AssistantService
                     catch (Exception ex)
                     {
                         App.LogError(ex);
-                        result = "Ошибка: " + ex.Message;
+                        result = ToolOutcomes.FromException(ex);
                     }
                     App.LogVoice($"  ИИ → {fn}({args.ToJsonString()}) = {result[..Math.Min(result.Length, 400)]}");
                     messages.Add(new JsonObject { ["role"] = "tool", ["tool_call_id"] = id, ["content"] = result });

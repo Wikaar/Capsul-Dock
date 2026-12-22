@@ -32,6 +32,12 @@ public sealed class EWeLinkSettings
     public string SessionProtected { get; set; } = "";
     /// <summary>Мозг помощника (Gemini Live, Groq, Claude, ChatGPT) может включать и выключать устройства.</summary>
     public bool BrainControl { get; set; } = true;
+    /// <summary>Отдельные команды каждого устройства и карточка о новом устройстве.</summary>
+    public bool DeviceCommands { get; set; } = true;
+    /// <summary>После переключения перечитать состояние из eWeLink и ответить тем, что получилось на самом деле.</summary>
+    public bool VerifyAnswer { get; set; } = true;
+    /// <summary>Уже виденные устройства (id) — чтобы заметить новые. null — список ещё ни разу не читали.</summary>
+    public List<string>? KnownDevices { get; set; }
 
     [JsonIgnore]
     public string AppSecret
@@ -102,6 +108,9 @@ public sealed class EWeLinkService
 
     /// <summary>Список или вход изменились — перерисовать окна.</summary>
     public event Action? Changed;
+
+    /// <summary>В аккаунте появились устройства, которых раньше не было.</summary>
+    public event Action<IReadOnlyList<EWeLinkTarget>>? Added;
 
     private void Rebuild()
     {
@@ -249,6 +258,7 @@ public sealed class EWeLinkService
             _targets = await _client.GetTargetsAsync();
             _read = DateTime.Now;
             LastError = null;
+            Remember();
         }
         catch (Exception ex) when (ex is EWeLinkException or HttpRequestException or TaskCanceledException)
         {
@@ -256,6 +266,42 @@ public sealed class EWeLinkService
             Log.Write("eWeLink: " + LastError);
         }
         Changed?.Invoke();
+    }
+
+    private void Remember()
+    {
+        List<EWeLinkTarget> added = EWeLink.DeviceCommands.New(_targets, Settings.KnownDevices);
+        List<string> ids = _targets.Where(t => !t.IsGroup).Select(t => t.DeviceId).Distinct().ToList();
+        if (Settings.KnownDevices == null || added.Count > 0)
+        {
+            Settings.KnownDevices = (Settings.KnownDevices ?? new List<string>()).Union(ids).ToList();
+            Settings.Save();
+        }
+        if (added.Count == 0) return;
+        Log.Write("eWeLink: новые устройства — " + string.Join(", ", added.Select(t => t.Name)));
+        Added?.Invoke(added);
+    }
+
+    /// <summary>
+    /// Перечитать состояние после команды: устройство отвечает не сразу, поэтому до трёх попыток за пять секунд.
+    /// Возвращает тех, у кого оно не изменилось; error — eWeLink не дал проверить.
+    /// </summary>
+    public async Task<(List<EWeLinkTarget> notApplied, string? error)> VerifyAsync(IReadOnlyList<EWeLinkTarget> asked, bool on)
+    {
+        List<EWeLinkTarget> left = asked.Where(t => !t.IsGroup).ToList();
+        if (left.Count == 0) return (left, null);
+        foreach (int delay in new[] { 800, 1500, 2500 })
+        {
+            await Task.Delay(delay);
+            Task? running;
+            lock (_lock) running = _refreshing;
+            if (running is { IsCompleted: false }) await running; // список, начатый до команды, для проверки не годится
+            await RefreshAsync(force: true);
+            if (LastError != null) return (left, LastError);
+            left = EWeLink.DeviceCommands.NotApplied(left, _targets, on);
+            if (left.Count == 0) break;
+        }
+        return (left, null);
     }
 
     /// <summary>Список для голоса: из кеша; пустой — подождать загрузку, но не дольше 4 секунд.</summary>

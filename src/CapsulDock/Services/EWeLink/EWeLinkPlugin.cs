@@ -75,11 +75,16 @@ public sealed class EWeLinkPlugin : ICapsulPlugin, ICapsulPluginSettings, ICapsu
                 if (!Svc.Settings.BrainControl)
                     return "Управление устройствами для мозга выключено в настройках eWeLink. Пользователь может сказать «включи …» напрямую.";
                 string device = args.TryGetValue("device", out string? d) ? d : "";
+                if (device.Trim().Length == 0) return WikarIsland.Services.ToolOutcomes.Failed + "не указано устройство.";
                 string action = (args.TryGetValue("action", out string? a) ? a : "").Trim().ToLowerInvariant();
                 bool? on = action switch { "on" or "вкл" or "включить" or "true" => true, "off" or "выкл" or "выключить" or "false" => false, _ => null };
-                if (on == null) return "action — on или off";
-                return await ControlAsync(device, on.Value) ?? $"Устройство «{device}» не найдено. Есть: {Names()}.";
+                if (on == null) return WikarIsland.Services.ToolOutcomes.Failed + "action — on или off.";
+                return await ControlAsync(device, on.Value, forBrain: true) ?? $"Устройство «{device}» не найдено. Есть: {Names()}.";
             });
+
+        Svc.Changed += RefreshCommands;
+        Svc.Added += OnAdded;
+        RefreshCommands();
 
         // список устройств держим свежим — голосу не приходится ждать облако
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
@@ -93,6 +98,8 @@ public sealed class EWeLinkPlugin : ICapsulPlugin, ICapsulPluginSettings, ICapsu
     {
         _timer?.Stop();
         _timer = null;
+        Svc.Changed -= RefreshCommands;
+        Svc.Added -= OnAdded;
     }
 
     /// <summary>Голосовая команда. null — не про умный дом (нет такого устройства), пусть разбирается помощник.</summary>
@@ -111,14 +118,78 @@ public sealed class EWeLinkPlugin : ICapsulPlugin, ICapsulPluginSettings, ICapsu
     }
 
     /// <summary>Включить/выключить по названию. null — ничего похожего нет.</summary>
-    private static async Task<string?> ControlAsync(string name, bool on)
+    private static async Task<string?> ControlAsync(string name, bool on, bool forBrain = false)
     {
         IReadOnlyList<EWeLinkTarget> all = await Svc.TargetsForVoiceAsync();
         HomeMatch m = SmartHomeVoice.Find(all, name, switchableOnly: true);
         if (m.Ambiguous.Count > 0) return SmartHomeVoice.Which(m.Ambiguous);
         if (m.Targets.Count == 0) return null;
-        (List<EWeLinkTarget> done, List<(EWeLinkTarget t, string error)> failed) = await Svc.SetPowerAsync(m.Targets, on);
-        return SmartHomeVoice.Done(done, on, failed);
+        return await SwitchAsync(m.Targets, on, forBrain);
+    }
+
+    /// <summary>Переключить и ответить тем, что показывает само устройство, а не тем, что команда ушла.</summary>
+    private static async Task<string> SwitchAsync(IReadOnlyList<EWeLinkTarget> targets, bool on, bool forBrain = false)
+    {
+        (List<EWeLinkTarget> done, List<(EWeLinkTarget t, string error)> failed) = await Svc.SetPowerAsync(targets, on);
+        bool sent = done.Count > 0;
+        if (Svc.Settings.VerifyAnswer && sent)
+        {
+            (List<EWeLinkTarget> notApplied, string? error) = await Svc.VerifyAsync(done, on);
+            foreach (EWeLinkTarget t in notApplied)
+                failed.Add((t, error != null
+                    ? "команда отправлена, но подтверждения нет: " + error
+                    : $"команда отправлена, но подтверждения нет, eWeLink всё ещё показывает «{(on ? "выключено" : "включено")}»"));
+            done = done.Where(t => !notApplied.Any(n => n.DeviceId == t.DeviceId && n.Channel == t.Channel)).ToList();
+        }
+        string text = SmartHomeVoice.Done(done, on, failed);
+        return forBrain && !sent && failed.Count > 0 ? WikarIsland.Services.ToolOutcomes.Failed + text : text;
+    }
+
+    // ---------- отдельные команды устройств ----------
+
+    private const string DeviceKey = "Отдельные команды устройств";
+
+    /// <summary>Список устройств изменился — у каждого свои точные фразы (или никаких, если выключено).</summary>
+    internal static void RefreshCommands()
+    {
+        Dictionary<string, DeviceCommand> map = Svc.SignedIn && Svc.Settings.DeviceCommands
+            ? DeviceCommands.For(Svc.Targets).GroupBy(c => c.Phrase).ToDictionary(g => g.Key, g => g.First())
+            : new Dictionary<string, DeviceCommand>();
+        PluginHost.ReplaceCommands("ewelink", DeviceKey, map.Keys.ToArray(), async ctx =>
+        {
+            if (!map.TryGetValue(ctx.Phrase, out DeviceCommand? c)) return null;
+            if (c.Action == HomeAction.Status) return await CheckAsync(c.DeviceId, c.Channel);
+            EWeLinkTarget? t = Svc.Targets.FirstOrDefault(x => x.DeviceId == c.DeviceId && x.Channel == c.Channel);
+            return t == null ? null : await SwitchAsync(new[] { t }, c.Action == HomeAction.On);
+        });
+    }
+
+    /// <summary>Спросить у eWeLink состояние одного устройства прямо сейчас.</summary>
+    internal static async Task<string> CheckAsync(string id, int? channel)
+    {
+        await Svc.RefreshAsync(force: true);
+        if (Svc.LastError != null) return "Не получилось проверить: " + Svc.LastError;
+        EWeLinkTarget? t = Svc.Targets.FirstOrDefault(x => x.DeviceId == id && x.Channel == channel);
+        return t == null ? "Этого устройства больше нет в аккаунте eWeLink." : SmartHomeVoice.State(t);
+    }
+
+    private static void OnAdded(IReadOnlyList<EWeLinkTarget> added)
+    {
+        if (!Svc.Settings.DeviceCommands) return;
+        Application.Current.Dispatcher.BeginInvoke(() =>
+        {
+            if (!WikarIsland.App.Started) return;
+            string name = added[0].Name;
+            WikarIsland.App.Pill.ShowNotification(new WikarIsland.Services.NotificationItem
+            {
+                AppId = "ewelink",
+                AppName = "Умный дом",
+                Title = added.Count == 1 ? $"Новое устройство: {name}" : $"Новых устройств: {added.Count}",
+                Body = added[0].Switchable ? $"Команды: «включи {name}», «выключи {name}», «проверь {name}»" : $"Команда: «проверь {name}»",
+                Time = DateTime.Now,
+                Click = () => Views.CenterWindow.Open("devices"),
+            });
+        });
     }
 
     private static async Task<string> StatusAsync(string device)

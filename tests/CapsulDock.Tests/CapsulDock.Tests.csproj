@@ -41,6 +41,12 @@
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\Habits\HabitAnalyzer.cs" Link="Habits\HabitAnalyzer.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\Habits\HabitPhrases.cs" Link="Habits\HabitPhrases.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\Learning\LearningRules.cs" Link="Learning\LearningRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\TimeParse.cs" Link="TimeParse.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\TimerVoice.cs" Link="TimerVoice.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\ReminderRules.cs" Link="ReminderRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\ToolOutcomes.cs" Link="ToolOutcomes.cs" />
+    <Compile Include="..\..\src\CapsulDock\Capsul\Services\GoogleRules.cs" Link="GoogleRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\EWeLink\DeviceCommands.cs" Link="EWeLink\DeviceCommands.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\SafetyRules.cs" Link="SafetyRules.cs" />
   </ItemGroup>
 
