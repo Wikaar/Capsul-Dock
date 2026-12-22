@@ -79,6 +79,9 @@ public static class App
         if (prepare != null) Safe("перенос настроек дока", () => prepare(Settings));
         Media = new MediaService();
         Weather = new WeatherService();
+        // именно здесь: StartApp считает, что они уже работают
+        Safe("музыка", () => _ = Media.StartAsync());
+        Safe("погода", Weather.Start);
     }
 
     /// <summary>Запуск ядра из дока. Ошибка не роняет док: пишется в лог Капсулы.</summary>

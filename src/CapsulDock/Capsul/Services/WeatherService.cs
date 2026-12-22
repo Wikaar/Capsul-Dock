@@ -23,7 +23,8 @@ public sealed record CityResult(string Name, string Region, string Country, doub
 public sealed class WeatherService
 {
     private static readonly HttpClient Http = CreateClient();
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMinutes(20) };
+    private static readonly TimeSpan Regular = TimeSpan.FromMinutes(20), Retry = TimeSpan.FromMinutes(1);
+    private readonly DispatcherTimer _timer = new() { Interval = Regular };
 
     public WeatherData? Current { get; private set; }
     public event Action? Changed;
@@ -70,6 +71,9 @@ public sealed class WeatherService
         {
             App.LogError(ex); // нет сети — оставляем прошлые данные
         }
+        // при включении компьютера сети может ещё не быть — пока погоды нет, пробуем чаще
+        TimeSpan next = Current == null ? Retry : Regular;
+        if (_timer.Interval != next) _timer.Interval = next;
         Changed?.Invoke();
     }
 
