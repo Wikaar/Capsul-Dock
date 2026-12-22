@@ -134,7 +134,7 @@ public sealed class MetricsPanel : StackPanel
             _value.Text = value;
             _note.Text = note;
             _note.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            _line.Push(percent ?? 0);
+            if (percent is { } known) _line.Push(known); // нет данных — это не ноль
         }
     }
 

@@ -436,12 +436,12 @@ public sealed class CapsulWindow : Window
             _railButtons[key] = button;
             _rail.Children.Add(button);
         }
-        // раскрытый значок убрали или плагин выключили
-        if (_shownItem.Length > 0 && !_railButtons.ContainsKey(_shownItem)) ShowItem("");
+        // раскрытый значок убрали или плагин остановился; остановленный помним: заработает снова — раскроется сам
+        if (_shownItem.Length > 0 && !_railButtons.ContainsKey(_shownItem)) ShowItem("", remember: Cfg.HiddenItems.Contains(_shownItem));
     }
 
     /// <summary>Раскрыть панель значка; пустой ключ — свернуть. Раскрыт всегда не больше чем один.</summary>
-    private void ShowItem(string key, bool rebuild = false)
+    private void ShowItem(string key, bool rebuild = false, bool remember = true)
     {
         SideItem? item = key.Length == 0 ? null : SideItems.Visible().FirstOrDefault(i => i.Key == key);
         key = item?.Key ?? "";
@@ -468,7 +468,7 @@ public sealed class CapsulWindow : Window
         // ToggleButton переключился сам — приводим все значки к тому, что показано
         foreach ((string k, ToggleButton b) in _railButtons) b.IsChecked = k == _shownItem;
         // плагины запускаются позже окна: их ключ из настроек не затираем, пока его не сменили нажатием
-        if (IsLoaded && Cfg.OpenItem != _shownItem)
+        if (remember && IsLoaded && Cfg.OpenItem != _shownItem)
         {
             Cfg.OpenItem = _shownItem;
             App.Config.Save();

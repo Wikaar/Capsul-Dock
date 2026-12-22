@@ -79,8 +79,15 @@ internal static class SideItems
             var buttons = new WrapPanel();
             TextBlock answer = Note("");
             answer.Margin = new Thickness(0, 4, 0, 0);
+            int last = 0; // долгая прежняя команда не затирает ответ на последнюю
             foreach ((string phrase, Func<Task<string?>> run) in commands)
-                buttons.Children.Add(Pill(LivePanel.Capitalize(phrase), async () => answer.Text = await RunAsync(plugin, run)));
+                buttons.Children.Add(Pill(LivePanel.Capitalize(phrase), async () =>
+                {
+                    int mine = ++last;
+                    answer.Text = "Выполняю…";
+                    string text = await RunAsync(plugin, run);
+                    if (mine == last) answer.Text = text;
+                }));
             panel.Children.Add(buttons);
             panel.Children.Add(answer);
         }

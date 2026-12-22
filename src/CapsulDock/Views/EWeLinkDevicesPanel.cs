@@ -31,6 +31,7 @@ public sealed class EWeLinkDevicesPanel : LivePanel
         Children.Clear();
         if (!Svc.SignedIn)
         {
+            _error = null; // ошибка прежнего входа
             Children.Add(Note("Умный дом ещё не подключён."));
             var connect = new Button
             {
