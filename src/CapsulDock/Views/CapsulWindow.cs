@@ -363,7 +363,9 @@ public sealed class CapsulWindow : Window
         _ = Dispatcher.BeginInvoke(() =>
         {
             if (!_snappedToTop || WindowState != WindowState.Normal) return;
-            Point p = Mouse.GetPosition(this);
+            // Mouse.GetPosition после системного перетаскивания отдаёт устаревшую точку
+            Native.GetCursorPos(out Native.POINT cursor);
+            Point p = PointFromScreen(new Point(cursor.X, cursor.Y));
             Left += p.X - grab.X;
             Top += p.Y;
         }, DispatcherPriority.Background);
