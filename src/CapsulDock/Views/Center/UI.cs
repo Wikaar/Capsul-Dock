@@ -149,6 +149,23 @@ internal static class UI
 
     public static PasswordBox Password() => new() { Style = PasswordStyle };
 
+    /// <summary>Открыть то, что понимает Windows: ms-settings:…, shell:…, файл или папку (ничего не создавая).</summary>
+    public static void Launch(string target)
+    {
+        try
+        {
+            var psi = target.StartsWith("shell:", StringComparison.OrdinalIgnoreCase)
+                ? new System.Diagnostics.ProcessStartInfo("explorer.exe", target)
+                : new System.Diagnostics.ProcessStartInfo(target);
+            psi.UseShellExecute = true;
+            global::CapsulDock.Services.ProcessLaunch.Start(psi);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex);
+        }
+    }
+
     public static void Open(string path)
     {
         try

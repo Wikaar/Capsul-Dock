@@ -164,6 +164,13 @@ public static class WindowControl
         return n;
     }
 
+    /// <summary>Показать все свёрнутые окна («Показать все» в верхней панели).</summary>
+    public static void RestoreAllMinimized()
+    {
+        foreach (OpenWindow w in All())
+            if (IsIconic(w.Handle)) ShowWindow(w.Handle, SW_RESTORE);
+    }
+
     /// <summary>Что на панели задач — для ответа голосом и для ИИ: «Открыто: Discord, Chrome (свёрнут), Valheim».</summary>
     public static string Describe()
     {

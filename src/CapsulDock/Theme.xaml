@@ -52,7 +52,12 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                                <!-- галочка у включённого пункта -->
+                                <TextBlock x:Name="Mark" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="9" Margin="-9,0,0,0"
+                                           HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" />
+                                <ContentPresenter x:Name="Head" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                                <TextBlock x:Name="Gesture" Grid.Column="1" Text="{TemplateBinding InputGestureText}" Opacity="0.55"
+                                           Margin="28,0,-6,0" VerticalAlignment="Center" />
                                 <!-- стрелка у пункта с подменю -->
                                 <TextBlock x:Name="Arrow" Grid.Column="1" Text="&#xE76C;" FontFamily="Segoe MDL2 Assets" FontSize="10"
                                            Margin="14,0,-8,0" VerticalAlignment="Center" Visibility="Collapsed" />
@@ -72,6 +77,13 @@
                         </Popup>
                     </Grid>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="InputGestureText" Value="">
+                            <Setter TargetName="Gesture" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="Head" Property="Margin" Value="6,0,0,0" />
+                        </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentBrush}" />
                         </Trigger>
@@ -83,6 +95,46 @@
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Верхняя панель: пункты строки меню, список открывается вниз -->
+    <Style x:Key="TopBarItem" TargetType="MenuItem">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Grid>
+                        <Border x:Name="Bd" CornerRadius="5" Padding="9,0" Margin="0,3" Background="Transparent">
+                            <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center" />
+                        </Border>
+                        <!-- Сверху запаса под тень нет: окно списка легло бы на саму панель, и щелчки по ней терялись бы -->
+                        <Popup x:Name="PART_Popup" Placement="Bottom" HorizontalOffset="0" VerticalOffset="1"
+                               IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                               AllowsTransparency="True" Focusable="False" PopupAnimation="None">
+                            <Border Background="{StaticResource PopupBrush}" BorderBrush="{StaticResource GlassBorderBrush}"
+                                    BorderThickness="1" CornerRadius="10" Padding="5" Margin="8,0,8,8">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="16" ShadowDepth="3" Direction="270" Opacity="0.4" />
+                                </Border.Effect>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="False" Focusable="False" MaxHeight="820">
+                                    <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"
+                                                TextElement.FontWeight="Normal" />
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource TileHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSubmenuOpen" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{StaticResource TileHoverBrush}" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

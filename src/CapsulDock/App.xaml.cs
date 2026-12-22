@@ -26,6 +26,8 @@ public partial class App : Application
     public static ShellManager? Shell { get; private set; }
     /// <summary>Панели — по одной на каждый включённый монитор.</summary>
     public static List<DockWindow> Docks { get; } = new();
+    /// <summary>Верхние панели (строка меню) — по одной на монитор.</summary>
+    private static readonly List<TopBarWindow> TopBars = new();
 
     /// <summary>Открылось или закрылось окно какой-то программы.</summary>
     public static event Action? TasksChanged;
@@ -102,7 +104,9 @@ public partial class App : Application
         Stats = new SystemStats();
         StartShell();
 
+        ForegroundTracker.Start();
         ReconcileDocks();
+        WindowEffects.Apply();
         Stats.Start();
         SettingsBackup.Start(); // автокопия настроек раз в день (если выбрана папка)
 
@@ -284,9 +288,43 @@ public partial class App : Application
 
     // ---------- панели на мониторах ----------
 
+    /// <summary>Верхние панели по настройкам и мониторам: создать недостающие, убрать лишние, обновить остальные.</summary>
+    public static void ReconcileTopBars()
+    {
+        List<MonitorInfo> monitors = Monitors.All();
+        var wanted = !Config.TopBar.Enabled ? new List<MonitorInfo>()
+            : Config.TopBar.AllMonitors ? monitors : monitors.Where(m => m.Primary).ToList();
+        foreach (TopBarWindow b in TopBars.ToList())
+        {
+            if (wanted.Any(m => m.Device == b.Device)) continue;
+            TopBars.Remove(b);
+            b.Close();
+        }
+        foreach (MonitorInfo m in wanted)
+        {
+            TopBarWindow? b = TopBars.FirstOrDefault(x => x.Device == m.Device);
+            if (b != null)
+            {
+                b.Rebuild();
+                continue;
+            }
+            try
+            {
+                b = new TopBarWindow(m);
+                TopBars.Add(b);
+                b.Show();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex); // без верхней панели док работает как раньше
+            }
+        }
+    }
+
     /// <summary>Создать панели на новых мониторах, убрать — с отключённых и выключенных в настройках.</summary>
     public static void ReconcileDocks()
     {
+        ReconcileTopBars();
         List<MonitorInfo> monitors = Monitors.All();
         if (monitors.Count == 0) return;
         var wanted = monitors.Where(m => !Config.DisabledMonitors.Contains(m.Device)).ToList();
@@ -558,6 +596,9 @@ public partial class App : Application
         try { WikarIsland.App.Shutdown(); } catch (Exception ex) { Log.Error(ex); }
         RestoreTaskbar();
         foreach (DockWindow d in Docks) d.ReleaseAppBar();
+        foreach (TopBarWindow b in TopBars) b.ReleaseAppBar();
+        WindowEffects.Stop();
+        ForegroundTracker.Stop();
         if (_tray != null)
         {
             _tray.Visible = false;

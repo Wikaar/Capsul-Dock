@@ -34,8 +34,14 @@ public abstract class WidgetTile : Border
         Cursor = Cursors.Hand;
         ClipToBounds = true;
         MouseEnter += (_, _) => Background = Res<Brush>("TileHoverBrush");
-        MouseLeave += (_, _) => Background = Res<Brush>("TileBrush");
+        MouseLeave += (_, _) => Background = IdleBrush;
     }
+
+    /// <summary>Фон плитки, когда курсор не над ней.</summary>
+    protected virtual Brush IdleBrush => Res<Brush>("TileBrush");
+
+    /// <summary>Окошко открывается вниз (верхняя панель), а не вверх (док).</summary>
+    protected virtual bool OpensDown => false;
 
     protected static T Res<T>(string key) => (T)Application.Current.Resources[key];
 
@@ -84,7 +90,8 @@ public abstract class WidgetTile : Border
                 Placement = PlacementMode.Custom,
                 CustomPopupPlacementCallback = (popup, target, _) => new[]
                 {
-                    new CustomPopupPlacement(new Point((target.Width - popup.Width) / 2, -popup.Height - 4), PopupPrimaryAxis.Horizontal),
+                    new CustomPopupPlacement(new Point((target.Width - popup.Width) / 2, OpensDown ? target.Height - 6 : -popup.Height - 4),
+                        PopupPrimaryAxis.Horizontal),
                 },
             };
             _popup.Closed += (_, _) =>
@@ -433,7 +440,10 @@ public sealed class StatusWidget : WidgetTile
         _timer.Stop();
     }
 
-    protected override UIElement BuildPopup()
+    protected override UIElement BuildPopup() => VolumePopup(Update, ClosePopup);
+
+    /// <summary>Ползунок громкости и ссылки — для плитки дока и верхней панели.</summary>
+    internal static UIElement VolumePopup(Action update, Action close)
     {
         var p = new StackPanel { Width = 260 };
         p.Children.Add(LivePanel.Text("Громкость", 15, weight: FontWeights.SemiBold));
@@ -448,13 +458,13 @@ public sealed class StatusWidget : WidgetTile
         {
             App.Stats.Muted = !App.Stats.Muted;
             mute.Content = App.Stats.Muted ? "\uE74F" : "\uE767";
-            Update();
+            update();
         };
         slider.ValueChanged += (_, e) =>
         {
             App.Stats.Volume = e.NewValue;
             value.Text = $"{e.NewValue:0}";
-            Update();
+            update();
         };
         DockPanel.SetDock(mute, Dock.Left);
         DockPanel.SetDock(value, Dock.Right);
@@ -464,18 +474,18 @@ public sealed class StatusWidget : WidgetTile
         p.Children.Add(row);
 
         var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        buttons.Children.Add(Pill("Микшер громкости", () => Shell("sndvol.exe")));
-        buttons.Children.Add(Pill("Устройства вывода", () => Shell("ms-settings:sound")));
+        buttons.Children.Add(Pill("Микшер громкости", close, () => Shell("sndvol.exe")));
+        buttons.Children.Add(Pill("Устройства вывода", close, () => Shell("ms-settings:sound")));
         p.Children.Add(buttons);
         return p;
     }
 
-    private Button Pill(string text, Action click)
+    private static Button Pill(string text, Action close, Action click)
     {
         var b = new Button { Content = text, Style = Res<Style>("PillButton"), Margin = new Thickness(0, 0, 6, 6) };
         b.Click += (_, _) =>
         {
-            ClosePopup();
+            close();
             click();
         };
         return b;

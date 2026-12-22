@@ -73,6 +73,25 @@ public sealed class DesktopWidgetConfig : IWidgetSize
     public double Scale { get; set; } = 1;
 }
 
+/// <summary>Верхняя панель (строка меню): что показывать и как себя вести.</summary>
+public sealed class TopBarConfig
+{
+    public bool Enabled { get; set; } = true;
+    /// <summary>На всех мониторах (иначе только на основном).</summary>
+    public bool AllMonitors { get; set; } = true;
+    /// <summary>Прятаться и выезжать, когда курсор у верхнего края. Место под панель тогда не резервируется.</summary>
+    public bool AutoHide { get; set; }
+    /// <summary>Меню активной программы («Файл», «Правка»…).</summary>
+    public bool AppMenus { get; set; } = true;
+    public bool Tray { get; set; } = true;
+    /// <summary>Раскладка, сеть, громкость и батарея.</summary>
+    public bool Status { get; set; } = true;
+    public bool Search { get; set; } = true;
+    public bool ControlCenter { get; set; } = true;
+    public bool Date { get; set; } = true;
+    public bool Seconds { get; set; }
+}
+
 /// <summary>Все настройки дока. Хранятся блоком «Dock» в общем файле %AppData%\CapsulDock\settings.json (см. SettingsStore).</summary>
 public sealed class DockConfig
 {
@@ -129,6 +148,18 @@ public sealed class DockConfig
     public List<WindowLayout> WindowLayouts { get; set; } = new();
     /// <summary>Стопки: закреплённые папки-стопки раскрываются веером или сеткой (выключено — обычные папки).</summary>
     public bool StacksEnabled { get; set; } = true;
+    /// <summary>Щелчок по значку программы, которая уже впереди, сворачивает её.</summary>
+    public bool MinimizeOnClick { get; set; } = true;
+    /// <summary>У программы несколько окон: сворачивать все сразу (иначе щелчок переключает их по очереди).</summary>
+    public bool MinimizeAllWindows { get; set; } = true;
+    /// <summary>Эффект сворачивания: genie («джинн»), scale (уменьшение), none (как в Windows).</summary>
+    public string WindowEffect { get; set; } = GenieMath.Genie;
+    /// <summary>Длительность эффекта, мс.</summary>
+    public double WindowEffectMs { get; set; } = 420;
+    /// <summary>Эффект и по кнопке «Свернуть» в заголовке окна.</summary>
+    public bool WindowEffectOnButton { get; set; } = true;
+    /// <summary>Верхняя панель, как строка меню macOS.</summary>
+    public TopBarConfig TopBar { get; set; } = new();
     /// <summary>Кнопка окна Капсулы слева в доке, рядом с Launchpad.</summary>
     public bool ShowCapsulButton { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>

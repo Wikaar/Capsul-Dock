@@ -339,12 +339,13 @@ public sealed class DockWindow : Window
             ApplicationWindow win = w;
             string title = string.IsNullOrWhiteSpace(w.Title) ? app.Name : w.Title;
             if (title.Length > 60) title = title[..57] + "…";
-            menu.Items.Add(Item(title, () => win.BringToFront()));
+            menu.Items.Add(Item(title, () => app.Show(win.Handle)));
         }
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Закрепить в панели", () => App.Pin(app.ToAppItem())));
         if (app.ExePath != null) menu.Items.Add(Item("Показать в папке", () => Launcher.ShowInExplorer(app.ExePath)));
         menu.Items.Add(new Separator());
+        if (app.Windows.Any(w => !w.IsMinimized)) menu.Items.Add(Item("Свернуть", app.HideAll));
         menu.Items.Add(Item(app.Windows.Count > 1 ? "Закрыть все окна" : "Закрыть окно", () =>
         {
             foreach (ApplicationWindow w in app.Windows.ToList()) w.Close();
@@ -540,15 +541,39 @@ public sealed class DockWindow : Window
     }
 
     /// <summary>Окно, которое было активным до нажатия на док (чтобы повторный клик сворачивал его, а раскладка бралась у него).</summary>
-    public IntPtr LastForeground { get; private set; }
+    public IntPtr LastForeground => ForegroundTracker.Last;
+
+    /// <summary>
+    /// Где на экране значок программы этого окна (физические пиксели) — туда «стекает» сворачиваемое окно.
+    /// Значка нет — середина дока; док спрятан — null.
+    /// </summary>
+    internal Native.RECT? IconRect(IntPtr window)
+    {
+        if (_hwnd == IntPtr.Zero || _hiddenForFullscreen || !IsVisible) return null;
+        FrameworkElement? target = null;
+        if (App.IsOwnWindow(window)) target = _capsulIcon;
+        else
+        {
+            RunningApp? app = App.RunningApps().FirstOrDefault(a => a.Windows.Any(w => w.Handle == window));
+            if (app != null)
+                target = _icons.FirstOrDefault(i => i.Item != null && app.Matches(i.Item))
+                         ?? _runningIcons.FirstOrDefault(i => i.Tag is RunningApp a && a.Key == app.Key);
+        }
+        if (target is { IsVisible: true, ActualWidth: > 0 })
+        {
+            Point a = target.PointToScreen(new Point(0, 0)), b = target.PointToScreen(new Point(target.ActualWidth, target.ActualHeight));
+            return new Native.RECT { Left = (int)a.X, Top = (int)a.Y, Right = (int)b.X, Bottom = (int)b.Y };
+        }
+        if (_shelf.ActualWidth <= 0) return null;
+        double half = Base / 2;
+        Point c = _shelf.PointToScreen(new Point(_shelf.ActualWidth / 2, _shelf.ActualHeight / 2));
+        double k = _monitor.Scale;
+        return new Native.RECT { Left = (int)(c.X - half * k), Top = (int)(c.Y - half * k), Right = (int)(c.X + half * k), Bottom = (int)(c.Y + half * k) };
+    }
 
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (msg == 0x0006 /* WM_ACTIVATE */ && (wParam.ToInt64() & 0xFFFF) != 0)
-        {
-            LastForeground = lParam;
-        }
-        else if (msg == Native.WM_HOTKEY && wParam.ToInt32() == 1)
+        if (msg == Native.WM_HOTKEY && wParam.ToInt32() == 1)
         {
             App.ToggleLaunchpad();
             handled = true;
@@ -572,9 +597,7 @@ public sealed class DockWindow : Window
 
     private void Watch()
     {
-        // запоминаем, что было активным (раскладка в виджете берётся у этого окна)
-        IntPtr fg = Native.GetForegroundWindow();
-        if (fg != IntPtr.Zero && !App.IsOwnWindow(fg)) LastForeground = fg;
+        ForegroundTracker.Refresh();
 
         bool fullscreen = App.Config.HideInFullscreen && Native.IsFullscreenForeground(_hwnd, _monitor.Bounds);
         if (fullscreen == _hiddenForFullscreen) return;
