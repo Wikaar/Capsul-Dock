@@ -320,7 +320,9 @@ public sealed class WeatherPanel : LivePanel
             Children.Add(hours);
 
             Children.Add(new Border { Height = 1, Background = Res<Brush>("DividerBrush"), Margin = new Thickness(0, 8, 0, 6) });
-            Children.Add(Text($"Прогноз на {w.Days.Count} дн.", 12, sub: true));
+            TextBlock ahead = Text($"Прогноз на {w.Days.Count} дн.", 12, sub: true);
+            ahead.Margin = new Thickness(0, 0, 0, 4);
+            Children.Add(ahead);
             foreach (DayForecast d in w.Days)
             {
                 var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
