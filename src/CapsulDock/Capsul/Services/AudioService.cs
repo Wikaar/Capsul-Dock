@@ -211,20 +211,21 @@ public sealed class AudioService
     public string? SetAppVolume(string app, float? level, float? delta, bool? mute)
     {
         List<(AudioSessionControl session, AppAudio info)> all = Sessions();
-        if (all.Count == 0) return null;
         List<(AudioSessionControl session, AppAudio info)> found = Match(all, app);
-        if (found.Count == 0) return null;
+        if (found.Count == 0)
+        {
+            if (!IsMusic(app) || !MusicComing) return null;
+            // музыку уже включают, но в микшере её ещё нет — запомним и применим, как только появится
+            _pending = MixerRules.Merge(_pending, level, delta, mute);
+            if (_expect?.IsEnabled != true) ExpectMusic();
+            return MixerRules.Describe(_pending);
+        }
         float result = 0;
         foreach ((AudioSessionControl s, AppAudio _) in found)
         {
             try
             {
-                SimpleAudioVolume v = s.SimpleAudioVolume;
-                if (mute is bool m) v.Mute = m;
-                if (level is float l) v.Volume = Math.Clamp(l, 0f, 1f);
-                else if (delta is float dl) v.Volume = Math.Clamp(v.Volume + dl, 0f, 1f);
-                if ((level ?? delta) is { } changed && changed != 0 && v.Volume > 0) v.Mute = false;
-                result = v.Volume;
+                result = Change(s.SimpleAudioVolume, level, delta, mute);
             }
             catch (Exception ex)
             {
@@ -236,6 +237,15 @@ public sealed class AudioService
         if (mute == true) return $"{name}: звук выключен.";
         if (mute == false && level == null && delta == null) return $"{name}: звук включён.";
         return $"{name}: громкость {Math.Round(result * 100)}%.";
+    }
+
+    private static float Change(SimpleAudioVolume v, float? level, float? delta, bool? mute)
+    {
+        if (mute is bool m) v.Mute = m;
+        if (level is float l) v.Volume = Math.Clamp(l, 0f, 1f);
+        else if (delta is float dl) v.Volume = Math.Clamp(v.Volume + dl, 0f, 1f);
+        if ((level ?? delta) is { } changed && changed != 0 && v.Volume > 0) v.Mute = false;
+        return v.Volume;
     }
 
     private static List<(AudioSessionControl, AppAudio)> Match(List<(AudioSessionControl session, AppAudio info)> all, string app)
@@ -270,11 +280,8 @@ public sealed class AudioService
 
     // ---------- своя музыка в микшере: подпись дорожки и «громкость музыки на 20» ----------
 
-    /// <summary>Подпись дорожки встроенного плеера (Яндекс Музыка, радио) в микшере громкости Windows.</summary>
-    public const string MusicLabel = "Капсуль — музыка";
-
-    /// <summary>Подпись дорожки голоса.</summary>
-    public const string VoiceLabel = "Капсуль — голос";
+    private const string MusicLabel = MixerRules.MusicLabel;
+    private const string VoiceLabel = MixerRules.VoiceLabel;
 
     /// <summary>«музыка», «музыки», «радио», «песню», «всю музыку» — значит, встроенный плеер.</summary>
     public static bool IsMusic(string app) => VoiceParse.IsMusic(app);
@@ -293,37 +300,129 @@ public sealed class AudioService
     }
 
     /// <summary>
-    /// Музыка: своя дорожка встроенного плеера, а если её ещё нет — YouTube Music во встроенном браузере,
-    /// потом сторонние плееры (Spotify, AIMP…). Голос Капсулки сюда не попадает.
+    /// Музыка — то, что сейчас включено: своя дорожка встроенного плеера или YouTube Music во встроенном браузере.
+    /// Если её дорожки ещё нет — пусто, чужую не трогаем. Ничего своего не включено — сторонние плееры (Spotify, AIMP…).
+    /// Голос Капсулки сюда не попадает.
     /// </summary>
     private static List<(AudioSessionControl, AppAudio)> MusicSessions(List<(AudioSessionControl session, AppAudio info)> all)
     {
         int self = Environment.ProcessId;
         var own = all.Where(x => x.info.ProcessId == self && x.info.Title == MusicLabel).ToList();
+        MusicSource source = MixerRules.SourceOf(App.Music.Active?.Key);
+        if (source == MusicSource.Own) return own;
+        HashSet<int> browser = WebProcesses();
+        var web = all.Where(x => browser.Contains(x.info.ProcessId)).ToList();
+        if (source == MusicSource.Web) return web;
         if (own.Count > 0) return own;
-        var web = all.Where(x => x.info.ProcessName.Equals(WebViewProcess, StringComparison.OrdinalIgnoreCase)).ToList();
         if (web.Count > 0) return web;
         return all.Where(x => PlayerProcesses.Contains(x.info.ProcessName, StringComparer.OrdinalIgnoreCase)).ToList();
     }
 
-    private string? _labelCandidate;
-    private string? _labelCandidateLabel;
+    /// <summary>Процессы именно нашего встроенного браузера: такой же есть у Teams и других программ.</summary>
+    private static HashSet<int> WebProcesses()
+    {
+        try
+        {
+            if (Views.PanelWindow.CurrentEnvironment is { } env) return env.GetProcessInfos().Select(p => p.ProcessId).ToHashSet();
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+        }
+        return new HashSet<int>();
+    }
+
+    // ---------- музыку включают: подписать её дорожку сразу, как она появится ----------
+
+    private static readonly TimeSpan ExpectFor = TimeSpan.FromSeconds(30);
+    private readonly HashSet<string> _before = new();
+    private System.Windows.Threading.DispatcherTimer? _expect;
+    private PendingVolume? _pending;
+    private DateTime _expectStart, _expectEnd, _foundAt;
+
+    private bool MusicComing =>
+        MixerRules.SourceOf(App.Music.Active?.Key) != MusicSource.Other
+        && (_expect?.IsEnabled == true || App.Music.Active?.State?.IsPlaying == true);
 
     /// <summary>
-    /// У программы две дорожки — голос и встроенный плеер, а Windows подписывает обе заголовком окна.
-    /// Какая из них какая, слышно по звуку: звучит только музыка — звучащая дорожка музыкальная,
-    /// говорит только Капсулка — голосовая. Подпись ставим один раз и только если так было две проверки подряд
-    /// (короткий сигнал таймера не перепутаем с музыкой). Вызывать раз в пару секунд.
+    /// Музыку включили. Дорожка появится, когда пойдёт звук, поэтому до этого заглядываем в микшер несколько раз в секунду:
+    /// сразу подписываем её «Музыка» и ставим громкость, о которой успели попросить. Вызывать из потока окон.
     /// </summary>
-    public void LabelOwnSessions(bool music, bool voice)
+    public void ExpectMusic()
     {
-        if (music == voice)
+        DateTime now = DateTime.UtcNow;
+        _expectEnd = now + ExpectFor;
+        _foundAt = default;
+        if (_expect == null)
         {
-            _labelCandidate = null;
+            _expect = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            _expect.Tick += (_, _) => LookForMusic();
+        }
+        if (_expect.IsEnabled) return;
+        _expectStart = now;
+        _before.Clear();
+        int self = Environment.ProcessId;
+        foreach ((AudioSessionControl _, MixerTrack t) in Tracks(pid => pid == self)) _before.Add(t.Instance);
+        _expect.Start();
+    }
+
+    private void LookForMusic()
+    {
+        MusicSource source = MixerRules.SourceOf(App.Music.Active?.Key);
+        DateTime now = DateTime.UtcNow;
+        // нашли — ещё пару секунд присматриваем: при смене сервиса старая дорожка замолкает не сразу
+        if (source == MusicSource.Other || now > _expectEnd || (_foundAt != default && now - _foundAt > TimeSpan.FromSeconds(2)))
+        {
+            _expect?.Stop();
+            _pending = null;
             return;
         }
-        string label = music ? MusicLabel : VoiceLabel;
+        try
+        {
+            AudioSessionControl? music = source == MusicSource.Own ? OwnMusic() : WebMusic();
+            if (music == null) return;
+            if (_foundAt == default)
+            {
+                _foundAt = now;
+                App.LogVoice($"  микшер: «{MusicLabel}» через {(now - _expectStart).TotalMilliseconds:0} мс после включения");
+            }
+            if (_pending is not { } p) return;
+            _pending = null;
+            float set = Change(music.SimpleAudioVolume, p.Level, p.Delta, p.Mute);
+            App.LogVoice($"  громкость музыки → {Math.Round(set * 100)}% (просили до начала)");
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex); // дорожка закрылась — найдём в следующий раз
+        }
+    }
+
+    private AudioSessionControl? OwnMusic()
+    {
+        if (!LocalPlayer.AnyPlaying) return null;
         int self = Environment.ProcessId;
+        List<(AudioSessionControl session, MixerTrack track)> own = Tracks(pid => pid == self);
+        AudioSessionControl? named = own.FirstOrDefault(x => x.track.Active && x.track.Label == MusicLabel).session;
+        if (named != null) return named;
+        if (MixerRules.FindMusic(own.Select(x => x.track).ToList(), _before) is not { } found) return null;
+        AudioSessionControl music = own.First(x => x.track == found).session;
+        music.DisplayName = MusicLabel;
+        return music;
+    }
+
+    private AudioSessionControl? WebMusic()
+    {
+        if (App.Music.Active?.State?.IsPlaying != true) return null;
+        HashSet<int> browser = WebProcesses();
+        AudioSessionControl? music = Tracks(browser.Contains).FirstOrDefault(x => x.track.Active).session;
+        if (music != null && music.DisplayName != MusicLabel) music.DisplayName = MusicLabel;
+        return music;
+    }
+
+    /// <summary>Дорожки выбранных процессов на всех устройствах вывода.</summary>
+    private List<(AudioSessionControl session, MixerTrack track)> Tracks(Func<int, bool> process)
+    {
+        var list = new List<(AudioSessionControl, MixerTrack)>();
         try
         {
             foreach (MMDevice d in _enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
@@ -336,27 +435,61 @@ public sealed class AudioService
                     AudioSessionControl s = sessions[i];
                     try
                     {
-                        if (s.IsSystemSoundsSession || (int)s.GetProcessID != self || (int)s.State != 1) continue; // 1 — сейчас звучит
-                        if (OwnLabel(s) != null) continue; // уже подписана
-                        if (s.AudioMeterInformation.MasterPeakValue < 0.001f) continue; // тишина
-                        string id = s.GetSessionInstanceIdentifier;
-                        if (_labelCandidate == id && _labelCandidateLabel == label)
-                        {
-                            s.DisplayName = label;
-                            _labelCandidate = null;
-                        }
-                        else
-                        {
-                            _labelCandidate = id;
-                            _labelCandidateLabel = label;
-                        }
-                        return; // по одной дорожке за проверку
+                        if (s.IsSystemSoundsSession || (int)s.State == 2 || !process((int)s.GetProcessID)) continue; // 2 — завершена
+                        list.Add((s, new MixerTrack(s.GetSessionInstanceIdentifier, s.GetSessionIdentifier, OwnLabel(s) ?? "", (int)s.State == 1)));
                     }
                     catch
                     {
-                        // сессия закрылась
+                        // сессия закрылась, пока перебирали
                     }
                 }
+            }
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+        }
+        return list;
+    }
+
+    private string? _labelCandidate;
+    private string? _labelCandidateLabel;
+
+    /// <summary>
+    /// У программы две дорожки — голос и встроенный плеер, а Windows подписывает обе заголовком окна.
+    /// Какая из них какая, слышно по звуку: звучит только музыка — звучащая дорожка музыкальная,
+    /// говорит только Капсулка — голосовая. Подпись ставим один раз и только если так было две проверки подряд
+    /// (короткий сигнал таймера не перепутаем с музыкой). Обычно музыку подписывает <see cref="ExpectMusic"/> сразу,
+    /// а здесь — запасной способ и исправление, если подпись попала не туда. Вызывать раз в пару секунд.
+    /// </summary>
+    public void LabelOwnSessions(bool music, bool voice)
+    {
+        if (music == voice)
+        {
+            _labelCandidate = null;
+            return;
+        }
+        string label = music ? MusicLabel : VoiceLabel;
+        int self = Environment.ProcessId;
+        try
+        {
+            var sounding = Tracks(pid => pid == self)
+                .Where(x => x.track.Active && x.session.AudioMeterInformation.MasterPeakValue >= 0.001f).ToList();
+            // нужная дорожка уже подписана и звучит — остальные (сигнал таймера) не трогаем
+            if (sounding.Count > 0 && sounding.All(x => x.track.Label != label))
+            {
+                (AudioSessionControl session, MixerTrack track) = sounding.FirstOrDefault(x => x.track.Label.Length == 0, sounding[0]);
+                if (_labelCandidate == track.Instance && _labelCandidateLabel == label)
+                {
+                    session.DisplayName = label;
+                    _labelCandidate = null;
+                }
+                else
+                {
+                    _labelCandidate = track.Instance;
+                    _labelCandidateLabel = label;
+                }
+                return; // по одной дорожке за проверку
             }
         }
         catch (Exception ex)

@@ -60,7 +60,7 @@ public sealed class AudioDucker
     public void Start()
     {
         RestoreLeftovers();
-        // подписи дорожек в микшере: «… — музыка» и «… — голос», чтобы «громкость музыки на 20» понималась сразу
+        // подписи дорожек в микшере: голос и запасной способ для музыки (обычно её подписывает AudioService.ExpectMusic)
         _labels = new DispatcherTimer(DispatcherPriority.Background, _ui) { Interval = TimeSpan.FromSeconds(2) };
         _labels.Tick += (_, _) =>
         {

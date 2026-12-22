@@ -770,7 +770,7 @@ public sealed partial class AssistantService
         float? level = req.Level, delta = req.Delta;
         bool? mute = req.Mute;
 
-        // музыка — встроенный плеер (своя дорожка «… — музыка» в микшере), без переспросов «какую музыку»
+        // музыка — встроенный плеер (своя дорожка «Музыка» в микшере), без переспросов «какую музыку»
         if (AudioService.IsMusic(app))
         {
             string? music = App.Audio.SetAppVolume("музыка", level, delta, mute);
