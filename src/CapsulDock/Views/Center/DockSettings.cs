@@ -79,6 +79,60 @@ internal static partial class DockSettings
 
         b.Add(Check("Кнопка окна Капсулы рядом с Launchpad", C.ShowCapsulButton, v => { C.ShowCapsulButton = v; ApplyDock(); }));
 
+        b.Section("Щелчок по программе");
+        b.Add(Check("Сворачивать программу щелчком по её значку, если она уже впереди", C.MinimizeOnClick, v =>
+        {
+            C.MinimizeOnClick = v;
+            C.Save();
+        }));
+        b.Add(Check("Сворачивать сразу все окна программы (иначе щелчок переключает их по очереди)", C.MinimizeAllWindows, v =>
+        {
+            C.MinimizeAllWindows = v;
+            C.Save();
+        }));
+
+        b.Section("Эффект сворачивания");
+        void Effect(string v)
+        {
+            C.WindowEffect = v;
+            C.Save();
+            WindowEffects.Apply();
+        }
+        b.Add(UI.Choice(new[] { (GenieMath.Genie, "«Джинн»"), (GenieMath.Scale, "Уменьшение"), (GenieMath.None, "Как в Windows") }, C.WindowEffect, Effect));
+        b.Add(SliderRow("Длительность", 200, 1000, C.WindowEffectMs, v => $"{v:0} мс", v =>
+        {
+            C.WindowEffectMs = Math.Round(v / 20) * 20;
+            C.Save();
+        }));
+        b.Add(Check("И по кнопке «Свернуть» в заголовке окна", C.WindowEffectOnButton, v =>
+        {
+            C.WindowEffectOnButton = v;
+            C.Save();
+            WindowEffects.Apply();
+        }));
+        b.Add(Hint("Окно стекает в свой значок в доке и вытекает из него по щелчку. Сворачивание клавишами (Win+M, Win+вниз) остаётся обычным. " +
+                   "Для эффекта Док держит в памяти картинки последних свёрнутых окон, на диск они не пишутся."));
+
+        b.Section("Верхняя панель");
+        TopBarConfig t = C.TopBar;
+        void Bar()
+        {
+            C.Save();
+            App.ReconcileTopBars();
+        }
+        b.Add(Check("Показывать панель вверху экрана, как в macOS", t.Enabled, v => { t.Enabled = v; Bar(); }));
+        b.Add(Check("На всех мониторах (иначе только на основном)", t.AllMonitors, v => { t.AllMonitors = v; Bar(); }));
+        b.Add(Check("Прятать, пока курсор не у верхнего края", t.AutoHide, v => { t.AutoHide = v; Bar(); }));
+        b.Add(Check("Меню активной программы («Файл», «Правка»…)", t.AppMenus, v => { t.AppMenus = v; Bar(); }));
+        b.Add(Check("Скрытые значки (трей)", t.Tray, v => { t.Tray = v; Bar(); }));
+        b.Add(Check("Раскладка, батарея, сеть и громкость", t.Status, v => { t.Status = v; Bar(); }));
+        b.Add(Check("Кнопка быстрого поиска", t.Search, v => { t.Search = v; Bar(); }));
+        b.Add(Check("Пункт управления", t.ControlCenter, v => { t.ControlCenter = v; Bar(); }));
+        b.Add(Check("Дата рядом с часами", t.Date, v => { t.Date = v; Bar(); }));
+        b.Add(Check("Секунды в часах", t.Seconds, v => { t.Seconds = v; Bar(); }));
+        b.Add(Hint("Свои меню панель показывает у программ, которые отдают их Windows. У браузеров, Discord и подобных строки меню нет — " +
+                   "для них есть общие «Правка» и «Окно»."));
+
         b.Section("Справа в панели");
         b.Add(Check("Запущенные программы", C.ShowRunning, v => { C.ShowRunning = v; ApplyDock(); }));
         b.Add(Check("Скрытые значки (трей)", C.ShowTray, v => { C.ShowTray = v; ApplyDock(); }));
@@ -124,7 +178,7 @@ internal static partial class DockSettings
             C.Save();
             App.RepositionDocks();
         }));
-        b.Add(Check("Прятать док в полноэкранных играх и видео", C.HideInFullscreen, v =>
+        b.Add(Check("Прятать док и верхнюю панель в полноэкранных играх и видео", C.HideInFullscreen, v =>
         {
             C.HideInFullscreen = v;
             C.Save();

@@ -50,6 +50,9 @@
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\GoogleRules.cs" Link="GoogleRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\DeviceCommands.cs" Link="EWeLink\DeviceCommands.cs" />
     <Compile Include="..\..\src\CapsulDock\Capsul\Services\SafetyRules.cs" Link="SafetyRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\GenieMath.cs" Link="GenieMath.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\DockClickRules.cs" Link="DockClickRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\TopBarRules.cs" Link="TopBarRules.cs" />
   </ItemGroup>
 
   <ItemGroup>

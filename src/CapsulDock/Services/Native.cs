@@ -42,7 +42,7 @@ internal static class Native
     public const int WS_EX_APPWINDOW = 0x40000;
 
     public const uint ABM_NEW = 0, ABM_REMOVE = 1, ABM_QUERYPOS = 2, ABM_SETPOS = 3, ABM_GETSTATE = 4, ABM_SETSTATE = 10;
-    public const uint ABE_BOTTOM = 3;
+    public const uint ABE_TOP = 1, ABE_BOTTOM = 3;
     public const int ABS_AUTOHIDE = 1, ABS_ALWAYSONTOP = 2;
     public const int ABN_POSCHANGED = 1, ABN_FULLSCREENAPP = 2;
 
@@ -142,6 +142,38 @@ internal static class Native
     public const int WS_EX_NOACTIVATE = 0x08000000, WS_EX_TRANSPARENT = 0x20;
     public const int DWMWA_CLOAKED = 14;
     [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attribute, out int value, int size);
+
+    public const int DWMWA_TRANSITIONS_FORCEDISABLED = 3, DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] public static extern int DwmGetWindowRect(IntPtr hWnd, int attribute, out RECT value, int size);
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attribute, ref int value, int size);
+    [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr hWnd, uint flags);
+    [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(POINT pt);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")]
+    public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+    public const uint SMTO_ABORTIFHUNG = 2;
+    public const uint WM_CLOSE = 0x0010, WM_SYSCOMMAND = 0x0112;
+    public const int SC_MINIMIZE = 0xF020;
+
+    public delegate void WinEventProc(IntPtr hook, uint ev, IntPtr hWnd, int idObject, int idChild, uint thread, uint time);
+    [DllImport("user32.dll")]
+    public static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr mod, WinEventProc proc, uint pid, uint thread, uint flags);
+    [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hook);
+    public const uint EVENT_SYSTEM_FOREGROUND = 0x0003, EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+
+    /// <summary>Главное окно программы: у диалога «Сохранить как» — окно, которое его открыло.</summary>
+    public static IntPtr RootOwner(IntPtr hWnd)
+    {
+        IntPtr root = GetAncestor(hWnd, 3 /* GA_ROOTOWNER */);
+        return root == IntPtr.Zero ? hWnd : root;
+    }
+
+    /// <summary>Видимые границы окна, без невидимой рамки для изменения размера.</summary>
+    public static bool FrameBounds(IntPtr hWnd, out RECT rect) =>
+        DwmGetWindowRect(hWnd, DWMWA_EXTENDED_FRAME_BOUNDS, out rect, Marshal.SizeOf<RECT>()) == 0 && rect.Width > 0 && rect.Height > 0
+        || GetWindowRect(hWnd, out rect);
 
     public static string ClassName(IntPtr hWnd)
     {

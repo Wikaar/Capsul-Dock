@@ -92,7 +92,9 @@ public sealed class CapsulWindow : Window
     /// <param name="foreground">Окно, которое было впереди до щелчка по доку.</param>
     public static void DockClick(IntPtr foreground)
     {
-        if (_instance is { } w && w.WindowState != WindowState.Minimized && foreground == w._hwnd) w.WindowState = WindowState.Minimized;
+        if (_instance is not { } w) Open();
+        else if (w.WindowState == WindowState.Minimized) WindowEffects.Restore(w._hwnd, () => Open());
+        else if (App.Config.MinimizeOnClick && foreground == w._hwnd) WindowEffects.Minimize(w._hwnd);
         else Open();
     }
 
