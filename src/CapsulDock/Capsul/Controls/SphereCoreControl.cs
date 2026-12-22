@@ -20,6 +20,7 @@ public sealed class SphereCoreControl : FrameworkElement, IDisposable
     private const int Depths = 5;       // слоёв прозрачности от дальней стороны к ближней
     private const int Tints = 12;       // ступеней цвета слева направо
     private const int NodeStep = 7;     // каждый седьмой узел светится
+    private const int FlashStep = 3;    // краснеет только каждый третий узел: видны точки, а не сплошная сетка
     private const double Tilt = 0.42;   // наклон оси к зрителю
 
     private static readonly Color Teal = Color.FromRgb(0x2F, 0xE3, 0xDC);
@@ -233,7 +234,7 @@ public sealed class SphereCoreControl : FrameworkElement, IDisposable
         {
             Color c = Lerp(_left, _right, Slope(i / (Tints - 1.0)));
             _dots[i] = Solid(Lerp(c, White, 0.45));
-            _halos[i] = Glow(c, 0xB0);
+            _halos[i] = Glow(c, 0xE0);
         }
     }
 
@@ -268,7 +269,7 @@ public sealed class SphereCoreControl : FrameworkElement, IDisposable
         using (StreamGeometryContext hotPen = hot.Open())
             foreach ((int a, int b) in Mesh.Edges)
             {
-                bool red = _flashes[a] > 0.25 || _flashes[b] > 0.25;
+                bool red = Flash(a) > 0.25 || Flash(b) > 0.25;
                 anyHot |= red;
                 StreamGeometryContext g = red ? hotPen : pens[(int)Math.Clamp(((_z[a] + _z[b]) / 2 + 1) / 2 * Depths, 0, Depths - 1)];
                 g.BeginFigure(_px[a], false, false);
@@ -278,30 +279,30 @@ public sealed class SphereCoreControl : FrameworkElement, IDisposable
         {
             ((IDisposable)pens[d]).Dispose();
             layers[d].Freeze();
-            double alpha = (0.10 + 0.42 * d / (Depths - 1)) * (0.75 + glow * 0.45) + white * 0.12;
+            double alpha = (0.16 + 0.54 * d / (Depths - 1)) * (0.8 + glow * 0.45) + white * 0.12;
             dc.DrawGeometry(null, LinePen(Math.Min(1, alpha), center, r), layers[d]);
         }
         if (anyHot)
         {
             hot.Freeze();
-            dc.DrawGeometry(null, new Pen(Solid(Color.FromArgb(0xA0, Red.R, Red.G, Red.B)), 1.2), hot);
+            dc.DrawGeometry(null, new Pen(Solid(Color.FromArgb(0x78, Red.R, Red.G, Red.B)), 1.2), hot);
         }
 
         // звезда в центре
         double beat = 1 + Math.Sin(_now * 1.3) * 0.04 + _audio * (_state == NeuralCoreState.Speaking ? 0.35 : 0);
         Color star = Lerp(Lerp(Blue, White, white * 0.7), Red, _errorMix);
-        dc.DrawEllipse(Glow(star, (byte)(255 * Math.Min(1, 0.55 + glow * 0.4))), null, center, r * 0.27 * beat, r * 0.27 * beat);
-        dc.DrawEllipse(Glow(White, 0xF0), null, center, r * 0.085 * beat, r * 0.085 * beat);
+        dc.DrawEllipse(Glow(star, (byte)(255 * Math.Min(1, 0.55 + glow * 0.4))), null, center, r * 0.34 * beat, r * 0.34 * beat);
+        dc.DrawEllipse(Glow(White, 0xF0), null, center, r * 0.11 * beat, r * 0.11 * beat);
         var spark = new Point(_cx + r * 0.17, _cy - r * 0.01);
         dc.DrawEllipse(_halos[Tints - 1], null, spark, r * 0.08, r * 0.08);
         dc.DrawEllipse(_dots[Tints - 1], null, spark, r * 0.014, r * 0.014);
 
         // узлы: мелкие точки сетки, светящиеся узлы, красные вспышки
-        double dot = Math.Max(0.7, r * 0.0055), haloR = r * 0.085 * (0.85 + glow * 0.3 + white * 0.25);
+        double dot = Math.Max(0.7, r * 0.0055), haloR = r * 0.125 * (0.85 + glow * 0.3 + white * 0.2);
         for (int i = 0; i < _px.Length; i++)
         {
             Point p = _px[i];
-            double flash = _flashes[i], depth = (_z[i] + 1) / 2;
+            double flash = Flash(i), depth = (_z[i] + 1) / 2;
             if (flash > 0.02)
             {
                 dc.PushOpacity(flash);
@@ -321,6 +322,8 @@ public sealed class SphereCoreControl : FrameworkElement, IDisposable
             else if (depth > 0.3) dc.DrawEllipse(_dots[tint], null, p, dot * (0.6 + depth), dot * (0.6 + depth));
         }
     }
+
+    private double Flash(int i) => i % FlashStep == 0 ? _flashes[i] : 0;
 
     private Pen LinePen(double alpha, Point c, double r)
     {
