@@ -2,8 +2,8 @@ using System;
 
 namespace CapsulDock.Services;
 
-/// <summary>Фаза ядра-мозга (то же, что состояние помощника, но без WPF — для тестов).</summary>
-public enum BrainPhase
+/// <summary>Фаза нейроядра (то же, что состояние помощника, но без WPF — для тестов).</summary>
+public enum CorePhase
 {
     Idle,
     Listening,
@@ -13,13 +13,13 @@ public enum BrainPhase
 }
 
 /// <summary>
-/// Движение точек вокруг мозга — чистая логика без WPF. Подвижность, размах, скорость и яркость
+/// Движение нейроядра — чистая логика без WPF. Подвижность, размах, скорость и яркость
 /// плавно (экспоненциально) подводятся к цели фазы, поэтому смена состояния не даёт скачков:
 /// ожидание — медленный дрейф, слушаю — точки замирают за ~0,4 с, думаю — плавное движение и белая
 /// подсветка (<see cref="Whiteness"/>), говорю — быстро и
 /// широко, размах зависит от громкости голоса.
 /// </summary>
-public sealed class BrainMotion
+public sealed class CoreMotion
 {
     /// <summary>Шаг кадра не больше этого: после паузы точки не «улетают».</summary>
     public const double MaxStep = 0.1;
@@ -35,7 +35,7 @@ public sealed class BrainMotion
     /// <summary>Накопленная фаза шума — аргумент <see cref="Offset"/>.</summary>
     public double Time { get; private set; }
 
-    public void Step(double dt, BrainPhase phase, double audio, double bass, double high)
+    public void Step(double dt, CorePhase phase, double audio, double bass, double high)
     {
         if (double.IsNaN(dt) || dt <= 0) return;
         dt = Math.Min(dt, MaxStep);
@@ -45,10 +45,10 @@ public sealed class BrainMotion
 
         (double mobility, double amplitude, double speed, double glow) = phase switch
         {
-            BrainPhase.Listening => (0.0, 0.06, 0.25, 0.85),
-            BrainPhase.Thinking => (1.0, 0.08, 0.8, 0.8),
-            BrainPhase.Speaking => (1.0, 0.03 + 0.14 * audio, 3.5, 0.55 + 0.45 * bass),
-            BrainPhase.Error => (1.0, 0.06, 0.25, 1.0),
+            CorePhase.Listening => (0.0, 0.06, 0.25, 0.85),
+            CorePhase.Thinking => (1.0, 0.08, 0.8, 0.8),
+            CorePhase.Speaking => (1.0, 0.03 + 0.14 * audio, 3.5, 0.55 + 0.45 * bass),
+            CorePhase.Error => (1.0, 0.06, 0.25, 1.0),
             _ => (1.0, 0.06, 0.25, 0.45),
         };
 
@@ -56,8 +56,8 @@ public sealed class BrainMotion
         Amplitude = Approach(Amplitude, amplitude, 8, dt);
         Speed = Approach(Speed, speed, 4, dt);
         Glow = Approach(Glow, glow, 6, dt);
-        Whiteness = Approach(Whiteness, phase == BrainPhase.Thinking ? 1 : 0, 5, dt);
-        Flicker = Approach(Flicker, phase == BrainPhase.Speaking ? high : 0, 12, dt);
+        Whiteness = Approach(Whiteness, phase == CorePhase.Thinking ? 1 : 0, 5, dt);
+        Flicker = Approach(Flicker, phase == CorePhase.Speaking ? high : 0, 12, dt);
         Time += dt * Speed * Mobility;
     }
 
@@ -102,12 +102,12 @@ public sealed class BrainMotion
 /// Красные точки во время ответа: чем громче голос, тем чаще точка
 /// (вместе со своими линиями) вспыхивает красным; вспышка гаснет за ~0,4 с. Вне «говорю» новых нет.
 /// </summary>
-public sealed class BrainFlashes
+public sealed class CoreFlashes
 {
     private readonly double[] _v;
     private readonly Random _rng;
 
-    public BrainFlashes(int count, Random rng)
+    public CoreFlashes(int count, Random rng)
     {
         _v = new double[count];
         _rng = rng;
@@ -119,7 +119,7 @@ public sealed class BrainFlashes
     public void Step(double dt, bool speaking, double audio)
     {
         if (double.IsNaN(dt) || dt <= 0) return;
-        dt = Math.Min(dt, BrainMotion.MaxStep);
+        dt = Math.Min(dt, CoreMotion.MaxStep);
         audio = double.IsNaN(audio) ? 0 : Math.Clamp(audio, 0, 1);
         double fade = Math.Exp(-dt * 6);
         // без звука (ответ текстом, анализ голоса выключен) красные точки тоже появляются, но реже

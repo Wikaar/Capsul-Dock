@@ -42,22 +42,22 @@ public class CapsulWindowRulesTests
             CapsulWindowRules.Fit(1400, double.NaN, 0, true, true));
 
     [Theory]
-    [InlineData(true, BrainPhase.Speaking, true, ChatActivity.Answering, BrainPhase.Error)]
-    [InlineData(false, BrainPhase.Listening, false, ChatActivity.Thinking, BrainPhase.Listening)]
-    [InlineData(false, BrainPhase.Idle, true, ChatActivity.Thinking, BrainPhase.Speaking)]
-    [InlineData(false, BrainPhase.Idle, false, ChatActivity.Thinking, BrainPhase.Thinking)]
-    [InlineData(false, BrainPhase.Idle, false, ChatActivity.Answering, BrainPhase.Speaking)]
-    [InlineData(false, BrainPhase.Idle, false, ChatActivity.None, BrainPhase.Idle)]
-    public void Phase_Priority(bool error, BrainPhase voice, bool speaking, ChatActivity chat, BrainPhase expected) =>
+    [InlineData(true, CorePhase.Speaking, true, ChatActivity.Answering, CorePhase.Error)]
+    [InlineData(false, CorePhase.Listening, false, ChatActivity.Thinking, CorePhase.Listening)]
+    [InlineData(false, CorePhase.Idle, true, ChatActivity.Thinking, CorePhase.Speaking)]
+    [InlineData(false, CorePhase.Idle, false, ChatActivity.Thinking, CorePhase.Thinking)]
+    [InlineData(false, CorePhase.Idle, false, ChatActivity.Answering, CorePhase.Speaking)]
+    [InlineData(false, CorePhase.Idle, false, ChatActivity.None, CorePhase.Idle)]
+    public void Phase_Priority(bool error, CorePhase voice, bool speaking, ChatActivity chat, CorePhase expected) =>
         Assert.Equal(expected, CapsulWindowRules.Phase(error, voice, speaking, chat));
 
     [Fact]
     public void FrameInterval_IdleIsRareOrOff()
     {
-        Assert.Equal(33, CapsulWindowRules.FrameInterval(BrainPhase.Speaking, false, true));
-        Assert.Equal(33, CapsulWindowRules.FrameInterval(BrainPhase.Idle, false, false));
-        Assert.Equal(100, CapsulWindowRules.FrameInterval(BrainPhase.Idle, true, true));
-        Assert.Equal(0, CapsulWindowRules.FrameInterval(BrainPhase.Idle, true, false));
+        Assert.Equal(33, CapsulWindowRules.FrameInterval(CorePhase.Speaking, false, true));
+        Assert.Equal(33, CapsulWindowRules.FrameInterval(CorePhase.Idle, false, false));
+        Assert.Equal(100, CapsulWindowRules.FrameInterval(CorePhase.Idle, true, true));
+        Assert.Equal(0, CapsulWindowRules.FrameInterval(CorePhase.Idle, true, false));
     }
 
     [Fact]

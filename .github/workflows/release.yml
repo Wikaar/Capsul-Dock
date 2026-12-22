@@ -67,14 +67,6 @@ jobs:
           Get-ChildItem synology-out -Filter *.dll | Where-Object { $_.Name -ne 'CapsulDock.PluginApi.dll' } | Copy-Item -Destination publish/plugin-samples/SynologyPlugin/
           if (-not (Test-Path publish/plugin-samples/SynologyPlugin/SynologyPlugin.dll)) { throw 'SynologyPlugin.dll missing' }
 
-      - name: Check brain core (ролик и шейдер мозга в сборке)
-        shell: pwsh
-        run: |
-          if (-not (Test-Path publish/Assets/brain.mp4)) { throw 'Assets/brain.mp4 missing' }
-          $dll = [IO.File]::ReadAllText('publish/CapsulDock.dll', [Text.Encoding]::ASCII)
-          foreach ($r in 'Capsul.BrainVideo.ps', 'Capsul.BrainRim.bin') { if (-not $dll.Contains($r)) { throw "$r missing" } }
-          Write-Host 'brain core: ok'
-
       - name: Add ad blocker (uBlock Origin Lite, optional)
         continue-on-error: true
         shell: pwsh

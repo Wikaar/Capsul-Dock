@@ -13,7 +13,7 @@ namespace WikarIsland.Controls;
 /// </summary>
 public sealed class CoreDriver : IDisposable
 {
-    private readonly BrainCoreControl _core;
+    private readonly SphereCoreControl _core;
     private readonly MatrixOverlay _matrix;
     private readonly TextBlock _status;
     private bool _attached;
@@ -21,7 +21,7 @@ public sealed class CoreDriver : IDisposable
     private DateTime _errorUntil = DateTime.MinValue;
     private NeuralCoreState _shown = (NeuralCoreState)(-1);
 
-    public CoreDriver(BrainCoreControl core, MatrixOverlay matrix, TextBlock status)
+    public CoreDriver(SphereCoreControl core, MatrixOverlay matrix, TextBlock status)
     {
         _core = core;
         _matrix = matrix;
@@ -125,19 +125,19 @@ public sealed class CoreDriver : IDisposable
             return;
         }
         if (!_attached) return;
-        BrainPhase voice = App.Voice.State switch
+        CorePhase voice = App.Voice.State switch
         {
-            VoiceState.Listening => BrainPhase.Listening,
-            VoiceState.Thinking => BrainPhase.Thinking,
-            VoiceState.Speaking => BrainPhase.Speaking,
-            _ => BrainPhase.Idle,
+            VoiceState.Listening => CorePhase.Listening,
+            VoiceState.Thinking => CorePhase.Thinking,
+            VoiceState.Speaking => CorePhase.Speaking,
+            _ => CorePhase.Idle,
         };
         NeuralCoreState state = CapsulWindowRules.Phase(DateTime.Now < _errorUntil, voice, App.Speech.IsSpeaking, ChatPanel.Activity) switch
         {
-            BrainPhase.Listening => NeuralCoreState.Listening,
-            BrainPhase.Thinking => NeuralCoreState.Thinking,
-            BrainPhase.Speaking => NeuralCoreState.Speaking,
-            BrainPhase.Error => NeuralCoreState.Error,
+            CorePhase.Listening => NeuralCoreState.Listening,
+            CorePhase.Thinking => NeuralCoreState.Thinking,
+            CorePhase.Speaking => NeuralCoreState.Speaking,
+            CorePhase.Error => NeuralCoreState.Error,
             _ => NeuralCoreState.Standby,
         };
         if (state == _shown) return;

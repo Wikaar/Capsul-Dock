@@ -82,21 +82,21 @@ public static class CapsulWindowRules
     /// <summary>
     /// Фаза ядра. Сбой важнее всего, потом голосовой разговор, потом голос вне разговора, потом текстовый чат.
     /// </summary>
-    public static BrainPhase Phase(bool error, BrainPhase voice, bool speaking, ChatActivity chat)
+    public static CorePhase Phase(bool error, CorePhase voice, bool speaking, ChatActivity chat)
     {
-        if (error) return BrainPhase.Error;
-        if (voice != BrainPhase.Idle) return voice;
-        if (speaking || chat == ChatActivity.Answering) return BrainPhase.Speaking;
-        return chat == ChatActivity.Thinking ? BrainPhase.Thinking : BrainPhase.Idle;
+        if (error) return CorePhase.Error;
+        if (voice != CorePhase.Idle) return voice;
+        if (speaking || chat == ChatActivity.Answering) return CorePhase.Speaking;
+        return chat == ChatActivity.Thinking ? CorePhase.Thinking : CorePhase.Idle;
     }
 
     /// <summary>
     /// Через сколько миллисекунд следующий кадр ядра; 0 — кадры не нужны. Разговор — 30 кадров в секунду,
     /// покой — 10. <paramref name="settled"/> — ядро уже плавно вернулось в покой.
     /// </summary>
-    public static int FrameInterval(BrainPhase phase, bool settled, bool idleMotion)
+    public static int FrameInterval(CorePhase phase, bool settled, bool idleMotion)
     {
-        if (phase != BrainPhase.Idle || !settled) return 33;
+        if (phase != CorePhase.Idle || !settled) return 33;
         return idleMotion ? 100 : 0;
     }
 

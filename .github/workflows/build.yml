@@ -47,14 +47,6 @@ jobs:
           if (Test-Path publish/CapsulSensors.exe) { throw 'CapsulSensors.exe must not lie next to CapsulDock.exe' }
           Get-ChildItem publish/sensors | Format-Table Name, Length
 
-      - name: Check brain core (ролик и шейдер мозга в сборке)
-        shell: pwsh
-        run: |
-          if (-not (Test-Path publish/Assets/brain.mp4)) { throw 'Assets/brain.mp4 missing' }
-          $dll = [IO.File]::ReadAllText('publish/CapsulDock.dll', [Text.Encoding]::ASCII)
-          foreach ($r in 'Capsul.BrainVideo.ps', 'Capsul.BrainRim.bin') { if (-not $dll.Contains($r)) { throw "$r missing" } }
-          Write-Host 'brain core: ok'
-
       - uses: actions/upload-artifact@v4
         with:
           name: CapsulDock-win-x64

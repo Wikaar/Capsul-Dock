@@ -130,7 +130,7 @@ public sealed class CapsulWindow : Window
 
     // ---------- части окна ----------
 
-    private readonly BrainCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
+    private readonly SphereCoreControl _core = new() { HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly MatrixOverlay _matrix = new();
     private readonly TextBlock _status = LivePanel.Text("", 13);
     private readonly TextBlock _brain = LivePanel.Text("", 12, sub: true);
