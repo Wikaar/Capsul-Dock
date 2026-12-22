@@ -43,27 +43,29 @@ public sealed class LocalPlayer : IDisposable
     }
 
     /// <summary>Хоть один проигрыватель острова сейчас звучит (играет и не заглушён) — для подписи дорожки в микшере.</summary>
-    public static bool AnyAudible
+    public static bool AnyAudible => Any(p => !p.IsMuted && p.Volume > 0.01);
+
+    /// <summary>Хоть один проигрыватель острова уже играет (не открывается и не на паузе), пусть и без звука.</summary>
+    public static bool AnyPlaying => Any(_ => true);
+
+    private static bool Any(Func<MediaPlayer, bool> fits)
     {
-        get
+        lock (All)
         {
-            lock (All)
+            foreach (WeakReference<LocalPlayer> w in All)
             {
-                foreach (WeakReference<LocalPlayer> w in All)
+                if (!w.TryGetTarget(out LocalPlayer? lp) || lp._player is not { } p) continue;
+                try
                 {
-                    if (!w.TryGetTarget(out LocalPlayer? lp) || lp._player is not { } p) continue;
-                    try
-                    {
-                        if (!p.IsMuted && p.Volume > 0.01 && p.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) return true;
-                    }
-                    catch
-                    {
-                        // проигрыватель закрыт
-                    }
+                    if (p.PlaybackSession.PlaybackState == MediaPlaybackState.Playing && fits(p)) return true;
+                }
+                catch
+                {
+                    // проигрыватель закрыт
                 }
             }
-            return false;
         }
+        return false;
     }
 
     public event Action? Ended;
@@ -128,6 +130,7 @@ public sealed class LocalPlayer : IDisposable
         {
             App.LogError(ex); // без подписи в медиапульте — не страшно, играть всё равно будем
         }
+        App.Audio.ExpectMusic();
         Player.Source = item;
         Player.Play();
     }
@@ -187,7 +190,11 @@ public sealed class LocalPlayer : IDisposable
     {
         if (_player?.Source == null) return;
         if (_player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing) _player.Pause();
-        else _player.Play();
+        else
+        {
+            App.Audio.ExpectMusic();
+            _player.Play();
+        }
     }
 
     public void Seek(TimeSpan position)

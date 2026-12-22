@@ -129,6 +129,10 @@ public partial class PanelWindow : Window
                 AreBrowserExtensionsEnabled = true,
             });
 
+    /// <summary>Среда, если браузер уже запускали; сама его не запускает.</summary>
+    public static CoreWebView2Environment? CurrentEnvironment =>
+        _environment is { IsCompletedSuccessfully: true } t ? t.Result : null;
+
     /// <summary>
     /// Всплывающие окна (например, вход через Google) открываем в своём окне поверх острова,
     /// иначе они окажутся под ним.

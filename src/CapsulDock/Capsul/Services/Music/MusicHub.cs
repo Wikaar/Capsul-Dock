@@ -206,6 +206,7 @@ public sealed class MusicHub : IDisposable
     {
         if (Active != null && Active != p) Active.Stop();
         Active = p;
+        App.Audio.ExpectMusic(); // подписать дорожку в микшере сразу, как появится
         _poll.Start();
     }
 
