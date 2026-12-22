@@ -392,15 +392,18 @@ public static class AppIndex
         }
     }
 
-    public static void OpenUri(string uri)
+    /// <summary>Открыть ссылку или программу средствами Windows. null — Windows приняла, иначе причина отказа.</summary>
+    public static string? OpenUri(string uri)
     {
         try
         {
             global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(uri) { UseShellExecute = true });
+            return null;
         }
         catch (Exception ex)
         {
             App.LogError(ex);
+            return ex.Message;
         }
     }
 }

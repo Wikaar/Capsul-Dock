@@ -1619,7 +1619,10 @@ public partial class PanelWindow : Window
         ScreenTools.WinShift('S');
     }
 
-    private async void FullTile_Click(object sender, RoutedEventArgs e)
+    private async void FullTile_Click(object sender, RoutedEventArgs e) => await FullScreenshotAsync();
+
+    /// <summary>Скриншот всего экрана: путь к файлу или null, если не сохранился.</summary>
+    public async Task<string?> FullScreenshotAsync()
     {
         HideIsland();
         await Task.Delay(400);
@@ -1636,10 +1639,12 @@ public partial class PanelWindow : Window
                 Time = DateTime.Now,
                 Click = () => ShellHelper.Open(path),
             });
+            return System.IO.File.Exists(path) ? path : null;
         }
         catch (Exception ex)
         {
             App.LogError(ex);
+            return null;
         }
     }
 
@@ -2165,6 +2170,53 @@ public partial class PanelWindow : Window
     private TextBlock? _focusTime;
     private DispatcherTimer? _focusTicker;
 
+    private Reminder? _editReminder;
+
+    /// <summary>Правка напоминания на месте: текст и время теми же словами, что при добавлении.</summary>
+    private void ReminderEditor(StackPanel into, Reminder r)
+    {
+        var box = new StackPanel { Margin = new Thickness(0, 8, 0, 4) };
+        TextBox text = PortBox(r.Text), when = PortBox("");
+        text.Width = when.Width = 380;
+        text.FontFamily = when.FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI");
+        text.HorizontalAlignment = when.HorizontalAlignment = HorizontalAlignment.Left;
+        when.Margin = new Thickness(0, 6, 0, 0);
+        var status = Text("Сейчас: " + CommandService.FormatDue(r.Due) + (r.Repeat != "none" ? $" · {r.RepeatName}" : "") +
+                          ". Новое время — «завтра в 9», «18:30», «каждый день в 8», «без повтора»; пусто — не менять.", 12, dim: true, top: 4);
+        void Save()
+        {
+            DateTime now = DateTime.Now;
+            ReminderChange change = new();
+            if (when.Text.Trim().Length > 0)
+            {
+                if (ReminderRules.ParseChange(when.Text, r, now) is not { Text: null } parsed)
+                {
+                    status.Text = "Не понял время. Примеры: «завтра в 9», «18:30», «через 20 мин», «по будням в 8».";
+                    return;
+                }
+                if (parsed.Due is { } due && due <= now)
+                {
+                    status.Text = "Это время уже прошло: " + CommandService.FormatDue(due);
+                    return;
+                }
+                change = parsed;
+            }
+            if (text.Text.Trim().Length > 0 && text.Text.Trim() != r.Text) change = change with { Text = ReminderRules.Capitalize(text.Text) };
+            _editReminder = null;
+            if (change == new ReminderChange() || !App.Reminders.Edit(r, change)) BuildFocus(); // Edit сам перерисует экран
+        }
+        text.KeyDown += (_, a) => { if (a.Key == Key.Enter) Save(); };
+        when.KeyDown += (_, a) => { if (a.Key == Key.Enter) Save(); };
+        var buttons = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+        buttons.Children.Add(SmallButton("Сохранить", Save, accent: true));
+        buttons.Children.Add(SmallButton("Отмена", () => { _editReminder = null; BuildFocus(); }));
+        box.Children.Add(text);
+        box.Children.Add(when);
+        box.Children.Add(status);
+        box.Children.Add(buttons);
+        into.Children.Add(box);
+    }
+
     private void BuildFocus()
     {
         FocusContent.Children.Clear();
@@ -2244,6 +2296,11 @@ public partial class PanelWindow : Window
                 status.Text = "Не понял время — начни с «в 18:30», «через 20 мин», «завтра в 9» или «каждый день в 9:00»";
                 return;
             }
+            if (due <= DateTime.Now)
+            {
+                status.Text = "Это время уже прошло: " + CommandService.FormatDue(due);
+                return;
+            }
             App.Reminders.Add(what.Length > 0 ? char.ToUpper(what[0]) + what[1..] : "Напоминание", due, repeat);
         }
         remBox.KeyDown += (_, a) => { if (a.Key == Key.Enter) AddReminder(); };
@@ -2262,6 +2319,17 @@ public partial class PanelWindow : Window
             del.Margin = new Thickness(8, 0, 0, 0);
             DockPanel.SetDock(del, Dock.Right);
             row.Children.Add(del);
+            if (_editReminder == r)
+            {
+                ReminderEditor(rem, item);
+                continue;
+            }
+            var edit = SmallButton("\uE70F", () => { _editReminder = item; BuildFocus(); });
+            edit.FontFamily = (FontFamily)FindResource("Icons");
+            edit.ToolTip = "Изменить";
+            edit.Margin = new Thickness(8, 0, 0, 0);
+            DockPanel.SetDock(edit, Dock.Right);
+            row.Children.Add(edit);
             var when = Text(CommandService.FormatDue(r.Due) + (r.Repeat != "none" ? $" · {r.RepeatName}" : ""), 12.5, dim: true);
             when.Width = 210;
             row.Children.Add(when);

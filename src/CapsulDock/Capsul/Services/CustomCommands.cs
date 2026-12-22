@@ -32,6 +32,9 @@ public static class CustomCommands
         new("quick", "Быстрые команды", "Без мозга, мгновенно: время, погода, громкость, таймеры, окна, программы.",
             new[] { "который час", "какое сегодня число", "какая погода", "как там железо", "громкость 30", "поставь таймер на 10 минут",
                     "открой телеграм", "закрой хром", "сверни все окна", "сделай скриншот" }),
+        new("timers", "Таймер и напоминания", "Проверить, отменить, поставить на паузу; список напоминаний, изменить и удалить по номеру или словам.",
+            new[] { "сколько осталось на таймере", "отмени таймер", "поставь таймер на паузу", "добавь к таймеру 5 минут",
+                    "какие у меня напоминания", "перенеси напоминание про врача на завтра в 9", "удали напоминание 2" }),
         new("music", "Музыка", "Встроенный плеер и сервисы: Яндекс Музыка, YouTube Music, Spotify.",
             new[] { "включи музыку", "включи Rammstein на яндексе", "следующий трек", "пауза", "громкость музыки 20" }),
         new("radio", "Интернет-радио", "Станции по названию и жанру, избранное.",
@@ -136,6 +139,12 @@ public static class CustomCommands
         lock (Lock) found = CommandMatcher.Find(_file.Commands, text);
         if (found == null) return null;
         (UserCommand c, string r) = found.Value;
+        return await RunAsync(c, r, assistant, speak);
+    }
+
+    /// <summary>Выполнить свою команду: r — сказанное вместо «*». Им же пользуется кнопка «Проверить» в списке команд.</summary>
+    public static async Task<AssistantReply> RunAsync(UserCommand c, string r, AssistantService assistant, Action<string>? speak = null)
+    {
         App.LogVoice($"  своя команда «{c.Name}» ({c.Action})");
         string value = CommandMatcher.Fill(c.Value, r);
         string reply = CommandMatcher.Fill(c.Reply, r).Trim();
@@ -148,6 +157,10 @@ public static class CustomCommands
                 case "open":
                     global::CapsulDock.Services.ProcessLaunch.Start(new ProcessStartInfo(Environment.ExpandEnvironmentVariables(value.Trim().Trim('"'))) { UseShellExecute = true });
                     return Done(reply);
+                case "app": // программа по названию: дождаться окна и ответить, что вышло
+                    return Checked(await AssistantService.OpenAppToolAsync(value.Trim()), reply);
+                case "close":
+                    return Checked(await AssistantService.CloseAppToolAsync(value.Trim(), force: false), reply);
                 case "url":
                     string url = c.Value.Contains("{текст}", StringComparison.OrdinalIgnoreCase) || c.Value.Contains("{text}", StringComparison.OrdinalIgnoreCase)
                         ? CommandMatcher.Fill(c.Value, Uri.EscapeDataString(r))
@@ -183,6 +196,14 @@ public static class CustomCommands
             App.LogError(new InvalidOperationException($"Своя команда «{c.Name}» не выполнилась", ex));
             return new AssistantReply("Не получилось выполнить команду «" + c.Name + "», сэр: " + ex.Message, Silent: true);
         }
+    }
+
+    /// <summary>Свой ответ — только если действие подтвердилось; иначе причина.</summary>
+    private static AssistantReply Checked(string result, string reply)
+    {
+        string text = ToolOutcomes.Normalize(result);
+        if (ToolOutcomes.IsFailure(text)) return new AssistantReply("Не получилось, сэр: " + text[ToolOutcomes.Failed.Length..], Silent: true);
+        return new AssistantReply(reply.Length > 0 ? reply : text, Silent: true);
     }
 
     private static AssistantReply Done(string reply) =>

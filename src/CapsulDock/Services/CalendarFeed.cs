@@ -206,7 +206,10 @@ public static class CalendarFeed
 {
     private static List<FeedEvent> _events = new();
     private static DateTime _from, _to;
+    /// <summary>Что сейчас нужно виджету. Загружено оно или ещё нет — видно по _from/_to.</summary>
+    private static DateTime _wantFrom, _wantTo;
     private static DispatcherTimer? _timer;
+    private static int _failures;
     private static int _loading;
 
     public static event Action? Changed;
@@ -228,6 +231,8 @@ public static class CalendarFeed
     {
         DateTime from = new DateTime(month.Year, month.Month, 1).AddDays(-7);
         DateTime to = new DateTime(month.Year, month.Month, 1).AddMonths(1).AddDays(14);
+        _wantFrom = from;
+        _wantTo = to;
         StartTimer();
         if (from >= _from && to <= _to && (DateTime.Now - LastUpdate).TotalMinutes < 5) return;
         _ = LoadAsync(from, to);
@@ -244,6 +249,7 @@ public static class CalendarFeed
         if (!Ready)
             throw new InvalidOperationException(UsesWCalendar
                 ? "Календарь WCalendar не подключён, сэр. Войдите в него в настройках Дока, раздел «Календарь»."
+                : WikarIsland.App.Started && WikarIsland.App.Google.SignInExpired ? WikarIsland.Services.GoogleRules.Expired
                 : "Google Календарь не подключён, сэр. Войдите в Google в настройках, раздел «Google».");
         if (day >= _from && day.AddDays(1) <= _to && (DateTime.Now - LastUpdate).TotalMinutes < 5)
             return _events.Where(e => e.On(day)).ToList();
@@ -258,17 +264,45 @@ public static class CalendarFeed
     {
         _from = _to = default;
         LastUpdate = default;
+        _failures = 0;
         Ensure(DateTime.Today);
     }
 
     private static void StartTimer()
     {
         if (_timer != null) return;
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
-        _timer.Tick += (_, _) =>
+        // срок ставит каждая загрузка: всё хорошо — через 5 минут, нет сети или Капсула ещё запускается — через секунды
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _timer.Tick += (_, _) => _ = LoadAsync(_wantFrom, _wantTo);
+        _timer.Start();
+        WatchGoogle();
+    }
+
+    private static bool _watching;
+    private static bool _googleReady;
+
+    /// <summary>Google вошёл, вышел или снова на связи — виджет обновляется сразу, не дожидаясь своего срока.</summary>
+    private static void WatchGoogle()
+    {
+        if (_watching || !WikarIsland.App.Started) return;
+        _watching = true;
+        _googleReady = WikarIsland.App.Google.IsSignedIn;
+        WikarIsland.App.Google.Changed += () => System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
         {
-            if (_from != default) _ = LoadAsync(_from, _to);
-        };
+            if (UsesWCalendar) return;
+            bool ready = WikarIsland.App.Google.IsSignedIn;
+            bool back = _failures > 0 && WikarIsland.App.Google.LastError == null;
+            if (ready == _googleReady && !back) return;
+            _googleReady = ready;
+            _ = LoadAsync(_wantFrom, _wantTo);
+        });
+    }
+
+    private static void Schedule()
+    {
+        if (_timer == null) return;
+        _timer.Interval = WikarIsland.Services.GoogleRules.RetryDelay(_failures);
+        _timer.Stop();
         _timer.Start();
     }
 
@@ -277,10 +311,20 @@ public static class CalendarFeed
         if (Interlocked.Exchange(ref _loading, 1) == 1) return;
         try
         {
+            WatchGoogle();
+            if (!UsesWCalendar && !WikarIsland.App.Started)
+            {
+                Error = "Подключаюсь к Google…"; // Капсула ещё запускается: это не «не вошли», пробуем снова через секунды
+                _failures = Math.Min(_failures + 1, 3);
+                return;
+            }
             if (!Ready)
             {
-                Error = UsesWCalendar ? "Войдите в WCalendar: Центр Капсулы → «Календарь»." : "Войдите в Google: Центр Капсулы → «Календарь» → Google.";
+                Error = UsesWCalendar ? "Войдите в WCalendar: Центр Капсулы → «Календарь»."
+                    : WikarIsland.App.Google.SignInExpired ? "Вход в Google истёк. Войдите заново: Центр Капсулы → «Календарь»."
+                    : "Войдите в Google: Центр Капсулы → «Календарь» → Google.";
                 _events = new List<FeedEvent>();
+                _failures = 0;
                 return;
             }
             List<FeedEvent> list = UsesWCalendar
@@ -290,18 +334,23 @@ public static class CalendarFeed
             _events = list.OrderBy(e => e.AllDay ? e.Start.Date : e.Start).ThenBy(e => e.AllDay ? 0 : 1).ToList();
             _from = from;
             _to = to;
+            _failures = 0;
             Error = null;
             LastUpdate = DateTime.Now;
         }
         catch (Exception ex)
         {
-            Error = ex.Message;
-            if (ex is not InvalidOperationException) Log.Error(ex);
+            bool network = ex is System.Net.Http.HttpRequestException or TaskCanceledException;
+            Error = network ? $"Нет связи с {SourceName} — подключусь сам." : ex.Message;
+            if (_failures++ == 0 && ex is not InvalidOperationException) Log.Error(ex); // повторы не засоряют журнал
         }
         finally
         {
             Interlocked.Exchange(ref _loading, 0);
+            Schedule();
             Changed?.Invoke();
+            // пока грузился один месяц, пролистали на другой — догружаем его
+            if (_failures == 0 && Ready && (from != _wantFrom || to != _wantTo) && (_wantFrom < _from || _wantTo > _to)) _ = LoadAsync(_wantFrom, _wantTo);
         }
     }
 }

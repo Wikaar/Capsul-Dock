@@ -40,6 +40,22 @@ public sealed class CommandsPage : ContentControl
                 b.Add(UI.Hint($"{info.Name}: {string.Join(", ", info.Phrases.Select(Quote))}"));
         }
 
+        b.Section("Что отвечают инструменты");
+        b.Add(UI.Hint("Мозг пользуется этими инструментами и пересказывает их ответ. Неудача всегда начинается с «НЕ получилось» и причины. " +
+                      "Пометка «без проверки» — команда отправлена, но сам результат компьютер не показывает."));
+        var outcomes = new StackPanel { Visibility = Visibility.Collapsed };
+        foreach ((string tool, ToolOutcome o) in ToolOutcomes.All)
+            outcomes.Children.Add(UI.Hint($"{tool}{(o.Verified ? "" : " (без проверки)")}\nУспех: {o.Success}\nОшибки: {o.Errors}"));
+        Button show = null!;
+        show = UI.Button("Показать список", () =>
+        {
+            bool open = outcomes.Visibility != Visibility.Visible;
+            outcomes.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            show.Content = open ? "Скрыть список" : "Показать список";
+        }, left: true);
+        b.Add(show);
+        b.Add(outcomes);
+
         Content = p;
         RenderOwn();
         CustomCommands.Changed += OnChanged;
@@ -115,10 +131,32 @@ public sealed class CommandsPage : ContentControl
                     CustomCommands.Remove(cmd.Id);
             });
             var edit = UI.Button("Изменить", () => Edit(Clone(cmd)));
+            var answer = UI.Hint("");
+            answer.Visibility = Visibility.Collapsed;
+            Button test = null!;
+            test = UI.Button("Проверить", async () =>
+            {
+                test.IsEnabled = false;
+                answer.Visibility = Visibility.Visible;
+                answer.Text = "Выполняю…";
+                string text;
+                try { text = (await CustomCommands.RunAsync(cmd, "", WikarIsland.App.Assistant)).Text; }
+                catch (Exception ex)
+                {
+                    Log.Error(ex);
+                    text = "Не получилось: " + ex.Message;
+                }
+                answer.Text = text.Length > 0 ? "Ответ: " + text : "Выполнено, но команда ничего не ответила.";
+                test.IsEnabled = true;
+            });
+            test.ToolTip = "Выполнить команду по-настоящему и показать её ответ";
             DockPanel.SetDock(del, Dock.Right);
             DockPanel.SetDock(edit, Dock.Right);
+            DockPanel.SetDock(test, Dock.Right);
             row.Children.Add(del);
             row.Children.Add(edit);
+            // команде со «*» нужно сказанное слово — кнопкой её не проверить
+            if (!cmd.Phrases.All(x => x.TrimEnd().EndsWith('*'))) row.Children.Add(test);
             var check = UI.Check($"{cmd.Name} — {string.Join(", ", cmd.Phrases.Select(Quote))}", cmd.Enabled, v =>
             {
                 cmd.Enabled = v;
@@ -127,12 +165,15 @@ public sealed class CommandsPage : ContentControl
             check.ToolTip = Describe(cmd);
             row.Children.Add(check);
             _own.Children.Add(row);
+            _own.Children.Add(answer);
         }
     }
 
     private static string Describe(UserCommand c) => c.Action switch
     {
         "open" => "Открыть: " + c.Value,
+        "app" => "Запустить программу: " + c.Value,
+        "close" => "Закрыть программу: " + c.Value,
         "url" => "Сайт: " + c.Value,
         "powershell" => "PowerShell: " + c.Value,
         "say" => "Ответить: " + c.Value,
@@ -157,7 +198,9 @@ public sealed class CommandEditDialog : GlassWindow
     private static readonly (string value, string title)[] Actions =
     {
         ("phrase", "Сказать помощнику"),
-        ("open", "Открыть программу или файл"),
+        ("app", "Запустить программу"),
+        ("close", "Закрыть программу"),
+        ("open", "Открыть файл или папку"),
         ("url", "Открыть сайт"),
         ("powershell", "PowerShell"),
         ("say", "Просто ответить"),
@@ -200,6 +243,8 @@ public sealed class CommandEditDialog : GlassWindow
         {
             (valueTitle.Text, valueHint.Text) = action switch
             {
+                "app" => ("Название программы", "Как в меню «Пуск»: Discord, Блокнот. Помощник дождётся окна и ответит, открылась ли программа."),
+                "close" => ("Название программы", "Помощник закроет её окна и проверит, что они исчезли."),
                 "open" => ("Программа, файл или папка", "Путь к .exe, ярлыку, документу или папке. Переменные окружения работают: %USERPROFILE%\\Downloads."),
                 "url" => ("Адрес сайта", "Например https://www.youtube.com/results?search_query={текст} — {текст} заменится сказанным после «*»."),
                 "powershell" => ("Команда PowerShell", "Выполняется без окна, до 30 секунд. Сказанное после «*» — в переменной $text. " +
@@ -238,6 +283,11 @@ public sealed class CommandEditDialog : GlassWindow
             if (value.Text.Trim().Length == 0 && action != "say")
             {
                 error.Text = "Заполните, что сделать.";
+                return;
+            }
+            if (action is "app" && AppIndex.FindConfident(value.Text.Trim()) == null)
+            {
+                error.Text = $"Не нашёл программу «{value.Text.Trim()}». Проверьте название или выберите «Открыть файл или папку» и укажите путь к .exe.";
                 return;
             }
             Result.Name = name.Text.Trim().Length > 0 ? name.Text.Trim() : list[0];

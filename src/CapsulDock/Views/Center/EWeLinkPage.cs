@@ -96,6 +96,19 @@ public sealed class EWeLinkPage : ContentControl
         b.Add(UI.Hint("Нужно для Gemini Live — там команды слышит мозг. Выключите, если не хотите, чтобы мозг переключал устройства сам: " +
                                "быстрые фразы «включи …» продолжат работать, а мозг сможет только смотреть состояние."));
 
+        b.Add(UI.Check("Отдельные команды для каждого устройства и карточка, когда появилось новое", s.DeviceCommands, v =>
+        {
+            Svc.Settings.DeviceCommands = v;
+            Svc.Settings.Save();
+            EWeLinkPlugin.RefreshCommands();
+        }));
+        b.Add(UI.Check("После переключения проверять, что устройство послушалось", s.VerifyAnswer, v =>
+        {
+            Svc.Settings.VerifyAnswer = v;
+            Svc.Settings.Save();
+        }));
+        b.Add(UI.Hint("Ответ приходит на секунду-две позже, зато «включено» значит, что так показывает само устройство."));
+
         // ---------- устройства ----------
         b.Section("Устройства");
         b.Add(_devices);
@@ -149,6 +162,17 @@ public sealed class EWeLinkPage : ContentControl
                 DockPanel.SetDock(btn, Dock.Right);
                 row.Children.Add(btn);
             }
+            string checkId = t.DeviceId, checkName = t.Name;
+            int? checkChannel = t.Channel;
+            var check = UI.Button("Проверить", async () =>
+            {
+                _status.Text = $"Спрашиваю eWeLink про «{checkName}»…";
+                string answer = await EWeLinkPlugin.CheckAsync(checkId, checkChannel);
+                _status.Text = answer + $" Проверено в {DateTime.Now:HH:mm:ss}.";
+            });
+            check.ToolTip = "Перечитать состояние устройства из eWeLink";
+            DockPanel.SetDock(check, Dock.Right);
+            row.Children.Add(check);
             var text = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             text.Inlines.Add(new System.Windows.Documents.Run((t.IsGroup ? "Группа: " : "") + t.Name));
             if (state.Length > 0)

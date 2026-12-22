@@ -25,12 +25,13 @@ public partial class CapsulSettings
     {
         GoogleService g = App.Google;
         GoogleSignOutButton.Visibility = g.IsSignedIn ? Visibility.Visible : Visibility.Collapsed;
+        GoogleCheckButton.Visibility = GoogleSignOutButton.Visibility;
         GoogleSignInButton.Content = g.IsSignedIn ? "Войти заново" : "Войти через Google";
         GoogleStatus.Text = message ?? (g.IsSignedIn
             ? $"Подключено: {(App.Settings.GoogleEmail.Length > 0 ? App.Settings.GoogleEmail : "аккаунт Google")}" +
               (g.LastError != null ? $"\nОшибка: {g.LastError}" : g.LastUpdate != default ? $" · событий: {g.Events.Count}, задач: {g.Tasks.Count}" : "") +
               (g.CanWrite ? "" : "\nЧтобы Капс мог записывать в календарь, нажми «Войти заново».")
-            : "Не подключено.");
+            : g.SignInExpired ? GoogleRules.Expired : "Не подключено.");
     }
 
     private async void GoogleSignIn_Click(object sender, RoutedEventArgs e)
@@ -56,6 +57,23 @@ public partial class CapsulSettings
         GoogleSignInButton.IsEnabled = true;
         UpdateGoogleStatus(error);
         if (error == null) App.Panel.UpdateAgenda();
+    }
+
+    /// <summary>Настоящий запрос к Google, а не последнее запомненное состояние.</summary>
+    private async void GoogleCheck_Click(object sender, RoutedEventArgs e)
+    {
+        GoogleCheckButton.IsEnabled = false;
+        UpdateGoogleStatus("Проверяю…");
+        string result;
+        try { result = await App.Google.CheckAsync(); }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            result = "Не получилось проверить: " + ex.Message;
+        }
+        GoogleCheckButton.IsEnabled = true;
+        UpdateGoogleStatus(result);
+        CapsulDock.Services.CalendarFeed.Reload();
     }
 
     private void GoogleSignOut_Click(object sender, RoutedEventArgs e)

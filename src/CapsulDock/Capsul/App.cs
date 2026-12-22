@@ -400,13 +400,40 @@ public static class App
         Reminders.Added += r =>
         {
             if (!Settings.GoogleTasksSync || !Google.IsSignedIn) return;
-            string notes = "Напоминание Капсулы: " + (r.Repeat != "none" ? r.RepeatName + ", " : "") + r.Due.ToString("dd.MM HH:mm");
+            string text = r.Text, notes = ReminderNotes(r);
+            DateTime due = r.Due;
             _ = System.Threading.Tasks.Task.Run(async () =>
             {
-                try { await Google.AddTaskAsync(r.Text, r.Due.Date, notes); }
+                try
+                {
+                    GoogleTask task = await Google.AddTaskAsync(text, due.Date, notes);
+                    await Pill.Dispatcher.InvokeAsync(() =>
+                    {
+                        if (!Reminders.Items.Contains(r))
+                        {
+                            r.GoogleTaskId = task.Id;
+                            // успели удалить, пока задача создавалась; само сработавшее остаётся в Задачах
+                            if (r.Due > DateTime.Now) SyncReminderTask(r, removed: true);
+                            return;
+                        }
+                        Reminders.LinkGoogleTask(r, task.Id);
+                        if (r.Text != text || r.Due != due) SyncReminderTask(r, removed: false);
+                    });
+                }
                 catch (Exception ex) { LogError(new InvalidOperationException("Google Задачи: напоминание не добавилось", ex)); }
             });
         };
+        Reminders.Edited += r => SyncReminderTask(r, removed: false);
+        Reminders.Removed += r => SyncReminderTask(r, removed: true);
+        Google.SignInLost += () => Pill.Dispatcher.BeginInvoke(() => Pill.ShowNotification(new NotificationItem
+        {
+            AppId = "wikar.google",
+            AppName = "Google Календарь",
+            Title = "Вход в Google истёк",
+            Body = "Нажми, чтобы войти заново: Центр Капсулы → «Календарь»",
+            Time = DateTime.Now,
+            Click = () => CapsulDock.Views.CenterWindow.Open("calendar"),
+        }));
         Safe("Google", Google.Start);
 
         // трей — общий с доком (пункты Капсулы в меню дока)
@@ -419,6 +446,26 @@ public static class App
             await Updater.AutoCheckAsync();
         };
         updateTimer.Start();
+    }
+
+    private static string ReminderNotes(Reminder r) =>
+        "Напоминание Капсулы: " + (r.Repeat != "none" ? r.RepeatName + ", " : "") + r.Due.ToString("dd.MM HH:mm");
+
+    /// <summary>Напоминание изменили или удалили — то же с задачей Google, если её создавала Капсула.</summary>
+    private static void SyncReminderTask(Reminder r, bool removed)
+    {
+        if (r.GoogleTaskId.Length == 0 || !Settings.GoogleTasksSync || !Google.IsSignedIn) return;
+        string id = r.GoogleTaskId, text = r.Text, notes = ReminderNotes(r);
+        DateTime due = r.Due;
+        _ = System.Threading.Tasks.Task.Run(async () =>
+        {
+            try
+            {
+                if (removed) await Google.DeleteTaskAsync(id);
+                else await Google.UpdateTaskAsync(id, text, due, notes);
+            }
+            catch (Exception ex) { LogError(new InvalidOperationException("Google Задачи: не обновились после правки напоминания", ex)); }
+        });
     }
 
     /// <summary>До события в Google Календаре 10 минут: карточка и (по желанию) голос.</summary>
