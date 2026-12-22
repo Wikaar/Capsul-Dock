@@ -129,6 +129,8 @@ public sealed class DockConfig
     public List<WindowLayout> WindowLayouts { get; set; } = new();
     /// <summary>Стопки: закреплённые папки-стопки раскрываются веером или сеткой (выключено — обычные папки).</summary>
     public bool StacksEnabled { get; set; } = true;
+    /// <summary>Кнопка окна Капсулы слева в доке, рядом с Launchpad.</summary>
+    public bool ShowCapsulButton { get; set; } = true;
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
     public bool ShowTray { get; set; } = true;
     /// <summary>Раскладка, сеть и громкость справа в доке.</summary>

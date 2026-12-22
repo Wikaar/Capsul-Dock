@@ -77,6 +77,8 @@ internal static partial class DockSettings
             ApplyDock();
         }));
 
+        b.Add(Check("Кнопка окна Капсулы рядом с Launchpad", C.ShowCapsulButton, v => { C.ShowCapsulButton = v; ApplyDock(); }));
+
         b.Section("Справа в панели");
         b.Add(Check("Запущенные программы", C.ShowRunning, v => { C.ShowRunning = v; ApplyDock(); }));
         b.Add(Check("Скрытые значки (трей)", C.ShowTray, v => { C.ShowTray = v; ApplyDock(); }));

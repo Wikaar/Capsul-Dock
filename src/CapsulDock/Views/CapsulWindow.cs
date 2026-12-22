@@ -54,6 +54,7 @@ public sealed class CapsulWindow : Window
             {
                 _instance = new CapsulWindow { ShowActivated = activate };
                 _instance.Show();
+                OpenChanged?.Invoke();
             }
             catch (Exception ex)
             {
@@ -86,6 +87,17 @@ public sealed class CapsulWindow : Window
         if (_visibleOnScreen) CloseIfOpen();
         else Open();
     }
+
+    /// <summary>Кнопка в доке: окно впереди — свернуть, иначе открыть или вывести вперёд.</summary>
+    /// <param name="foreground">Окно, которое было впереди до щелчка по доку.</param>
+    public static void DockClick(IntPtr foreground)
+    {
+        if (_instance is { } w && w.WindowState != WindowState.Minimized && foreground == w._hwnd) w.WindowState = WindowState.Minimized;
+        else Open();
+    }
+
+    /// <summary>Окно открыли или закрыли — точка под кнопкой в доке.</summary>
+    public static event Action? OpenChanged;
 
     /// <summary>Открыть вместе с Доком (если включено): ждём, пока запустится Капсула.</summary>
     public static void OpenOnStart()
@@ -145,7 +157,7 @@ public sealed class CapsulWindow : Window
     private readonly ScrollViewer _metricsBox;
     private readonly TextBlock _sideTitle = LivePanel.Text("", 15, weight: FontWeights.SemiBold);
     private readonly ContentControl _sideContent = new() { Focusable = false };
-    private readonly Button _metricsButton;
+    private readonly Button _metricsButton, _toDesktop;
     private readonly DispatcherTimer _coverTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly uint _ownPid = (uint)Environment.ProcessId;
     private ChatPanel? _chat;
@@ -158,15 +170,14 @@ public sealed class CapsulWindow : Window
         Title = "Капсула";
         Width = CapsulWindowRules.DefaultWidth;
         Height = CapsulWindowRules.DefaultHeight;
-        MinWidth = CapsulWindowRules.MinWidth + 2; // и рамка в пиксель с каждой стороны
+        MinWidth = CapsulWindowRules.MinWidth;
         MinHeight = CapsulWindowRules.MinHeight;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResize;
         UseLayoutRounding = true;
         Background = new SolidColorBrush(Color.FromRgb(2, 4, 12));
-        BorderThickness = new Thickness(1);
-        BorderBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x34, 0x58));
+        BorderThickness = new Thickness(0); // рамка рисуется внутри и повторяет скругление
         FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
         TextElement.SetForeground(this, (Brush)Application.Current.Resources["TextBrush"]);
         // своя шапка вместо системной; окно непрозрачное — его рисует видеокарта, а не процессор
@@ -174,8 +185,10 @@ public sealed class CapsulWindow : Window
         {
             CaptionHeight = 0,
             ResizeBorderThickness = new Thickness(6),
+            // углы обрезает область окна (region): одинаково на Windows 10 и 11 и без прозрачности, которую рисует процессор.
+            // WindowChrome отдаёт это число в CreateRoundRectRgn как диаметр, поэтому оно вдвое больше радиуса
             GlassFrameThickness = new Thickness(0),
-            CornerRadius = new CornerRadius(0),
+            CornerRadius = new CornerRadius(Corner * 2),
             UseAeroCaptionButtons = false,
         });
         RestorePlacement();
@@ -231,6 +244,9 @@ public sealed class CapsulWindow : Window
         var sideHead = new DockPanel { Margin = new Thickness(16, 10, 6, 10) };
         DockPanel.SetDock(collapse, Dock.Right);
         sideHead.Children.Add(collapse);
+        _toDesktop = HeadButton("\uE718", "Добавить на рабочий стол", AddShownToDesktop);
+        DockPanel.SetDock(_toDesktop, Dock.Right);
+        sideHead.Children.Add(_toDesktop);
         _sideTitle.VerticalAlignment = VerticalAlignment.Center;
         sideHead.Children.Add(_sideTitle);
         _sideContent.Margin = new Thickness(16, 0, 6, 12);
@@ -300,7 +316,14 @@ public sealed class CapsulWindow : Window
         main.Children.Add(line);
         main.Children.Add(new Grid { Children = { _body, _cardLayer } });
         // небо неподвижно: звёзды нарисованы один раз и не тратят кадры
-        Content = new Grid { Children = { new SpaceBackground { Paused = true }, main } };
+        var rim = new Border
+        {
+            CornerRadius = new CornerRadius(Corner),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x34, 0x58)),
+            IsHitTestVisible = false,
+        };
+        Content = new Grid { Children = { new SpaceBackground { Paused = true }, main, rim } };
 
         RebuildRail();
         ShowItem(Cfg.OpenItem);
@@ -431,6 +454,10 @@ public sealed class CapsulWindow : Window
                 App.Config.Save();
                 RebuildRail();
             };
+            foreach ((string kind, string title) in SideItems.DesktopKinds(item))
+                menu.Items.Add(DockWindow.Item($"«{title}» на рабочий стол", () => App.AddDesktopWidget(kind)));
+            menu.Items.Add(DockWindow.Item("Все виджеты…", App.ShowWidgetGallery));
+            menu.Items.Add(new Separator());
             menu.Items.Add(hide);
             button.ContextMenu = menu;
             _railButtons[key] = button;
@@ -449,6 +476,7 @@ public sealed class CapsulWindow : Window
         {
             _shownItem = key;
             _sideTitle.Text = item?.Title ?? "";
+            _toDesktop.Visibility = item != null && SideItems.DesktopKinds(item).Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             _sideContent.Content = null;
             if (item != null)
             {
@@ -475,6 +503,13 @@ public sealed class CapsulWindow : Window
         }
     }
 
+    /// <summary>Кнопка в шапке панели: её виджет (у плагина — все его виджеты) на рабочий стол.</summary>
+    private void AddShownToDesktop()
+    {
+        if (SideItems.Visible().FirstOrDefault(i => i.Key == _shownItem) is not { } item) return;
+        foreach ((string kind, _) in SideItems.DesktopKinds(item)) App.AddDesktopWidget(kind);
+    }
+
     /// <summary>Чат на всю высоту панели. Он один на окно: свернули и раскрыли — черновик и вложения на месте.</summary>
     private FrameworkElement ChatHost()
     {
@@ -491,7 +526,7 @@ public sealed class CapsulWindow : Window
     private void LayoutPanels()
     {
         bool side = _shownItem.Length > 0, metrics = Cfg.ShowMetrics;
-        double total = _body.ActualWidth > 0 ? _body.ActualWidth : Width - 2;
+        double total = _body.ActualWidth > 0 ? _body.ActualWidth : Width;
         (double s, double m) = CapsulWindowRules.Fit(total, Cfg.SideWidth, Cfg.MetricsWidth, side, metrics);
         _sideColumn.Width = new GridLength(s);
         _metricsColumn.Width = new GridLength(m);
@@ -627,8 +662,10 @@ public sealed class CapsulWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         NativeMethods.SetDwmInt(_hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
-        NativeMethods.SetDwmInt(_hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, 2 /* скруглённые */);
     }
+
+    /// <summary>Радиус углов окна — как у остальных окон Дока.</summary>
+    private const double Corner = 16;
 
     protected override void OnClosing(CancelEventArgs e)
     {
@@ -650,6 +687,7 @@ public sealed class CapsulWindow : Window
         _driver.Detach();
         _core.Dispose();
         if (ReferenceEquals(_instance, this)) _instance = null;
+        OpenChanged?.Invoke();
         KnowledgeCards.Close(); // окна больше нет — карточку некуда выводить
         base.OnClosed(e);
     }

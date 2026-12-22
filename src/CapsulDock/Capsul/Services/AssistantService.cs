@@ -397,8 +397,8 @@ public sealed partial class AssistantService
             return new AssistantReply($"Сейчас {DateTime.Now:HH:mm}.");
         if (Regex.IsMatch(t, @"(какое (сегодня )?число|какой (сегодня )?день|какая (сегодня )?дата)"))
             return new AssistantReply("Сегодня " + DateTime.Now.ToString("dddd, d MMMM", new CultureInfo("ru-RU")) + ".");
-        if (Regex.IsMatch(t, @"^(какая |что с |как )?погод"))
-            return new AssistantReply(WeatherText());
+        if (WeatherAnswer.IsRequest(t))
+            return new AssistantReply(WeatherText(WeatherAnswer.Period(t, DateTime.Today)));
         if (Regex.IsMatch(t, @"(температур\w* (процессора|видеокарты|компьютера|железа)|нагрузк\w* (процессора|видеокарты|компьютера)|как (там )?(железо|компьютер))"))
             return new AssistantReply(SystemText());
         if (Regex.IsMatch(t, @"(заряд|батаре|аккумулятор|разрядил|сядут|сели)") && !Regex.IsMatch(t, @"(экономи|режим|^(открой|запусти|включи|выключи|покажи настройки))"))
@@ -919,15 +919,25 @@ public sealed partial class AssistantService
         d.TotalHours >= 1 ? (d.Minutes > 0 ? $"{(int)d.TotalHours} ч {d.Minutes} мин" : $"{(int)d.TotalHours} ч")
         : d.TotalMinutes >= 1 ? $"{(int)d.TotalMinutes} мин" : $"{d.Seconds} сек";
 
-    private static string WeatherText()
+    /// <param name="period">С какого дня и на сколько дней прогноз; null — погода сейчас.</param>
+    private static string WeatherText((DateTime From, int Days)? period = null)
     {
         WeatherData? w = App.Weather.Current;
-        if (w == null) return "Погода пока не загружена. Выберите город в настройках.";
-        string text = $"{w.City}: {w.TempText}, {w.Text.ToLowerInvariant()}";
-        if (Math.Abs(w.Feels - w.Temp) >= 3) text += $", ощущается как {Math.Round(w.Feels):0}°";
-        DayForecast? today = w.Days.FirstOrDefault();
-        if (today != null) text += $". Днём до {Math.Round(today.Max):0}°";
-        return text + ".";
+        if (w == null)
+            return ToolOutcomes.Failed + (App.Settings.WeatherLat == null ? "город для погоды не выбран, его можно указать в настройках." : "погода пока не загружена.");
+        if (period is not { } p) return WeatherAnswer.Now(w);
+        return WeatherAnswer.Forecast(w, p.From, p.Days, DateTime.Today) ?? ToolOutcomes.Failed + WeatherAnswer.NoForecast(w);
+    }
+
+    /// <summary>Инструмент weather: день («tomorrow», дата, «в пятницу») и сколько дней подряд.</summary>
+    private static string WeatherTool(string day, double? days)
+    {
+        int count = (int)Math.Clamp(days ?? 1, 1, WeatherAnswer.MaxDays);
+        if (day.Trim().Length == 0) return WeatherText(count > 1 ? (DateTime.Today, count) : null);
+        if (days == null && WeatherAnswer.Period(day, DateTime.Today) is { } named) return WeatherText(named);
+        return CalendarDay.FromArgument(day, DateTime.Today) is DateTime from
+            ? WeatherText((from, count))
+            : ToolOutcomes.Failed + $"не понял день «{day}».";
     }
 
     /// <summary>«Сколько заряда у наушников», «заряд мыши» — свежий опрос и ответ.</summary>
@@ -1730,7 +1740,8 @@ public sealed partial class AssistantService
             Fn("power", "Питание ПК. Без задержки выключение и перезагрузка требуют подтверждения пользователя. sleep — только когда пользователь прямо говорит о компьютере или ПК («усыпи компьютер», «спящий режим»); «засыпай», «спи», «усни», «иди спать» относятся к тебе, а не к компьютеру: power не вызывай (в живом разговоре — end_conversation).",
                 new JsonObject { ["action"] = Enum("Действие", "shutdown", "restart", "sleep", "lock", "cancel", "status"), ["delay_minutes"] = Num("Через сколько минут") }, "action"),
             Fn("system_info", "Загрузка и температура процессора, видеокарты, память.", new JsonObject()),
-            Fn("weather", "Текущая погода в городе пользователя.", new JsonObject()),
+            Fn("weather", "Погода в городе пользователя: сейчас (без аргументов) или прогноз по дням на неделю вперёд («погода на завтра», «какая погода в пятницу», «прогноз на неделю», «будет ли завтра дождь»).",
+                new JsonObject { ["day"] = Str("С какого дня: today, tomorrow или yyyy-MM-dd; пусто — погода сейчас"), ["days"] = Num("Сколько дней подряд, 1–7; на неделю — 7") }),
             Fn("device_battery", "Заряд беспроводных наушников, мыши и других устройств.", new JsonObject()),
             Fn("calendar", $"Что записано в календаре пользователя на любой день — прошлый или будущий («что у меня в пятницу», «что записано на 15 декабря», «какие планы на завтра»). " +
                 $"Сегодня {DateTime.Today.ToString("dddd, yyyy-MM-dd", new CultureInfo("ru-RU"))}. Ответ инструмента перескажи.",
@@ -1961,7 +1972,7 @@ public sealed partial class AssistantService
             case "system_info":
                 return SystemText();
             case "weather":
-                return WeatherText();
+                return WeatherTool(S("day"), N("days"));
             case "device_battery":
                 return BatteryText("");
             case "now_playing":
