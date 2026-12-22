@@ -26,6 +26,31 @@ public class BrainMotionTests
     }
 
     [Fact]
+    public void Thinking_MovesSmoothly()
+    {
+        var m = new BrainMotion();
+        Run(m, 2, BrainPhase.Idle);
+        double idleSpeed = m.Speed;
+        Run(m, 1, BrainPhase.Thinking);
+        Assert.True(m.Mobility > 0.9);
+        Assert.InRange(m.Speed, idleSpeed * 2, 1.5);
+        Assert.True(m.Whiteness > 0.9, $"white {m.Whiteness}");
+        Run(m, 1.5, BrainPhase.Idle);
+        Assert.True(m.Whiteness < 0.01);
+    }
+
+    [Fact]
+    public void White_IsOnlyForThinking()
+    {
+        foreach (BrainPhase p in new[] { BrainPhase.Idle, BrainPhase.Listening, BrainPhase.Speaking, BrainPhase.Error })
+        {
+            var m = new BrainMotion();
+            Run(m, 1, p, 1, 1, 1);
+            Assert.True(m.Whiteness < 0.01, $"{p}: {m.Whiteness}");
+        }
+    }
+
+    [Fact]
     public void Speaking_LouderMeansWiderAndFaster()
     {
         var loud = new BrainMotion();
@@ -98,13 +123,16 @@ public class BrainMotionTests
     }
 
     [Fact]
-    public void Flashes_OnlyWhileSpeakingWithVoice()
+    public void Flashes_OnlyWhileSpeaking()
     {
         var f = new BrainFlashes(150, new Random(3));
         for (int i = 0; i < 120; i++) f.Step(Frame, speaking: false, audio: 1);
         for (int i = 0; i < 150; i++) Assert.Equal(0, f[i]);
+        // звук ещё не разобран или ответ текстом в чате — красные точки всё равно видны, но их немного
+        int quiet = 0;
         for (int i = 0; i < 120; i++) f.Step(Frame, speaking: true, audio: 0);
-        for (int i = 0; i < 150; i++) Assert.Equal(0, f[i]);
+        for (int i = 0; i < 150; i++) if (f[i] > 0.1) quiet++;
+        Assert.InRange(quiet, 3, 60);
         int lit = 0;
         for (int i = 0; i < 60; i++) f.Step(Frame, speaking: true, audio: 1);
         for (int i = 0; i < 150; i++) if (f[i] > 0.1) lit++;

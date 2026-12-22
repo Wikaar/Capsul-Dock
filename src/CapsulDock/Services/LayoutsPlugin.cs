@@ -10,13 +10,14 @@ namespace CapsulDock.Services;
 /// Встроенный плагин «Раскладки окон»: «разложи окна для работы», «рабочий режим» (имя раскладки или своя фраза),
 /// «запомни раскладку как …», «какие есть раскладки»; для мозга — инструмент window_layout.
 /// </summary>
-public sealed class LayoutsPlugin : ICapsulPlugin
+public sealed class LayoutsPlugin : ICapsulPlugin, ICapsulPluginIcon
 {
     public const string PluginId = "dock-layouts";
     private const string DynamicKey = "Раскладки окон: имена и свои фразы";
     private static bool _started;
 
     public string Id => PluginId;
+    public string Glyph => "\uF0E2";
     public string Name => "Раскладки окон";
     public string Description => "Запуск программ и расстановка окон по мониторам одной фразой: «разложи окна для работы».";
 

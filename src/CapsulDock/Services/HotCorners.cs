@@ -8,7 +8,7 @@ namespace CapsulDock.Services;
 
 /// <summary>
 /// Активные углы: курсор задержался в углу монитора — выполняется выбранное действие
-/// (Launchpad, Капс-экран, показать рабочий стол, обзор окон). Не срабатывают, пока зажата кнопка мыши
+/// (Launchpad, окно Капсулы, показать рабочий стол, обзор окон). Не срабатывают, пока зажата кнопка мыши
 /// (перетаскивание) и когда на мониторе полноэкранная игра или видео.
 /// </summary>
 internal static class HotCorners
@@ -17,7 +17,7 @@ internal static class HotCorners
     {
         ("none", "Ничего"),
         ("launchpad", "Launchpad"),
-        ("caps", "Капс-экран"),
+        ("caps", "Окно Капсулы"),
         ("desktop", "Показать рабочий стол"),
         ("overview", "Обзор окон"),
     };
@@ -99,7 +99,7 @@ internal static class HotCorners
                     ToggleDesktop();
                     break;
                 case "caps":
-                    CapsScreen();
+                    CapsulWindow.Toggle();
                     break;
             }
         }
@@ -117,37 +117,6 @@ internal static class HotCorners
         dynamic shell = Activator.CreateInstance(t)!;
         try { shell.ToggleDesktop(); }
         finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(shell); }
-    }
-
-    private static List<IntPtr>? _hiddenForCaps;
-
-    /// <summary>
-    /// Капс-экран: если он включён — свернуть окна на его мониторе, чтобы его было видно (повтор — вернуть окна).
-    /// Если не включён — открыть окно ядра Капсулы.
-    /// </summary>
-    private static void CapsScreen()
-    {
-        Native.RECT? bounds = CapsScreenWindow.ScreenBounds();
-        if (bounds is not Native.RECT b)
-        {
-            if (WikarIsland.App.Started) WikarIsland.Views.NeuralCoreWindow.Open();
-            return;
-        }
-        if (_hiddenForCaps is { Count: > 0 } hidden)
-        {
-            foreach (IntPtr h in hidden) Native.ShowWindow(h, 9 /* SW_RESTORE */);
-            _hiddenForCaps = null;
-            return;
-        }
-        MonitorInfo? m = Monitors.All().FirstOrDefault(x => x.Bounds.Left == b.Left && x.Bounds.Top == b.Top);
-        if (m == null) return;
-        _hiddenForCaps = new List<IntPtr>();
-        foreach (WikarIsland.Services.OpenWindow w in WikarIsland.Services.WindowControl.All())
-        {
-            if (Native.IsIconic(w.Handle) || Native.MonitorFromWindow(w.Handle, 2) != m.Handle) continue;
-            Native.ShowWindow(w.Handle, 6 /* SW_MINIMIZE */);
-            _hiddenForCaps.Add(w.Handle);
-        }
     }
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]

@@ -67,16 +67,19 @@ public sealed class SystemMonitorService : IDisposable
         }
     }
 
-    private readonly HashSet<string> _holders = new();
+    /// <summary>Кто держит опрос и как часто ему нужны свежие показания, мс.</summary>
+    private readonly Dictionary<string, int> _holders = new();
 
-    /// <summary>Опрос идёт, пока он нужен хоть кому-то: вкладкам панели («panel») или игровому режиму («game»).</summary>
-    public void Start(string who = "panel")
+    /// <summary>Опрос идёт, пока он нужен хоть кому-то: вкладкам панели («panel») или игровому режиму («game»). Частота — по самому нетерпеливому.</summary>
+    public void Start(string who = "panel", int periodMs = 1500)
     {
         lock (_lock)
         {
-            _holders.Add(who);
-            if (_timer != null) return;
-            _timer = new Timer(_ => Poll(), null, 0, 1500);
+            int before = _holders.Count > 0 ? _holders.Values.Min() : 0;
+            _holders[who] = periodMs;
+            int period = _holders.Values.Min();
+            if (_timer == null) _timer = new Timer(_ => Poll(), null, 0, period);
+            else if (period != before) _timer.Change(0, period);
         }
     }
 
@@ -84,8 +87,14 @@ public sealed class SystemMonitorService : IDisposable
     {
         lock (_lock)
         {
+            int before = _holders.Count > 0 ? _holders.Values.Min() : 0;
             _holders.Remove(who);
-            if (_holders.Count > 0) return;
+            if (_holders.Count > 0)
+            {
+                int period = _holders.Values.Min();
+                if (period != before) _timer?.Change(period, period);
+                return;
+            }
             _timer?.Dispose();
             _timer = null;
         }

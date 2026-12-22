@@ -7,9 +7,10 @@ namespace CapsulDock.Services;
 /// Встроенный плагин «Что у меня на экране?». Только голосовые команды — инструмента для мозга нет намеренно:
 /// снимок экрана уходит в ChatGPT лишь тогда, когда человек сам попросил.
 /// </summary>
-public sealed class ScreenPlugin : ICapsulPlugin
+public sealed class ScreenPlugin : ICapsulPlugin, ICapsulPluginIcon
 {
     public string Id => "dock-screen";
+    public string Glyph => "\uE7F4";
     public string Name => "Что у меня на экране";
     public string Description => "Снимок активного окна или монитора и вопрос про него ChatGPT — только по команде.";
 

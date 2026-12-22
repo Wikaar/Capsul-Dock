@@ -9,7 +9,7 @@ namespace CapsulDock.Views;
 
 /// <summary>
 /// «Управление» — всё, что раньше было в меню глаз Капсулки, и быстрые действия: микрофон, «усни», мозг, голос,
-/// «что у меня на экране», Neural Core, «Не беспокоить», таймер выключения и вкладки панели Капсулы.
+/// «что у меня на экране», окно Капсулы, «Не беспокоить», таймер выключения и вкладки панели Капсулы.
 /// </summary>
 public sealed partial class CenterWindow
 {
@@ -86,10 +86,10 @@ public sealed partial class CenterWindow
             actions.Children.Add(UI.Button("Что у меня на экране?", () =>
                 ScreenAsk.Start("что у меня на экране", ScreenAskRules.DefaultQuestion), left: true));
         var core = UI.Button("", () => { }, left: true);
-        void CoreText() => core.Content = WikarIsland.Views.NeuralCoreWindow.IsOpen ? "Закрыть Neural Core" : "Neural Core (Капсуль)";
+        void CoreText() => core.Content = CapsulWindow.IsOpen ? "Закрыть окно Капсулы" : "Окно Капсулы";
         core.Click += (_, _) =>
         {
-            WikarIsland.Views.NeuralCoreWindow.Toggle();
+            CapsulWindow.Toggle();
             Dispatcher.BeginInvoke(CoreText, System.Windows.Threading.DispatcherPriority.Background);
         };
         CoreText();

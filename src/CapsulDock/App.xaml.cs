@@ -107,7 +107,7 @@ public partial class App : Application
         SettingsBackup.Start(); // автокопия настроек раз в день (если выбрана папка)
 
         foreach (DesktopWidgetConfig w in Config.DesktopWidgets) ShowDesktopWidget(w);
-        CapsScreenWindow.Apply();
+        CapsulWindow.OpenOnStart();
 
         ApplyTaskbar();
         AutoStart.Apply(Config.AutoStart);
@@ -208,6 +208,13 @@ public partial class App : Application
             // 0.3: панель задач Windows прячется целиком — док её заменяет
             Config.HideTaskbar = true;
             Config.ConfigVersion = 3;
+            Config.Save();
+        }
+        // 0.37: полноэкранного Капс-экрана больше нет — у кого он был включён, тому вместе с Доком открывается окно Капсулы
+        if (Config.CapsScreen is { } old)
+        {
+            if (old.Enabled) Config.CapsulWindow.OpenOnStart = true;
+            Config.CapsScreen = null;
             Config.Save();
         }
     }
@@ -445,28 +452,11 @@ public partial class App : Application
             var w = new DesktopWidgetWindow(cfg);
             DesktopWidgets.Add(w);
             w.PlaceAndShow();
-            SyncDesktopWidgets();
             DesktopWidgetsChanged?.Invoke();
         }
         catch (Exception ex)
         {
             Log.Error(ex);
-        }
-    }
-
-    /// <summary>
-    /// Виджеты рабочего стола на мониторе Капс-экрана прячутся, пока режим включён, и возвращаются при выключении.
-    /// Их настройки не меняются; на других мониторах виджеты не трогаем.
-    /// </summary>
-    public static void SyncDesktopWidgets()
-    {
-        bool enabled = Config.CapsScreen.Enabled && !string.IsNullOrEmpty(Config.CapsScreen.Device);
-        Native.RECT? screen = CapsScreenWindow.ScreenBounds();
-        foreach (DesktopWidgetWindow w in DesktopWidgets)
-        {
-            bool? hide = CapsDesktopWidgets.ShouldHide(enabled, screen != null, screen is Native.RECT b && w.CenterIn(b));
-            if (hide == true && w.IsVisible) w.Hide();
-            else if (hide == false && !w.IsVisible) w.PlaceAndShow();
         }
     }
 

@@ -34,6 +34,23 @@ public sealed class PluginInfo
     /// <summary>У запущенного плагина есть своя страница настроек (<see cref="ICapsulPluginSettings"/>).</summary>
     public bool HasSettings => Running && Instance is ICapsulPluginSettings;
 
+    /// <summary>Значок в боковой панели: свой (<see cref="ICapsulPluginIcon"/>) или общий — деталь пазла.</summary>
+    public string Glyph
+    {
+        get
+        {
+            try
+            {
+                if (Instance is ICapsulPluginIcon { Glyph: { Length: > 0 } glyph }) return glyph;
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"плагин {Id}: значок не прочитался — {ex.Message}");
+            }
+            return "\uEA86";
+        }
+    }
+
     /// <summary>Страница настроек плагина; ошибка плагина не роняет Центр — вместо страницы будет текст ошибки.</summary>
     public FrameworkElement? CreateSettingsPage()
     {
@@ -95,6 +112,31 @@ public static class PluginHost
         {
             lock (Lock) return _widgets.Select(w => ($"plugin:{w.PluginId}:{w.Kind}", w.Title)).ToList();
         }
+    }
+
+    /// <summary>Виджеты одного плагина (вид «plugin:id:kind»).</summary>
+    public static IReadOnlyList<(string Kind, string Title)> WidgetsOf(string pluginId)
+    {
+        lock (Lock) return _widgets.Where(w => w.PluginId == pluginId).Select(w => ($"plugin:{w.PluginId}:{w.Kind}", w.Title)).ToList();
+    }
+
+    /// <summary>
+    /// Команды плагина, которые можно выполнить кнопкой: первая точная фраза (без «*») каждой команды
+    /// и сам обработчик — именно этого плагина, даже если такую же фразу знает другой.
+    /// </summary>
+    public static IReadOnlyList<(string Phrase, Func<Task<string?>> Run)> QuickCommands(string pluginId)
+    {
+        List<Cmd> cmds;
+        lock (Lock) cmds = _commands.Where(c => c.PluginId == pluginId).ToList();
+        var result = new List<(string, Func<Task<string?>>)>();
+        foreach (Cmd c in cmds)
+        {
+            string? phrase = c.Phrases.FirstOrDefault(p => !p.TrimEnd().EndsWith('*'));
+            if (phrase == null) continue;
+            Cmd cmd = c;
+            result.Add((phrase, () => cmd.Handler(new PluginCommandContext(CommandMatcher.Normalize(phrase), ""))));
+        }
+        return result;
     }
 
     public static bool HasTool(string name)

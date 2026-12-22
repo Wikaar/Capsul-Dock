@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CapsulDock.Services;
 
 namespace WikarIsland.Controls;
@@ -15,8 +16,9 @@ namespace WikarIsland.Controls;
 /// вокруг облако точек, линии от точек уходят к краю и внутрь мозга и едут вместе с его поворотом
 /// (силуэт по кадрам — <see cref="BrainRim"/>). Чёрный фон ролика убирает <see cref="BrainVideoEffect"/>.
 /// Точки движутся по фазе помощника (<see cref="BrainMotion"/>): ожидание — медленно плавают,
-/// слушаю — замирают, мозг уходит в белое сияние, думаю — по линиям бегут искры, говорю — пульсируют
+/// слушаю — замирают, думаю — ядро плавно движется в белой подсветке, по линиям бегут искры, говорю — пульсируют
 /// в такт голосу, отдельные точки с линиями вспыхивают красным (<see cref="BrainFlashes"/>), сбой — мозг краснеет.
+/// Кадры — по таймеру: 30 в секунду в разговоре, 10 в покое (ролик при этом стоит), на паузе ни одного.
 /// Слои: линии и ореол (этот элемент) → ролик → точки и сияние (верхний слой). Набор команд тот же, что был у сферы.
 /// </summary>
 public sealed class BrainCoreControl : FrameworkElement, IDisposable
@@ -41,10 +43,14 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     private readonly MediaElement _video;
     private readonly BrainVideoEffect? _effect;
     private readonly ScaleTransform _videoScale = new(1, 1);
+    private readonly TranslateTransform _videoShift = new();
+    private readonly DispatcherTimer _timer = new(DispatcherPriority.Render);
     private readonly Overlay _top;
     private double _lastFrame, _now;
     private double _audio, _bass, _mid, _high;
     private double _errorMix, _thinkMix, _listenMix;
+    private double _idleFor; // сколько секунд ядро в покое
+    private bool _playing, _idleMotion = true;
     private NeuralCoreState _state = NeuralCoreState.Standby;
     private bool _subscribed, _disposed, _paused, _videoReady;
     private readonly Point[] _cloud = new Point[CloudCount];
@@ -57,7 +63,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     {
         Focusable = false;
         IsHitTestVisible = false;
-        ClipToBounds = false; // облако точек шире квадрата ядра на Капс-экране — не обрезаем
+        ClipToBounds = false; // облако точек шире квадрата ядра — не обрезаем
 
         _video = new MediaElement
         {
@@ -68,7 +74,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
             Stretch = Stretch.Fill,
             StretchDirection = StretchDirection.Both,
             IsHitTestVisible = false,
-            RenderTransform = _videoScale,
+            RenderTransform = new TransformGroup { Children = { _videoScale, _videoShift } },
             RenderTransformOrigin = new Point(0.5, 0.5),
         };
         if (BrainVideoEffect.Available)
@@ -77,7 +83,8 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
             _video.Effect = _effect;
         }
         _video.MediaOpened += (_, _) => _videoReady = true;
-        _video.MediaEnded += (_, _) => { _video.Position = TimeSpan.Zero; if (!_paused) _video.Play(); };
+        _timer.Tick += (_, _) => OnFrame();
+        _video.MediaEnded += (_, _) => { _video.Position = TimeSpan.Zero; if (_playing) _video.Play(); };
         _video.MediaFailed += (_, _) => _videoReady = false;
         string path = Path.Combine(AppContext.BaseDirectory, "Assets", "brain.mp4");
         if (File.Exists(path)) _video.Source = new Uri(path, UriKind.Absolute);
@@ -144,7 +151,58 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     public void SetState(NeuralCoreState state)
     {
         if (!Dispatcher.CheckAccess()) { _ = Dispatcher.BeginInvoke(() => SetState(state)); return; }
+        if (_state == state) return;
         _state = state;
+        Wake(); // в покое кадры редкие или стоят — на смену состояния отвечаем сразу
+    }
+
+    /// <summary>Перед каждым кадром: драйвер передаёт сюда громкость голоса, своего таймера ему не нужно.</summary>
+    public event Action? FrameStarting;
+
+    /// <summary>Еле заметное движение в покое. Выключено — вернувшись в покой, ядро замирает и не рисуется.</summary>
+    public bool IdleMotion
+    {
+        get => _idleMotion;
+        set
+        {
+            _idleMotion = value;
+            Wake();
+        }
+    }
+
+    /// <summary>Размер сменился — перерисовать, даже если в покое кадры стоят.</summary>
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
+    {
+        base.OnRenderSizeChanged(sizeInfo);
+        Wake();
+    }
+
+    private void Wake()
+    {
+        _idleFor = 0;
+        if (!_subscribed) return;
+        if (!_timer.IsEnabled) _lastFrame = _clock.Elapsed.TotalSeconds; // стояли — без скачка времени
+        SetInterval(CapsulWindowRules.FrameInterval(Phase(_state), settled: false, _idleMotion));
+    }
+
+    private void SetInterval(int ms)
+    {
+        if (ms <= 0)
+        {
+            _timer.Stop();
+            return;
+        }
+        var span = TimeSpan.FromMilliseconds(ms);
+        if (_timer.Interval != span) _timer.Interval = span;
+        if (!_timer.IsEnabled) _timer.Start();
+    }
+
+    private void SetPlaying(bool on)
+    {
+        if (_playing == on || _video.Source == null) return;
+        _playing = on;
+        if (on) _video.Play();
+        else _video.Pause();
     }
 
     /// <summary>Пауза: ни кадров, ни видео (окно свёрнуто, монитор закрыт игрой).</summary>
@@ -164,9 +222,9 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     {
         if (_subscribed || _disposed || _paused) return;
         _lastFrame = _clock.Elapsed.TotalSeconds; // после паузы — без скачка времени
-        CompositionTarget.Rendering += OnRendering;
         _subscribed = true;
-        if (_video.Source != null) _video.Play();
+        SetPlaying(true); // первый кадр ролика нужен и в покое; потом его остановит OnFrame
+        Wake();
     }
 
     private void OnUnloaded(object sender, RoutedEventArgs e) => StopRendering();
@@ -174,9 +232,9 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     private void StopRendering()
     {
         if (!_subscribed) return;
-        CompositionTarget.Rendering -= OnRendering;
+        _timer.Stop();
         _subscribed = false;
-        if (_video.Source != null) _video.Pause();
+        SetPlaying(false);
     }
 
     private static BrainPhase Phase(NeuralCoreState s) => s switch
@@ -189,9 +247,10 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
     };
 
     /// <summary>Шаг кадра: движение, вспышки, смешивание состояний, позиции точек и концов линий.</summary>
-    private void OnRendering(object? sender, EventArgs e)
+    private void OnFrame()
     {
         if (_disposed || !IsVisible) return;
+        FrameStarting?.Invoke();
         double w = ActualWidth, h = ActualHeight;
         if (w < 8 || h < 8) return;
 
@@ -199,6 +258,12 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         double dt = Math.Clamp(now - _lastFrame, 0, BrainMotion.MaxStep);
         _lastFrame = now;
         _now = now;
+
+        // вернулись в покой и всё плавно погасло — ролик останавливаем, кадры реже (или вовсе не нужны)
+        _idleFor = _state == NeuralCoreState.Standby ? _idleFor + dt : 0;
+        bool settled = _idleFor > 1.5 && (_videoReady || _video.Source == null || _idleFor > 10);
+        SetPlaying(!settled);
+        SetInterval(CapsulWindowRules.FrameInterval(Phase(_state), settled, _idleMotion));
         bool speaking = _state == NeuralCoreState.Speaking;
         _motion.Step(dt, Phase(_state), _audio, _bass, _high);
         _flashes.Step(dt, speaking, _audio);
@@ -208,8 +273,12 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         _listenMix = Mix(_listenMix, _state == NeuralCoreState.Listening, Math.Exp(-7 * dt));
 
         _s = Scale(w, h);
-        _cx = w * 0.5;
-        _cy = h * 0.5;
+        // «думаю»: ядро целиком плавно покачивается
+        double swayX = Math.Sin(now * 1.1) * 0.05 * _s * _thinkMix, swayY = Math.Sin(now * 1.7 + 0.6) * 0.035 * _s * _thinkMix;
+        _cx = w * 0.5 + swayX;
+        _cy = h * 0.5 + swayY;
+        _videoShift.X = swayX;
+        _videoShift.Y = swayY;
         _voice = speaking ? _audio : 0;
         _breathe = 1 + Math.Sin(now * 0.8) * 0.008 + _voice * 0.035 + (speaking ? _bass * 0.02 : 0);
         _glow = _motion.Glow;
@@ -217,10 +286,10 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
 
         if (_effect != null)
         {
-            double pulse = _listenMix * (0.85 + 0.15 * Math.Sin(now * 2.4));
+            double pulse = WhitePulse(now);
             _effect.Tint = _errorMix;
             _effect.Whiten = pulse * 0.45;
-            _effect.Gain = (0.6 + _glow * 0.4) * (1 + pulse * 0.55);
+            _effect.Gain = (0.6 + _glow * 0.4) * (1 + pulse * 0.55 + _listenMix * 0.2);
         }
 
         // облако: база + плавный хаос × размах + толчок от голоса наружу
@@ -250,6 +319,9 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         _top.InvalidateVisual();
     }
 
+    /// <summary>Белая подсветка «думаю» с мягким дыханием, 0..1.</summary>
+    private double WhitePulse(double now) => _motion.Whiteness * (0.85 + 0.15 * Math.Sin(now * 2.4));
+
     private static double Mix(double v, bool on, double k) => (on ? 1 : 0) + (v - (on ? 1 : 0)) * k;
 
     /// <summary>Нижний слой: ореол и линии (под роликом).</summary>
@@ -277,16 +349,16 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
             DrawLink(dc, linePens, _cloud[a], _cloud[b], s * 0.7, lineGain * 0.7, Math.Max(_flashes[a], _flashes[b]));
     }
 
-    /// <summary>Верхний слой: белое сияние «слушаю», узлы на мозге, искры «думаю», точки облака.</summary>
+    /// <summary>Верхний слой: белое сияние «думаю», узлы на мозге, искры «думаю», точки облака.</summary>
     private void RenderTop(DrawingContext dc)
     {
         if (_s <= 0) return;
         double s = _s, now = _now, glow = _glow;
         bool red = _errorMix > 0.5;
 
-        if (_listenMix > 0.01)
+        if (_motion.Whiteness > 0.01)
         {
-            double pl = _listenMix * (0.85 + 0.15 * Math.Sin(now * 2.4));
+            double pl = WhitePulse(now);
             (double ccx, double ccy) = Rim?.Center(_videoReady ? _video.Position.TotalSeconds : now) ?? (0, 0);
             var center = new Point(_cx + ccx * s * _breathe, _cy + ccy * s * _breathe);
             var white = new RadialGradientBrush

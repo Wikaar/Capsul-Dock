@@ -50,6 +50,14 @@ public sealed class WindowPlacement
     public bool Maximized { get; set; }
 }
 
+/// <summary>Размер виджета: ширина и высота содержимого (0 — как задумано) и масштаб целиком (по диагонали).</summary>
+public interface IWidgetSize
+{
+    double Width { get; set; }
+    double Height { get; set; }
+    double Scale { get; set; }
+}
+
 /// <summary>Виджет на рабочем столе: вид и положение (в физических пикселях экрана).</summary>
 public sealed class DesktopWidgetConfig : IWidgetSize
 {
@@ -159,8 +167,11 @@ public sealed class DockConfig
     public string WCalendarEmail { get; set; } = "";
     /// <summary>Токен обновления WCalendar, зашифрованный DPAPI текущего пользователя.</summary>
     public string WCalendarRefreshProtected { get; set; } = "";
-    /// <summary>Капс-экран: полноэкранный режим Капсуля на выбранном мониторе.</summary>
-    public CapsScreenConfig CapsScreen { get; set; } = new();
+    /// <summary>Окно Капсулы: место, размеры панелей, что показывать.</summary>
+    public CapsulWindowConfig CapsulWindow { get; set; } = new();
+    /// <summary>Капс-экран до 0.37 (полноэкранный режим убран): читается один раз при переносе.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LegacyCapsScreen? CapsScreen { get; set; }
     /// <summary>Открытый раздел Launchpad: apps или games.</summary>
     public string LaunchpadTab { get; set; } = "apps";
 

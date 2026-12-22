@@ -31,7 +31,7 @@ public sealed class ChatMessage
 /// <summary>
 /// Виджет «Чат с Капсулкой»: пишешь ей текстом — она отвечает здесь же тем мозгом, что выбран в настройках
 /// (Groq, Gemini, Claude, ChatGPT), выполняет команды и, если включён динамик, говорит ответ голосом.
-/// Переписка общая для всех копий виджета (рабочий стол, Капс-экран) и живёт, пока запущен док.
+/// Переписка общая для всех копий виджета (рабочий стол, окно Капсулы) и живёт, пока запущен док.
 /// </summary>
 public sealed class ChatPanel : LivePanel, IFlexWidget
 {
@@ -41,6 +41,25 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
     private static readonly List<ChatMessage> History = new();
     private static bool _busy;
     private static event Action? HistoryChanged;
+
+    /// <summary>Чем занят чат — ядро в окне Капсулы думает и отвечает вместе с ним.</summary>
+    public static ChatActivity Activity { get; private set; }
+    public static event Action? ActivityChanged;
+
+    private static void SetActivity(ChatActivity a)
+    {
+        if (Activity == a) return;
+        Activity = a;
+        ActivityChanged?.Invoke();
+    }
+
+    /// <summary>Ответ пришёл целиком — ядро «отвечает» ещё пару секунд, пока его читают, если не начался новый вопрос.</summary>
+    private static async Task FinishActivityAsync()
+    {
+        SetActivity(ChatActivity.Answering);
+        await Task.Delay(2500);
+        if (!_busy) SetActivity(ChatActivity.None);
+    }
 
     private readonly StackPanel _list = new();
     private readonly ScrollViewer _scroll;
@@ -466,6 +485,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         var reply = new ChatMessage { Mine = false };
         Add(reply);
         _busy = true;
+        SetActivity(ChatActivity.Thinking);
         HistoryChanged?.Invoke();
 
         Dispatcher ui = Dispatcher;
@@ -480,6 +500,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
             if (streamed.Length > 0) streamed.Append(' ');
             streamed.Append(sentence.Trim());
             reply.Text = streamed.ToString();
+            if (_busy) SetActivity(ChatActivity.Answering);
             HistoryChanged?.Invoke();
             if (sentences != null)
             {
@@ -531,6 +552,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         {
             sentences?.Writer.TryComplete();
             _busy = false;
+            _ = FinishActivityAsync();
             HistoryChanged?.Invoke();
             if (_input.IsKeyboardFocusWithin || Window.GetWindow(this)?.IsActive == true) _input.Focus();
         }

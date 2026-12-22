@@ -150,11 +150,56 @@ internal static partial class DockSettings
         b.Add(LayoutSettings());
     }
 
-    /// <summary>«Капс-экран»: монитор и виджеты.</summary>
+    /// <summary>«Окно Капсулы»: когда открывать, что показывать, значки боковой панели.</summary>
     public static void FillCaps(Blocks b)
     {
-        b.Section("Капс-экран");
-        b.Add(CapsScreenSettings(Monitors.All()));
+        CapsulWindowConfig cfg = C.CapsulWindow;
+        void Apply()
+        {
+            C.Save();
+            CapsulWindow.ApplySettings();
+        }
+
+        b.Section("Окно Капсулы");
+        b.Add(Hint("В центре — нейроядро, слева — значки чата, встроенных панелей и плагинов, справа — показатели компьютера. " +
+                   "Нажатие на значок раскрывает панель, повторное — сворачивает. Размер окна меняется за края, ширина панелей — за их границы."));
+        b.Add(Check("Открывать вместе с Доком", cfg.OpenOnStart, v =>
+        {
+            cfg.OpenOnStart = v;
+            C.Save();
+        }));
+        b.Add(Check("Еле заметное движение ядра в покое (выключите, чтобы в покое оно совсем не рисовалось)", cfg.IdleMotion, v =>
+        {
+            cfg.IdleMotion = v;
+            Apply();
+        }));
+        b.Add(UI.Button("Открыть окно", () => CapsulWindow.Open(), left: true));
+        b.Add(UI.Button("Вернуть исходные размеры", CapsulWindow.ResetLayout, left: true));
+
+        b.Section("Показатели компьютера");
+        b.Add(Check("Показывать загрузку процессора, видеокарты и памяти", cfg.ShowMetrics, v =>
+        {
+            cfg.ShowMetrics = v;
+            Apply();
+        }));
+        b.Add(Check("Показывать температуру и видеопамять (датчики опрашиваются раз в 5 секунд, пока окно видно)", cfg.ShowTemperatures, v =>
+        {
+            cfg.ShowTemperatures = v;
+            Apply();
+        }));
+
+        b.Section("Значки боковой панели");
+        foreach (SideItem item in SideItems.All())
+        {
+            string key = item.Key;
+            b.Add(Check(item.Title, !cfg.HiddenItems.Contains(key), v =>
+            {
+                cfg.HiddenItems.RemoveAll(k => k == key);
+                if (!v) cfg.HiddenItems.Add(key);
+                Apply();
+            }));
+        }
+        b.Add(Hint("Значок есть у каждого включённого плагина. Сами плагины включаются в разделе «Плагины»."));
     }
 
     /// <summary>«Календарь»: откуда виджет берёт события.</summary>
@@ -660,74 +705,6 @@ internal static partial class DockSettings
     {
         App.Config.Save();
         App.RebuildDocks();
-    }
-
-    /// <summary>Капс-экран: включить и выбрать монитор (один).</summary>
-    private static FrameworkElement CapsScreenSettings(List<MonitorInfo> monitors)
-    {
-        CapsScreenConfig cfg = C.CapsScreen;
-        var box = new StackPanel();
-        box.Children.Add(Hint("Один монитор целиком отдаётся Капсулю: оформление, ядро по центру и виджеты, расставленные как удобно. " +
-                              "Экран лежит под всеми окнами; правый клик по пустому месту — добавить виджет."));
-        var choices = new List<(CheckBox Box, string Device)>();
-        var monitorsPanel = new StackPanel { Margin = new Thickness(22, 4, 0, 0) };
-        void Refresh()
-        {
-            foreach (var (b, d) in choices) b.IsChecked = d == cfg.Device;
-            monitorsPanel.IsEnabled = cfg.Enabled;
-        }
-        box.Children.Add(Check("Включить Капс-экран", cfg.Enabled, v =>
-        {
-            cfg.Enabled = v;
-            // монитор не выбран — берём неосновной (рабочим обычно остаётся основной)
-            if (v && (cfg.Device == null || monitors.All(m => m.Device != cfg.Device)))
-            {
-                MonitorInfo? pick = monitors.FirstOrDefault(m => !m.Primary) ?? monitors.FirstOrDefault();
-                cfg.Device = pick?.Device;
-                cfg.DeviceId = pick?.Id;
-            }
-            App.Config.Save();
-            Refresh();
-            CapsScreenWindow.Apply();
-        }));
-        foreach (MonitorInfo m in monitors)
-        {
-            string device = m.Device;
-            CheckBox c = Check(m.Title, device == cfg.Device, v =>
-            {
-                if (!v)
-                {
-                    Refresh(); // снять выбор нельзя — выберите другой монитор
-                    return;
-                }
-                if (cfg.Device == device) return;
-                cfg.Device = device;
-                cfg.DeviceId = m.Id;
-                App.Config.Save();
-                Refresh();
-                CapsScreenWindow.Apply();
-            });
-            choices.Add((c, device));
-            monitorsPanel.Children.Add(c);
-        }
-        box.Children.Add(monitorsPanel);
-
-        var reset = new Button
-        {
-            Content = "Сбросить расстановку виджетов",
-            Style = UI.ButtonStyle,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 8, 0, 0),
-        };
-        reset.Click += (_, _) =>
-        {
-            cfg.Widgets = CapsLayout.Default();
-            App.Config.Save();
-            CapsScreenWindow.RebuildWidgets();
-        };
-        box.Children.Add(reset);
-        Refresh();
-        return box;
     }
 
     private static TextBlock Hint(string text) => UI.Hint(text);

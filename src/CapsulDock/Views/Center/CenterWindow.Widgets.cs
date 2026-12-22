@@ -33,7 +33,7 @@ public sealed partial class CenterWindow
                 string title = kinds.FirstOrDefault(k => k.Kind == c.Kind).Title ?? c.Kind;
                 var card = new StackPanel { Margin = new Thickness(0, 6, 0, 8) };
                 card.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                card.Children.Add(UI.Hint($"Место на экране: {c.X}, {c.Y} (пиксели). {(w.IsVisible ? "" : "Сейчас спрятан — его монитор занят Капс-экраном.")}"));
+                card.Children.Add(UI.Hint($"Место на экране: {c.X}, {c.Y} (пиксели)."));
                 card.Children.Add(UI.Check("Закрепить на месте (перетаскивание выключено)", c.Locked, w.SetLocked));
 
                 var scaleText = new TextBlock { Text = $"{c.Scale:0.00}×", Width = 50, VerticalAlignment = VerticalAlignment.Center };

@@ -15,7 +15,7 @@ namespace SynologyPlugin;
 /// «контейнер valheim» — голосом и в чате; виджет «Synology NAS»; инструмент мозга synology_status;
 /// карточки, если контейнер остановился, место кончается или NAS пропал.
 /// </summary>
-public sealed class SynologyPlugin : ICapsulPlugin
+public sealed class SynologyPlugin : ICapsulPlugin, ICapsulPluginIcon
 {
     private IPluginHost? _host;
     private NasSettings _settings = new();
@@ -27,6 +27,7 @@ public sealed class SynologyPlugin : ICapsulPlugin
     private readonly HashSet<string> _lowReported = new();
 
     public string Id => "synology-nas";
+    public string Glyph => "\uE968";
     public string Name => "Synology NAS";
     public string Description => "Загрузка, свободное место, VPN и контейнеры Docker вашего NAS — голосом, виджетом и для мозга.";
 
