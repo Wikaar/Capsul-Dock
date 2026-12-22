@@ -99,7 +99,7 @@ internal static class HotCorners
                     ToggleDesktop();
                     break;
                 case "caps":
-                    CapsulWindow.Toggle();
+                    CapsulWindow.Reveal();
                     break;
             }
         }

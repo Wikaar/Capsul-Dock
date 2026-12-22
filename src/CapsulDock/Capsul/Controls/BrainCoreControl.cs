@@ -82,7 +82,11 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
             _effect = new BrainVideoEffect();
             _video.Effect = _effect;
         }
-        _video.MediaOpened += (_, _) => _videoReady = true;
+        _video.MediaOpened += (_, _) =>
+        {
+            _videoReady = true;
+            _idleFor = 0; // первый кадр должен успеть появиться, прежде чем покой остановит ролик
+        };
         _timer.Tick += (_, _) => OnFrame();
         _video.MediaEnded += (_, _) => { _video.Position = TimeSpan.Zero; if (_playing) _video.Play(); };
         _video.MediaFailed += (_, _) => _videoReady = false;
@@ -263,7 +267,7 @@ public sealed class BrainCoreControl : FrameworkElement, IDisposable
         _idleFor = _state == NeuralCoreState.Standby ? _idleFor + dt : 0;
         bool settled = _idleFor > 1.5 && (_videoReady || _video.Source == null || _idleFor > 10);
         SetPlaying(!settled);
-        SetInterval(CapsulWindowRules.FrameInterval(Phase(_state), settled, _idleMotion));
+        SetInterval(CapsulWindowRules.FrameInterval(Phase(_state), settled, _idleMotion || _idleFor < 8)); // символы за ядром гаснут около шести секунд
         bool speaking = _state == NeuralCoreState.Speaking;
         _motion.Step(dt, Phase(_state), _audio, _bass, _high);
         _flashes.Step(dt, speaking, _audio);

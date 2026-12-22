@@ -379,7 +379,7 @@ public static class App
             if (DockMode && Settings.NeuralCoreAutoOpen && Voice.State == VoiceState.Listening)
                 Pill.Dispatcher.BeginInvoke(() =>
                 {
-                    if (!CapsulDock.Views.CapsulWindow.IsOpen) CapsulDock.Views.CapsulWindow.Open(activate: false);
+                    CapsulDock.Views.CapsulWindow.Open(activate: false);
                 });
         };
         if (Settings.VoiceEnabled) AppIndex.BuildInBackground(); // чтобы первая «запусти …» не ждала сканирования

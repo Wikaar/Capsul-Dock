@@ -66,7 +66,8 @@ public sealed class CapsulWindow : Window
         }
         else if (_instance.WindowState == WindowState.Minimized)
         {
-            _instance.WindowState = WindowState.Normal;
+            if (activate) _instance.WindowState = WindowState.Normal;
+            else Native.ShowWindow(_instance._hwnd, 4 /* SW_SHOWNOACTIVATE: развернуть, не забирая фокус */);
         }
         if (activate) _instance.Activate();
     }
@@ -76,6 +77,13 @@ public sealed class CapsulWindow : Window
     public static void Toggle()
     {
         if (_instance != null) _instance.Close();
+        else Open();
+    }
+
+    /// <summary>Активный угол: окна не видно (свёрнуто, закрыто другим) — показать, видно — закрыть.</summary>
+    public static void Reveal()
+    {
+        if (_visibleOnScreen) CloseIfOpen();
         else Open();
     }
 
@@ -324,7 +332,11 @@ public sealed class CapsulWindow : Window
         {
             // развернуть могут Win+↑ и перетаскивание к верхнему краю — полноэкранного режима у окна нет
             if (WindowState == WindowState.Maximized) WindowState = WindowState.Normal;
-            else UpdateVisibility();
+            else
+            {
+                CheckCovered();
+                UpdateVisibility();
+            }
         };
         Activated += (_, _) => CheckCovered();
         PreviewKeyDown += (_, e) =>
