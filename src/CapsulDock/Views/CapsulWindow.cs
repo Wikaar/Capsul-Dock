@@ -170,16 +170,14 @@ public sealed class CapsulWindow : Window
         Title = "Капсула";
         Width = CapsulWindowRules.DefaultWidth;
         Height = CapsulWindowRules.DefaultHeight;
-        MinWidth = CapsulWindowRules.MinWidth + 2; // и рамка в пиксель с каждой стороны
+        MinWidth = CapsulWindowRules.MinWidth;
         MinHeight = CapsulWindowRules.MinHeight;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.CanResize;
         UseLayoutRounding = true;
         Background = new SolidColorBrush(Color.FromRgb(2, 4, 12));
-        // Windows 11 скругляет окно и рисует рамку сама; на Windows 10 углы обрезает WindowChrome, рамка своя
-        BorderThickness = new Thickness(SystemCorners ? 0 : 1);
-        BorderBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x34, 0x58));
+        BorderThickness = new Thickness(0); // рамка рисуется внутри и повторяет скругление
         FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
         TextElement.SetForeground(this, (Brush)Application.Current.Resources["TextBrush"]);
         // своя шапка вместо системной; окно непрозрачное — его рисует видеокарта, а не процессор
@@ -187,9 +185,10 @@ public sealed class CapsulWindow : Window
         {
             CaptionHeight = 0,
             ResizeBorderThickness = new Thickness(6),
-            // нулевая рамка заставляет WindowChrome задать окну область (region), а такие окна Windows 11 не скругляет
-            GlassFrameThickness = new Thickness(SystemCorners ? 1 : 0),
-            CornerRadius = new CornerRadius(SystemCorners ? 0 : 10),
+            // углы обрезает область окна (region): одинаково на Windows 10 и 11 и без прозрачности, которую рисует процессор.
+            // WindowChrome отдаёт это число в CreateRoundRectRgn как диаметр, поэтому оно вдвое больше радиуса
+            GlassFrameThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(Corner * 2),
             UseAeroCaptionButtons = false,
         });
         RestorePlacement();
@@ -317,7 +316,14 @@ public sealed class CapsulWindow : Window
         main.Children.Add(line);
         main.Children.Add(new Grid { Children = { _body, _cardLayer } });
         // небо неподвижно: звёзды нарисованы один раз и не тратят кадры
-        Content = new Grid { Children = { new SpaceBackground { Paused = true }, main } };
+        var rim = new Border
+        {
+            CornerRadius = new CornerRadius(Corner),
+            BorderThickness = new Thickness(1.5),
+            BorderBrush = new SolidColorBrush(Color.FromRgb(0x24, 0x34, 0x58)),
+            IsHitTestVisible = false,
+        };
+        Content = new Grid { Children = { new SpaceBackground { Paused = true }, main, rim } };
 
         RebuildRail();
         ShowItem(Cfg.OpenItem);
@@ -520,7 +526,7 @@ public sealed class CapsulWindow : Window
     private void LayoutPanels()
     {
         bool side = _shownItem.Length > 0, metrics = Cfg.ShowMetrics;
-        double total = _body.ActualWidth > 0 ? _body.ActualWidth : Width - 2;
+        double total = _body.ActualWidth > 0 ? _body.ActualWidth : Width;
         (double s, double m) = CapsulWindowRules.Fit(total, Cfg.SideWidth, Cfg.MetricsWidth, side, metrics);
         _sideColumn.Width = new GridLength(s);
         _metricsColumn.Width = new GridLength(m);
@@ -656,13 +662,10 @@ public sealed class CapsulWindow : Window
         base.OnSourceInitialized(e);
         _hwnd = new WindowInteropHelper(this).Handle;
         NativeMethods.SetDwmInt(_hwnd, NativeMethods.DWMWA_USE_IMMERSIVE_DARK_MODE, 1);
-        if (!SystemCorners) return;
-        NativeMethods.SetDwmInt(_hwnd, NativeMethods.DWMWA_WINDOW_CORNER_PREFERENCE, NativeMethods.DWMWCP_ROUND);
-        NativeMethods.SetDwmInt(_hwnd, 34 /* DWMWA_BORDER_COLOR, 0x00BBGGRR */, 0x00583424);
     }
 
-    /// <summary>Windows 11: скругление и рамку окна делает система.</summary>
-    private static readonly bool SystemCorners = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+    /// <summary>Радиус углов окна — как у остальных окон Дока.</summary>
+    private const double Corner = 16;
 
     protected override void OnClosing(CancelEventArgs e)
     {
