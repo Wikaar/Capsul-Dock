@@ -516,17 +516,14 @@ public sealed partial class AssistantService
             App.Notes.Save();
             return new AssistantReply("Записал.", Silent: true);
         }
-        // окно Neural Core Капсуля
-        if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|капсуля|капсуль|neural core)$")).Success)
+        // окно Капсулы с нейроядром
+        if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|капсуля|капсуль|neural core|окно капсулы)$")).Success)
         {
             bool open = m.Groups[1].Value is "открой" or "покажи" or "включи";
-            // ядро и так на Капс-экране — лишнее окно не открываем
-            if (open && CapsulDock.Views.CapsScreenWindow.IsVisibleOnScreen)
-                return new AssistantReply(UserAddress.Apply("Я на втором экране, сэр."));
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
-                if (open) Views.NeuralCoreWindow.Open();
-                else Views.NeuralCoreWindow.CloseIfOpen();
+                if (open) CapsulDock.Views.CapsulWindow.Open();
+                else CapsulDock.Views.CapsulWindow.CloseIfOpen();
             });
             return new AssistantReply(open ? "Ядро на экране, сэр." : "", Silent: !open);
         }
@@ -1714,7 +1711,7 @@ public sealed partial class AssistantService
                     ["question"] = Str("Что исследовать — полная формулировка пользователя"),
                     ["quick"] = Bool("true, если просят быстро/кратко («быстро найди») — дешевле и проще; иначе false"),
                 }, "question"),
-            Fn("show_card", "Покажи карточку на Капс-экране на вопросы «кто такой / что такое / расскажи про …». " +
+            Fn("show_card", "Покажи карточку в окне Капсулы на вопросы «кто такой / что такое / расскажи про …». " +
                     "follow_up=true — уточнение к открытой карточке, ответ передай в answer.",
                 new JsonObject
                 {

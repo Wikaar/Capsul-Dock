@@ -10,10 +10,10 @@ using WikarIsland.Services;
 
 namespace WikarIsland.Views;
 
-/// <summary>Настройки Капсулы: Neural Core, видео YouTube и голос Fish Audio.</summary>
+/// <summary>Настройки Капсулы: нейроядро, видео YouTube и голос Fish Audio.</summary>
 public partial class CapsulSettings
 {
-    // ---------- Neural Core ----------
+    // ---------- нейроядро ----------
 
     private void NeuralCore_Changed(object sender, RoutedEventArgs e)
     {
@@ -25,11 +25,10 @@ public partial class CapsulSettings
             : CoreFxOff.IsChecked == true ? "off"
             : "rain";
         App.Settings.Save();
-        NeuralCoreWindow.ApplySettings();
-        CapsulDock.Views.CapsScreenWindow.ApplySettings();
+        CapsulDock.Views.CapsulWindow.ApplySettings();
     }
 
-    private void NeuralCoreOpen_Click(object sender, RoutedEventArgs e) => NeuralCoreWindow.Open();
+    private void NeuralCoreOpen_Click(object sender, RoutedEventArgs e) => CapsulDock.Views.CapsulWindow.Open();
 
     // ---------- видео YouTube ----------
 

@@ -10,9 +10,10 @@ namespace CapsulDock.Services;
 /// <summary>
 /// Встроенный плагин «Окна»: голосом и в чате — «покажи все окна», «обзор окон»; для мозга — инструмент window_overview.
 /// </summary>
-public sealed class WindowsPlugin : ICapsulPlugin
+public sealed class WindowsPlugin : ICapsulPlugin, ICapsulPluginIcon
 {
     public string Id => "dock-windows";
+    public string Glyph => "\uE7C4";
     public string Name => "Окна";
     public string Description => "Обзор всех окон монитора плиткой (как Mission Control) — голосом, в чате и мозгом помощника.";
 

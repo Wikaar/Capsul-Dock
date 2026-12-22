@@ -15,7 +15,7 @@ namespace HelloPlugin;
 /// и инструмент мозга world_time («сколько сейчас времени в Токио»). Своя страница в «Центре Капсулы»
 /// (ICapsulPluginSettings) — галочка «Показывать секунды» для виджета.
 /// </summary>
-public sealed class HelloPlugin : ICapsulPlugin, ICapsulPluginSettings
+public sealed class HelloPlugin : ICapsulPlugin, ICapsulPluginSettings, ICapsulPluginIcon
 {
     private static bool _seconds;
     private static string Format => _seconds ? "HH:mm:ss" : "HH:mm";
@@ -32,6 +32,8 @@ public sealed class HelloPlugin : ICapsulPlugin, ICapsulPluginSettings
     private IPluginHost? _host;
 
     public string Id => "hello-example";
+    /// <summary>Значок в боковой панели окна Капсулы (необязательно).</summary>
+    public string Glyph => "\uE76E";
     public string Name => "Пример плагина";
     public string Description => "Дни до Нового года, монетка, виджет «Время в мире» и время в любом городе для мозга.";
 

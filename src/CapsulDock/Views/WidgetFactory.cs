@@ -5,7 +5,7 @@ using CapsulDock.Services;
 
 namespace CapsulDock.Views;
 
-/// <summary>Все виды виджетов Дока: для рабочего стола и для Капс-экрана (и виджеты DLL-плагинов).</summary>
+/// <summary>Все виды виджетов Дока: для рабочего стола и окна Капсулы (и виджеты DLL-плагинов).</summary>
 public static class WidgetFactory
 {
     private static readonly (string Kind, string Title)[] BuiltIn =
@@ -32,13 +32,6 @@ public static class WidgetFactory
         "chat" => new ChatPanel(),
         _ when kind.StartsWith("plugin:", System.StringComparison.Ordinal) => PluginHost.CreateWidget(kind) ?? Missing(),
         _ => new ClockPanel(),
-    };
-
-    /// <summary>Виджет для Капс-экрана: где нужно — компактнее, чем на рабочем столе.</summary>
-    public static UIElement BuildCaps(string kind) => kind switch
-    {
-        "claude" => new ClaudeSummaryPanel(),
-        _ => Build(kind),
     };
 
     /// <summary>Плагин виджета выключен или удалён — карточка остаётся, чтобы её можно было убрать.</summary>

@@ -1,18 +1,19 @@
 using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
+using CapsulDock.Services;
+using CapsulDock.Views;
 using WikarIsland.Services;
 
 namespace WikarIsland.Controls;
 
 /// <summary>
 /// Общий драйвер ядра Капсуля: фаза из состояния голосового помощника, пульс — из звука Капсулки,
-/// Матрица за ядром при ответе, статусная строка. Им пользуются окно ядра и Капс-экран.
+/// Матрица за ядром при ответе, статусная строка. Им пользуется окно Капсулы.
 /// </summary>
 public sealed class CoreDriver : IDisposable
 {
-    private readonly BrainCoreControl _core;
+    private readonly SphereCoreControl _core;
     private readonly MatrixOverlay _matrix;
     private readonly TextBlock _status;
     private bool _attached;
@@ -20,7 +21,7 @@ public sealed class CoreDriver : IDisposable
     private DateTime _errorUntil = DateTime.MinValue;
     private NeuralCoreState _shown = (NeuralCoreState)(-1);
 
-    public CoreDriver(BrainCoreControl core, MatrixOverlay matrix, TextBlock status)
+    public CoreDriver(SphereCoreControl core, MatrixOverlay matrix, TextBlock status)
     {
         _core = core;
         _matrix = matrix;
@@ -60,6 +61,7 @@ public sealed class CoreDriver : IDisposable
         App.Voice.Changed += UpdateState;
         App.Speech.SpeakingChanged += UpdateState;
         AssistantAudioMeter.Error += OnError;
+        ChatPanel.ActivityChanged += UpdateState;
         if (!_paused) StartFrames();
         UpdateState();
     }
@@ -71,15 +73,15 @@ public sealed class CoreDriver : IDisposable
         if (_frames) return;
         _frames = true;
         AssistantAudioMeter.Attach();
-        // значения звука переносятся в ядро на том же кадре отрисовки WPF, на котором оно рисуется (без своего таймера)
-        CompositionTarget.Rendering += OnRendering;
+        // значения звука переносятся в ядро прямо перед его кадром (без своего таймера)
+        _core.FrameStarting += OnFrame;
     }
 
     private void StopFrames()
     {
         if (!_frames) return;
         _frames = false;
-        CompositionTarget.Rendering -= OnRendering;
+        _core.FrameStarting -= OnFrame;
         AssistantAudioMeter.Detach();
     }
 
@@ -91,11 +93,12 @@ public sealed class CoreDriver : IDisposable
         App.Voice.Changed -= UpdateState;
         App.Speech.SpeakingChanged -= UpdateState;
         AssistantAudioMeter.Error -= OnError;
+        ChatPanel.ActivityChanged -= UpdateState;
     }
 
     public void Dispose() => Detach();
 
-    private void OnRendering(object? sender, EventArgs e)
+    private void OnFrame()
     {
         if (!_attached || _paused) return;
         if (_shown == NeuralCoreState.Error && DateTime.Now >= _errorUntil) UpdateState();
@@ -112,7 +115,7 @@ public sealed class CoreDriver : IDisposable
 
     /// <summary>
     /// Фаза — по состоянию помощника (оно главное). Вне разговора Капсулка тоже может говорить
-    /// (предупреждения, прослушивание голоса в настройках) — тогда тоже «говорю».
+    /// (предупреждения, прослушивание голоса в настройках) или отвечать текстом в чате — тогда тоже «говорю».
     /// </summary>
     private void UpdateState()
     {
@@ -122,23 +125,31 @@ public sealed class CoreDriver : IDisposable
             return;
         }
         if (!_attached) return;
-        NeuralCoreState state = DateTime.Now < _errorUntil ? NeuralCoreState.Error : App.Voice.State switch
+        CorePhase voice = App.Voice.State switch
         {
-            VoiceState.Listening => NeuralCoreState.Listening,
-            VoiceState.Thinking => NeuralCoreState.Thinking,
-            VoiceState.Speaking => NeuralCoreState.Speaking,
-            _ => App.Speech.IsSpeaking ? NeuralCoreState.Speaking : NeuralCoreState.Standby,
+            VoiceState.Listening => CorePhase.Listening,
+            VoiceState.Thinking => CorePhase.Thinking,
+            VoiceState.Speaking => CorePhase.Speaking,
+            _ => CorePhase.Idle,
+        };
+        NeuralCoreState state = CapsulWindowRules.Phase(DateTime.Now < _errorUntil, voice, App.Speech.IsSpeaking, ChatPanel.Activity) switch
+        {
+            CorePhase.Listening => NeuralCoreState.Listening,
+            CorePhase.Thinking => NeuralCoreState.Thinking,
+            CorePhase.Speaking => NeuralCoreState.Speaking,
+            CorePhase.Error => NeuralCoreState.Error,
+            _ => NeuralCoreState.Standby,
         };
         if (state == _shown) return;
         _shown = state;
         _core.SetState(state);
-        _status.Text = "КАПСУЛЬ · " + state switch
+        _status.Text = state switch
         {
-            NeuralCoreState.Listening => "СЛУШАЮ",
-            NeuralCoreState.Thinking => "ДУМАЮ",
-            NeuralCoreState.Speaking => "ГОВОРЮ",
-            NeuralCoreState.Error => "СБОЙ",
-            _ => "ОЖИДАНИЕ",
+            NeuralCoreState.Listening => "Слушаю",
+            NeuralCoreState.Thinking => "Думаю",
+            NeuralCoreState.Speaking => "Отвечаю",
+            NeuralCoreState.Error => "Сбой",
+            _ => "Ожидание",
         };
         StateChanged?.Invoke(state);
     }

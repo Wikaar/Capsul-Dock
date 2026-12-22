@@ -41,6 +41,16 @@ public interface ICapsulPluginSettings
     FrameworkElement CreateSettingsPage();
 }
 
+/// <summary>
+/// Необязательно: свой значок плагина в боковой панели окна Капсулы. Реализует тот же класс, что и <see cref="ICapsulPlugin"/>.
+/// Без него у плагина общий значок.
+/// </summary>
+public interface ICapsulPluginIcon
+{
+    /// <summary>Один символ шрифта Segoe Fluent Icons / Segoe MDL2 Assets, например «\uE8EA» (телефон).</summary>
+    string Glyph { get; }
+}
+
 /// <summary>Что сказали помощнику: вся фраза и то, что после шаблона «*».</summary>
 public sealed class PluginCommandContext
 {
@@ -77,7 +87,7 @@ public interface IPluginHost
     void AddCommand(string[] phrases, Func<PluginCommandContext, Task<string?>> handler, string? description = null);
 
     /// <summary>
-    /// Виджет для рабочего стола и Капс-экрана («Добавить виджет»). kind — латиницей, уникально внутри плагина.
+    /// Виджет для рабочего стола («Добавить виджет») и панели плагина в окне Капсулы. kind — латиницей, уникально внутри плагина.
     /// create вызывается для каждой копии виджета в потоке окна.
     /// </summary>
     void AddWidget(string kind, string title, Func<FrameworkElement> create);

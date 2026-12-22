@@ -164,7 +164,7 @@ internal sealed class StarField : FrameworkElement
         if (k >= 1)
         {
             _cometAt = -1;
-            _nextComet = t + BrainMotion.NextCometDelay(_rnd);
+            _nextComet = t + CoreMotion.NextCometDelay(_rnd);
             return;
         }
         double fade = Math.Min(1, Math.Min(k, 1 - k) * 6); // плавно появляется и гаснет

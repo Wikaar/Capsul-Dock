@@ -31,7 +31,7 @@ public sealed class ChatMessage
 /// <summary>
 /// Виджет «Чат с Капсулкой»: пишешь ей текстом — она отвечает здесь же тем мозгом, что выбран в настройках
 /// (Groq, Gemini, Claude, ChatGPT), выполняет команды и, если включён динамик, говорит ответ голосом.
-/// Переписка общая для всех копий виджета (рабочий стол, Капс-экран) и живёт, пока запущен док.
+/// Переписка общая для всех копий виджета (рабочий стол, окно Капсулы) и живёт, пока запущен док.
 /// </summary>
 public sealed class ChatPanel : LivePanel, IFlexWidget
 {
@@ -41,6 +41,25 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
     private static readonly List<ChatMessage> History = new();
     private static bool _busy;
     private static event Action? HistoryChanged;
+
+    /// <summary>Чем занят чат — ядро в окне Капсулы думает и отвечает вместе с ним.</summary>
+    public static ChatActivity Activity { get; private set; }
+    public static event Action? ActivityChanged;
+
+    private static void SetActivity(ChatActivity a)
+    {
+        if (Activity == a) return;
+        Activity = a;
+        ActivityChanged?.Invoke();
+    }
+
+    /// <summary>Ответ пришёл целиком — ядро «отвечает» ещё пару секунд, пока его читают, если не начался новый вопрос.</summary>
+    private static async Task FinishActivityAsync()
+    {
+        SetActivity(ChatActivity.Answering);
+        await Task.Delay(2500);
+        if (!_busy) SetActivity(ChatActivity.None);
+    }
 
     private readonly StackPanel _list = new();
     private readonly ScrollViewer _scroll;
@@ -113,6 +132,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
             ToolTip = "Enter — отправить, Shift+Enter — новая строка",
         };
         _input.PreviewKeyDown += OnInputKey;
+        _input.SizeChanged += (_, _) => Refit();
         DataObject.AddPastingHandler(_input, OnPaste);
         // виджет обычно не берёт фокус (лежит под окнами) — по клику в поле он берёт клавиатуру, пока не потеряет фокус
         _input.PreviewMouseLeftButtonDown += (_, _) => FocusInput();
@@ -135,7 +155,25 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
     }
 
     /// <summary>Высота виджета задана ручкой — лента сообщений занимает всё, что осталось от шапки и поля ввода.</summary>
-    public void FitHeight(double height) => _scroll.Height = height > 0 ? Math.Max(100, height - 120) : 270;
+    public void FitHeight(double height)
+    {
+        _fitHeight = height;
+        Refit();
+    }
+
+    private double _fitHeight;
+
+    /// <summary>Поле ввода выросло или прикрепили файлы — лента уступает им место, кнопка отправки остаётся на виду.</summary>
+    private void Refit()
+    {
+        if (_fitHeight <= 0)
+        {
+            _scroll.Height = 270;
+            return;
+        }
+        double others = Children.OfType<UIElement>().Where(c => c != _scroll).Sum(c => c.DesiredSize.Height);
+        _scroll.Height = Math.Max(60, _fitHeight - (others > 0 ? others + 8 : 120));
+    }
 
     private void ToggleMic()
     {
@@ -231,6 +269,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
             });
         }
         _chips.Visibility = _attached.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Dispatcher.BeginInvoke(Refit, DispatcherPriority.Loaded); // когда плашки уже измерены
     }
 
     private static string Shorten(string s, int max) => s.Length <= max ? s : s[..(max - 1)] + "…";
@@ -466,6 +505,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         var reply = new ChatMessage { Mine = false };
         Add(reply);
         _busy = true;
+        SetActivity(ChatActivity.Thinking);
         HistoryChanged?.Invoke();
 
         Dispatcher ui = Dispatcher;
@@ -480,6 +520,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
             if (streamed.Length > 0) streamed.Append(' ');
             streamed.Append(sentence.Trim());
             reply.Text = streamed.ToString();
+            if (_busy) SetActivity(ChatActivity.Answering);
             HistoryChanged?.Invoke();
             if (sentences != null)
             {
@@ -531,6 +572,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         {
             sentences?.Writer.TryComplete();
             _busy = false;
+            _ = FinishActivityAsync();
             HistoryChanged?.Invoke();
             if (_input.IsKeyboardFocusWithin || Window.GetWindow(this)?.IsActive == true) _input.Focus();
         }

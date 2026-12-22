@@ -13,11 +13,12 @@ namespace CapsulDock.Services.EWeLink;
 /// «что включено»; для мозга — инструменты smart_home_status и smart_home_control (их видят Gemini Live, Groq, Claude
 /// и ChatGPT). Вход и список устройств — «Центр Капсулы» → «Устройства и дом» (и «Плагины» → «Настройки»).
 /// </summary>
-public sealed class EWeLinkPlugin : ICapsulPlugin, ICapsulPluginSettings
+public sealed class EWeLinkPlugin : ICapsulPlugin, ICapsulPluginSettings, ICapsulPluginIcon
 {
     private DispatcherTimer? _timer;
 
     public string Id => "ewelink";
+    public string Glyph => "\uE80F";
     public string Name => "Умный дом eWeLink";
     public string Description => "Устройства eWeLink (Sonoff и др.): включить, выключить, узнать состояние — голосом, в чате и мозгом помощника.";
 
@@ -28,6 +29,7 @@ public sealed class EWeLinkPlugin : ICapsulPlugin, ICapsulPluginSettings
 
     public void Start(IPluginHost host)
     {
+        host.AddWidget("devices", "Умный дом", () => new Views.EWeLinkDevicesPanel());
         // «включи …» и т. п. — если такого устройства нет, фраза идёт дальше (музыка, программы, мозг)
         host.AddCommand(new[]
         {

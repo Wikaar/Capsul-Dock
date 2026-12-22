@@ -5,9 +5,10 @@ using CapsulDock.Plugins;
 namespace CapsulDock.Services.Phone;
 
 /// <summary>Встроенный плагин «Телефон»: «найди телефон», «сколько заряда на телефоне»; для мозга — find_phone и phone_battery.</summary>
-public sealed class PhonePlugin : ICapsulPlugin
+public sealed class PhonePlugin : ICapsulPlugin, ICapsulPluginIcon
 {
     public string Id => "dock-phone";
+    public string Glyph => "\uE8EA";
     public string Name => "Телефон";
     public string Description => "Телефон через KDE Connect: позвонить, чтобы найти, и узнать заряд.";
 

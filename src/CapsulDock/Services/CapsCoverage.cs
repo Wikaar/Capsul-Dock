@@ -11,7 +11,7 @@ public readonly record struct Rect32(int Left, int Top, int Right, int Bottom)
 /// <summary>Окно верхнего уровня для проверки «монитор закрыт».</summary>
 public readonly record struct WinInfo(Rect32 Rect, bool Visible, bool Minimized, bool Cloaked, bool IsOurs);
 
-/// <summary>Закрыт ли монитор Капс-экрана чужим окном — чистая логика без WinAPI.</summary>
+/// <summary>Закрыто ли окно Капсулы чужим окном — чистая логика без WinAPI.</summary>
 public static class CapsCoverage
 {
     public const double Threshold = 0.95;

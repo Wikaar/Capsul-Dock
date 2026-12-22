@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace WikarIsland.Services;
 
-/// <summary>Карточка знаний «кто такой / что такое …» для Капс-экрана.</summary>
+/// <summary>Карточка знаний «кто такой / что такое …» для окна Капсулы.</summary>
 public sealed record KnowledgeCard(string Title, string Description, string Extract, string? ImageUrl, string? PageUrl)
 {
     /// <summary>Ответы на уточнения («а когда он умер?») — строками под описанием.</summary>

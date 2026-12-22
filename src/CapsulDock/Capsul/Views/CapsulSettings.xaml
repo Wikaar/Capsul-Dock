@@ -616,10 +616,10 @@
             </StackPanel>
         </Border>
         <StackPanel Orientation="Horizontal" Margin="4,14,0,6">
-            <TextBlock Text="NEURAL CORE — КАПСУЛЬ" Style="{StaticResource SetGroup}"/>
+            <TextBlock Text="НЕЙРОЯДРО" Style="{StaticResource SetGroup}"/>
             <ToggleButton x:Name="HelpCore" Style="{StaticResource HelpToggle}"/>
         </StackPanel>
-        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" TextWrapping="Wrap" Text="Отдельное окно с живым ядром Капсулки: в покое оно медленно дышит, когда слушает, думает и говорит — меняется, а во время ответа пульсирует в такт её голосу (Edge, Fish Audio, голос Windows и Gemini Live; микрофон и другие звуки ПК не учитываются). Открыть: здесь, правым кликом по капсуле или «Капсулка, покажи ядро». Закрыть: Esc или «Капсулка, закрой ядро». Звук разбирается только пока окно открыто."
+        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" TextWrapping="Wrap" Text="Живое ядро в окне Капсулы: в покое почти неподвижно, во время обработки запроса плавно движется в белой подсветке, во время ответа в нём появляются красные точки и оно пульсирует в такт её голосу (Edge, Fish Audio, голос Windows и Gemini Live; микрофон и другие звуки ПК не учитываются). Открыть: здесь, правым кликом по капсуле или «Капсулка, покажи ядро». Закрыть: крестиком или «Капсулка, закрой ядро». Звук разбирается только пока окно открыто."
                    Visibility="{Binding IsChecked, ElementName=HelpCore, Converter={StaticResource BoolToVis}}"/>
         <Border Style="{StaticResource SetCard}">
             <StackPanel>
@@ -631,8 +631,8 @@
         </CheckBox>
         <CheckBox x:Name="NeuralCoreAutoOpenBox" Style="{StaticResource SetCheck}" Click="NeuralCore_Changed" Margin="0,6,0,0">
             <StackPanel>
-                <TextBlock Text="Открывать ядро на «Капсулка»" TextWrapping="Wrap"/>
-                <TextBlock Text="Окно появляется само, не забирая фокус, и остаётся открытым. Текст запроса и ответа не показывается — только ядро" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                <TextBlock Text="Открывать окно Капсулы на «Капсулка»" TextWrapping="Wrap"/>
+                <TextBlock Text="Окно появляется само, не забирая фокус, и остаётся открытым" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
             </StackPanel>
         </CheckBox>
         <TextBlock Text="Пока Капсулка отвечает, за ядром:" Margin="0,10,0,4" Foreground="{DynamicResource ThF_FF8C8C97}" FontSize="12"/>
@@ -641,7 +641,7 @@
         <RadioButton x:Name="CoreFxRing" Content="кольца символов вокруг ядра" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
         <RadioButton x:Name="CoreFxOff" Content="ничего — только ядро" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
         <WrapPanel Margin="0,6,0,0">
-            <Button Style="{StaticResource SetButton}" Content="Открыть Neural Core" Click="NeuralCoreOpen_Click"/>
+            <Button Style="{StaticResource SetButton}" Content="Открыть окно Капсулы" Click="NeuralCoreOpen_Click"/>
         </WrapPanel>
             </StackPanel>
         </Border>

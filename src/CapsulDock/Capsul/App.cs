@@ -379,9 +379,7 @@ public static class App
             if (DockMode && Settings.NeuralCoreAutoOpen && Voice.State == VoiceState.Listening)
                 Pill.Dispatcher.BeginInvoke(() =>
                 {
-                    // Капс-экран виден — Капсулка отвечает на нём, отдельное окно ядра не нужно
-                    if (CapsulDock.Views.CapsScreenWindow.IsVisibleOnScreen) return;
-                    if (!NeuralCoreWindow.IsOpen) NeuralCoreWindow.Open(activate: false);
+                    CapsulDock.Views.CapsulWindow.Open(activate: false);
                 });
         };
         if (Settings.VoiceEnabled) AppIndex.BuildInBackground(); // чтобы первая «запусти …» не ждала сканирования
@@ -569,7 +567,7 @@ public static class App
         Spectrum.Dispose();
         Game?.Dispose();
         Tablet?.Dispose();
-        Views.NeuralCoreWindow.CloseIfOpen();
+        CapsulDock.Views.CapsulWindow.CloseIfOpen();
         Speech?.Stop();
         Ducker?.ReleaseNow(); // музыка не должна остаться тихой после выхода
         Voice?.Dispose();
