@@ -76,7 +76,11 @@ public sealed class OrbWindow
     }
 
     /// <summary>Настройки шарика или верхней панели изменились.</summary>
-    public static void ApplySettings() => _instance?.Settle(animate: true);
+    public static void ApplySettings()
+    {
+        _instance?.Settle(animate: true);
+        _instance?.Wake(); // движение в покое могли только что включить
+    }
 
     /// <summary>
     /// Выполнить просьбу: размер или переезд. Закрытый шарик сначала открывается. Возвращает, что сказать; пусто — всё видно и так.
