@@ -268,7 +268,8 @@ public sealed partial class AssistantService
         {
             App.LogVoice($"  плагин → «{plugin}»");
             if (plugin.Length == 0 && App.Settings.VoiceAcknowledge) return new AssistantReply(Ack(), Silent: true);
-            return new AssistantReply(plugin, Silent: true);
+            // плагин задал вопрос (OfferPlan) — слушаем «да» без имени помощника; старый вопрос к этому месту уже снят
+            return new AssistantReply(plugin, ExpectReply: _pending != null, Silent: true);
         }
 
         // «выключи микрофон» — помощник перестаёт слушать (включить — кнопкой в меню глаз, в чате или горячей клавишей)
@@ -886,6 +887,16 @@ public sealed partial class AssistantService
         _pendingUntil = DateTime.Now.AddSeconds(30);
         return new AssistantReply(plan.Question, ExpectReply: true);
     }
+
+    /// <summary>
+    /// Встроенный плагин предлагает закрыть программы: текст с вопросом он возвращает сам, а «да» в ближайшие 30 секунд выполнит план.
+    /// Посторонняя фраза — не отказ, а новая команда.
+    /// </summary>
+    internal void OfferPlan(ProcessCleanup.Plan plan) => AskPending(() =>
+    {
+        ProcessCleanup.Execute(plan);
+        return plan.Done;
+    }, () => "Хорошо, оставляю.", seconds: 30);
 
     /// <summary>То же для ИИ и Gemini Live: план запоминается, модель спрашивает «да» и вызывает confirm_pending.</summary>
     private string PlanForAi(ProcessCleanup.Plan? plan, string nothing)

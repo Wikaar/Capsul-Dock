@@ -194,6 +194,10 @@ public sealed class DockConfig
     public List<DesktopWidgetConfig> DesktopWidgets { get; set; } = new();
     /// <summary>Выключенные DLL-плагины (их Id).</summary>
     public List<string> DisabledPlugins { get; set; } = new();
+    /// <summary>Встроенные плагины, которые включает сам человек (<see cref="IOptInPlugin"/>): уже показаны выключенными.</summary>
+    public List<string> KnownOptInPlugins { get; set; } = new();
+    /// <summary>«Мастер по ПК»: пороги и предупреждения.</summary>
+    public PcMasterConfig PcMaster { get; set; } = new();
     /// <summary>Календарь в виджете: google — события Google (как в WCalendar со входом Google), wcalendar — свой сервер WCalendar.</summary>
     public string CalendarSource { get; set; } = "google";
     public string WCalendarUrl { get; set; } = "https://calendar.wikar.org";

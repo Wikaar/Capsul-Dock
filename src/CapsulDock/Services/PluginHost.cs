@@ -12,6 +12,9 @@ using WikarIsland.Services;
 
 namespace CapsulDock.Services;
 
+/// <summary>Встроенный плагин, который после обновления выключен, пока человек не включит его сам.</summary>
+internal interface IOptInPlugin { }
+
 /// <summary>Инструмент мозга из плагина.</summary>
 public sealed record PluginTool(string PluginId, string Name, string Description, IReadOnlyDictionary<string, string> Parameters,
     Func<IReadOnlyDictionary<string, string>, Task<string>> Run);
@@ -176,8 +179,15 @@ public static class PluginHost
         if (_builtInLoaded) return;
         _builtInLoaded = true;
         string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
-        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin(), new LayoutsPlugin(), new ScreenPlugin(), new Phone.PhonePlugin() })
+        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin(), new LayoutsPlugin(), new ScreenPlugin(), new Phone.PhonePlugin(), new PcMasterPlugin() })
         {
+            // новый агент сначала выключен: включает его сам человек на странице «Плагины»
+            if (p is IOptInPlugin && !App.Config.KnownOptInPlugins.Contains(p.Id))
+            {
+                App.Config.KnownOptInPlugins.Add(p.Id);
+                if (!App.Config.DisabledPlugins.Contains(p.Id)) App.Config.DisabledPlugins.Add(p.Id);
+                App.Config.Save();
+            }
             var info = new PluginInfo
             {
                 Id = p.Id,
