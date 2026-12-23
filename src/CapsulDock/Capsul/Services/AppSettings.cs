@@ -218,6 +218,11 @@ public sealed class AppSettings
     public string DiscordBotKeyProtected { get; set; } = "";
     public string SpotifyRefreshProtected { get; set; } = "";
 
+    // Капсулка в голосовом канале Discord: свой бот (не Capsul Radio)
+    public string DiscordVoiceTokenProtected { get; set; } = "";
+    public bool DiscordVoiceFriends { get; set; } = true;             // друзья в канале могут спрашивать (только беседа)
+    public List<ulong> DiscordVoiceOptOut { get; set; } = new();      // нажали «Не слушать меня»
+
     // Google Календарь и Задачи: своё приложение Google Cloud (тип «Компьютер»)
     public string GoogleClientId { get; set; } = "";
     public string GoogleSecretProtected { get; set; } = "";
@@ -263,6 +268,13 @@ public sealed class AppSettings
     {
         get => Secrets.Unprotect(DiscordBotKeyProtected);
         set => DiscordBotKeyProtected = Secrets.Protect(value);
+    }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string DiscordVoiceToken
+    {
+        get => Secrets.Unprotect(DiscordVoiceTokenProtected);
+        set => DiscordVoiceTokenProtected = Secrets.Protect(value);
     }
 
     [System.Text.Json.Serialization.JsonIgnore]

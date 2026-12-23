@@ -1,0 +1,690 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Channels;
+using System.Threading.Tasks;
+using NetCord;
+using NetCord.Gateway;
+using NetCord.Gateway.Voice;
+using NetCord.Logging;
+using NetCord.Rest;
+using Vosk;
+using WikarIsland.Services;
+using Capsul = WikarIsland.App;
+using Channel = System.Threading.Channels.Channel;
+using VoiceState = NetCord.Gateway.VoiceState;
+
+namespace CapsulDock.Services.DiscordVoice;
+
+/// <summary>Человек в канале — для страницы настроек.</summary>
+public sealed record DiscordPerson(string Name, DiscordSpeaker Role, DateTime? HeardAt);
+
+/// <summary>
+/// Капсулка в голосовом канале Discord: заходит туда, где сидит хозяин, слышит каждого отдельно и отвечает голосом.
+/// Discord отдаёт звук каждого аккаунта отдельным потоком — роль определяется по номеру аккаунта, а не по голосу.
+/// Имя помощника ловит офлайн-Vosk на этом компьютере; в Gemini уходит звук только того, кто позвал, пока идёт разговор.
+/// Хозяин — владелец бота в Discord. Его разговор — с инструментами компьютера, разговор друга — без них.
+/// </summary>
+public sealed class DiscordVoiceService
+{
+    public static DiscordVoiceService Instance { get; } = new();
+
+    private const int IdleSeconds = 15;       // столько тишины — и разговор закрыт, дальше снова по имени
+    private const int QuietMs = 120;          // пакетов нет дольше — человек замолчал
+    private const int RecentBytes = 16000 * 2 * 3 / 2; // полторы секунды перед срабатыванием: само имя и начало фразы
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private volatile Connection? _connection;
+
+    public bool Connected => _connection != null;
+    public string Status { get; private set; } = "Не в канале.";
+
+    public IReadOnlyList<DiscordPerson> People => _connection?.People() ?? Array.Empty<DiscordPerson>();
+
+    private void SetStatus(string text)
+    {
+        Status = text;
+        Capsul.LogVoice("Discord: " + text);
+    }
+
+    // ---------- вход и выход ----------
+
+    /// <summary>Зайти в канал, где сейчас хозяин. Возвращает фразу для ответа.</summary>
+    public async Task<string> JoinAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_connection != null) return "Я уже в голосовом канале.";
+            string? problem = Missing();
+            if (problem != null)
+            {
+                SetStatus(problem);
+                return "Не получилось зайти в Discord: " + problem;
+            }
+            SetStatus("Подключаюсь к Discord…");
+            var c = new Connection(this);
+            try
+            {
+                string channel = await c.OpenAsync(Capsul.Settings.DiscordVoiceToken);
+                _connection = c;
+                if (c.Lost is string lost) c.LeaveLater(lost); // отключили, пока заходили
+                _ = SuspendWhenAnsweredAsync(c);
+                SetStatus($"В канале «{channel}»." + (c.Warning.Length > 0 ? " " + c.Warning : ""));
+                return $"Зашла в канал «{channel}»." + (c.Warning.Length > 0 ? " " + c.Warning : "");
+            }
+            catch (Exception ex)
+            {
+                await c.CloseAsync();
+                string text = Explain(ex);
+                if (ex is not DiscordVoiceException) Log.Error(new InvalidOperationException("Discord: вход в канал", ex));
+                SetStatus(text);
+                return "Не получилось зайти в Discord: " + text;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<string> LeaveAsync(string why = "Вышла из канала.")
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            Connection? c = _connection;
+            if (c == null) return "Я и так не в канале.";
+            _connection = null;
+            await c.CloseAsync();
+            // не ждём окно: при выходе из программы оно само ждёт нас
+            _ = SuspendMicrophoneAsync(false);
+            SetStatus(why);
+            return why;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>Позвали голосом с этого компьютера: сначала пусть договорит «зашла в канал», потом обычный микрофон замолкает.</summary>
+    private async Task SuspendWhenAnsweredAsync(Connection c)
+    {
+        await Task.Delay(5000);
+        if (ReferenceEquals(_connection, c)) await SuspendMicrophoneAsync(true);
+    }
+
+    private static Task SuspendMicrophoneAsync(bool on) =>
+        System.Windows.Application.Current.Dispatcher.InvokeAsync(() => Capsul.Voice.Suspended = on).Task;
+
+    /// <summary>Чего не хватает, чтобы зайти. null — всё на месте.</summary>
+    private static string? Missing()
+    {
+        if (Capsul.Settings.DiscordVoiceToken.Length == 0)
+            return "Нет ключа бота: Центр Капсулы → «Плагины» → «Капсулка в Discord» → «Настройки».";
+        if (GeminiLiveService.Key.Length == 0)
+            return "В канале я говорю через Gemini Live, а ключа Gemini нет: добавь его в настройках помощника.";
+        if (!VoiceService.ModelAvailable)
+            return "Нет модели распознавания (папка vosk рядом с программой).";
+        if (!NativeLibrary.TryLoad("libdave", typeof(DiscordVoiceService).Assembly, null, out _))
+            return "Не загрузилась libdave.dll, без неё Discord не пускает в голосовые каналы. Поставь сборку целиком.";
+        return null;
+    }
+
+    private static string Explain(Exception ex) => ex switch
+    {
+        DiscordVoiceException => ex.Message,
+        RestException { StatusCode: HttpStatusCode.Unauthorized } => "Discord не принял ключ бота. Проверь его в настройках.",
+        TimeoutException or OperationCanceledException => "Discord не ответил вовремя. Проверь, что бот может подключаться к этому каналу.",
+        _ => ex.Message,
+    };
+
+    /// <summary>Проверить ключ и получить ссылку-приглашение. Ошибка — понятным текстом.</summary>
+    public static async Task<(string? Url, string Text)> InviteAsync()
+    {
+        try
+        {
+            if (Capsul.Settings.DiscordVoiceToken.Length == 0) return (null, "Сначала вставь ключ бота и сохрани.");
+            using var rest = new RestClient(new BotToken(Capsul.Settings.DiscordVoiceToken));
+            CurrentApplication app = await rest.GetCurrentApplicationAsync();
+            return (DiscordVoiceRules.InviteUrl(app.Id), $"Ключ подошёл, бот «{app.Name}». В браузере выбери сервер.");
+        }
+        catch (Exception ex)
+        {
+            return (null, Explain(ex));
+        }
+    }
+
+    /// <summary>Настройки поменялись (друзья можно/нельзя) — действует сразу.</summary>
+    public void SettingsChanged() => _connection?.DropForbiddenTalk();
+
+    private sealed class DiscordVoiceException(string message) : Exception(message);
+
+    // ---------- подключение ----------
+
+    private readonly record struct Packet(ulong User, ushort Sequence, byte[]? Opus); // Opus == null — такт 100 мс
+
+    /// <summary>Человек, которого слышим: свой декодер и свой распознаватель имени.</summary>
+    private sealed class Listener : IDisposable
+    {
+        public required ulong UserId { get; init; }
+        public required VoskRecognizer Wake { get; init; }
+        public DiscordVoiceDecoder Decoder { get; } = new();
+        public MemoryStream Recent { get; } = new();
+        public DateTime LastPacket { get; set; }
+        public DateTime SilenceUntil { get; set; } // до какого момента тишина уже дослана
+        public bool Dirty { get; set; }            // в распознавателе есть незаконченная фраза
+
+        public void Reset()
+        {
+            Wake.Reset();
+            Recent.SetLength(0);
+            Dirty = false;
+        }
+
+        public void Dispose() => Wake.Dispose();
+    }
+
+    private sealed class Talk
+    {
+        public required GeminiLiveService Live { get; init; }
+        public required ulong UserId { get; init; }
+        public required DiscordSpeaker Role { get; init; }
+        public DateTime SpokeAt { get; set; } = DateTime.Now;
+        public volatile bool Ending;
+        public bool Busy => Live.IsSpeaking || Live.Working || (DateTime.Now - Live.LastActivity).TotalSeconds < 3;
+    }
+
+    private sealed class Connection
+    {
+        private readonly DiscordVoiceService _owner;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Channel<Packet> _packets = Channel.CreateBounded<Packet>(new BoundedChannelOptions(1000)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.DropOldest, // компьютер не успевает — лучше потерять звук, чем отставать
+        });
+        private readonly ConcurrentDictionary<ulong, DateTime> _heard = new();
+        private readonly Dictionary<ulong, Listener> _listeners = new(); // только из цикла Listen
+        private readonly object _talkLock = new();
+        private GatewayClient? _client;
+        private VoiceClient? _voice;
+        private Model? _model;
+        private volatile Talk? _talk;
+        private Task _listening = Task.CompletedTask, _speaking = Task.CompletedTask;
+        private ulong _ownerId, _guildId, _channelId;
+        private bool _noticeSent;
+        private int _closed;
+
+        public Connection(DiscordVoiceService owner) => _owner = owner;
+
+        /// <summary>Зашли, но не всё удалось (например, нельзя писать в чат канала).</summary>
+        public string Warning { get; private set; } = "";
+
+        /// <summary>Почему соединения больше нет. null — всё работает.</summary>
+        public string? Lost { get; private set; }
+
+        // ---------- вход ----------
+
+        public async Task<string> OpenAsync(string token)
+        {
+            var logger = new DiscordLog();
+            _client = new GatewayClient(new BotToken(token), new GatewayClientConfiguration
+            {
+                Intents = GatewayIntents.Guilds | GatewayIntents.GuildVoiceStates, // текст сообщений боту не нужен
+                Logger = logger,
+            });
+            _client.VoiceStateUpdate += OnVoiceStateAsync;
+            _client.InteractionCreate += OnInteractionAsync;
+
+            CurrentApplication app = await _client.Rest.GetCurrentApplicationAsync();
+            _ownerId = app.Team?.OwnerId ?? app.Owner?.Id ?? 0; // хозяин — тот, кто создал бота
+            if (_ownerId == 0) throw new DiscordVoiceException("Discord не сказал, чей это бот.");
+
+            await _client.StartAsync();
+            VoiceState place = await FindOwnerAsync();
+            _guildId = place.GuildId;
+            _channelId = place.ChannelId!.Value;
+
+            _model = await Task.Run(() =>
+            {
+                Vosk.Vosk.SetLogLevel(-1);
+                return new Model(VoiceService.ModelPath);
+            });
+
+            _voice = await _client.JoinVoiceChannelAsync(_guildId, _channelId, new VoiceClientConfiguration
+            {
+                Logger = logger,
+                CacheProvider = ConcurrentVoiceClientCacheProvider.Empty,
+            }, TimeSpan.FromSeconds(10));
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _voice.Ready += () =>
+            {
+                ready.TrySetResult();
+                return default;
+            };
+            _voice.Disconnect += e =>
+            {
+                if (!e.Reconnect) LeaveLater("Discord отключил меня от канала.");
+                return default;
+            };
+            _voice.VoiceReceive += OnVoice;
+            await _voice.StartAsync();
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(12));
+
+            // без предупреждения в чате друзей не слушаем
+            await SendNoticeAsync();
+            _listening = Task.Run(ListenAsync);
+            _speaking = Task.Run(SpeakAsync);
+            _ = Task.Run(TickAsync);
+            return Guild()?.Channels.TryGetValue(_channelId, out IGuildChannel? ch) == true ? ch.Name : "голосовой";
+        }
+
+        /// <summary>Серверы приходят после входа не сразу — ждём, пока найдётся канал хозяина.</summary>
+        private async Task<VoiceState> FindOwnerAsync()
+        {
+            DateTime until = DateTime.Now.AddSeconds(10);
+            while (DateTime.Now < until)
+            {
+                foreach (Guild g in _client!.Cache.Guilds.Values)
+                    if (g.VoiceStates.TryGetValue(_ownerId, out VoiceState? s) && s.ChannelId != null) return s;
+                await Task.Delay(200, _cts.Token);
+            }
+            throw new DiscordVoiceException(_client!.Cache.Guilds.Count == 0
+                ? "Бота ещё не пригласили ни на один сервер: кнопка «Пригласить на сервер» в настройках."
+                : "Не вижу тебя в голосовых каналах. Зайди в канал с того аккаунта Discord, на котором создан бот, и позови меня ещё раз.");
+        }
+
+        private async Task SendNoticeAsync()
+        {
+            bool friends = Capsul.Settings.DiscordVoiceFriends;
+            var message = new MessageProperties { Content = DiscordVoiceRules.Notice(AssistantName.Name, friends) };
+            if (friends)
+                message.Components = new IMessageComponentProperties[]
+                {
+                    new ActionRowProperties
+                    {
+                        new ButtonProperties(DiscordVoiceRules.OptOutButton, "Не слушать меня", ButtonStyle.Secondary),
+                        new ButtonProperties(DiscordVoiceRules.OptInButton, "Можно слушать", ButtonStyle.Secondary),
+                    },
+                };
+            try
+            {
+                await _client!.Rest.SendMessageAsync(_channelId, message);
+                _noticeSent = friends;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(new InvalidOperationException("Discord: предупреждение в чат канала не отправлено", ex));
+                if (friends) Warning = "В чат канала написать не дали, поэтому друзей не слушаю, только тебя.";
+            }
+        }
+
+        // ---------- люди ----------
+
+        private Guild? Guild() => _client != null && _client.Cache.Guilds.TryGetValue(_guildId, out Guild? g) ? g : null;
+
+        private GuildUser? Person(ulong id)
+        {
+            Guild? g = Guild();
+            if (g == null) return null;
+            if (g.VoiceStates.TryGetValue(id, out VoiceState? s) && s.User != null) return s.User;
+            return g.Users.TryGetValue(id, out GuildUser? u) ? u : null;
+        }
+
+        private static string NameOf(GuildUser? u) => u?.Nickname ?? u?.GlobalName ?? u?.Username ?? "гость";
+
+        private DiscordSpeaker RoleOf(ulong id)
+        {
+            GuildUser? u = Person(id);
+            return DiscordVoiceRules.Who(id, _ownerId, _noticeSent && Capsul.Settings.DiscordVoiceFriends,
+                knownPerson: u is { IsBot: false }, Capsul.Settings.DiscordVoiceOptOut);
+        }
+
+        public IReadOnlyList<DiscordPerson> People()
+        {
+            Guild? g = Guild();
+            if (g == null) return Array.Empty<DiscordPerson>();
+            return g.VoiceStates.Values
+                .Where(s => s.ChannelId == _channelId && s.UserId != _client!.Id)
+                .Select(s => new DiscordPerson(NameOf(Person(s.UserId)), RoleOf(s.UserId), _heard.TryGetValue(s.UserId, out DateTime at) ? at : null))
+                .OrderByDescending(p => p.Role).ThenBy(p => p.Name).ToList();
+        }
+
+        private ValueTask OnVoiceStateAsync(VoiceState s)
+        {
+            if (_voice == null || _channelId == 0 || s.GuildId != _guildId) return default;
+            // без хозяина в канале не остаёмся; если бота перенесли или выгнали — тоже выходим
+            if (s.UserId == _ownerId && s.ChannelId != _channelId) LeaveLater("Ты вышел из канала, я тоже.");
+            else if (s.UserId == _client!.Id && s.ChannelId != _channelId) LeaveLater("Меня убрали из канала.");
+            return default;
+        }
+
+        private async ValueTask OnInteractionAsync(Interaction interaction)
+        {
+            if (interaction is not ButtonInteraction { Data.CustomId: DiscordVoiceRules.OptOutButton or DiscordVoiceRules.OptInButton } b) return;
+            try
+            {
+                bool off = b.Data.CustomId == DiscordVoiceRules.OptOutButton;
+                ulong id = b.User.Id;
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    // новый список, а не правка старого: его читают из других потоков
+                    List<ulong> list = Capsul.Settings.DiscordVoiceOptOut.Where(x => x != id).ToList();
+                    if (off && id != _ownerId) list.Add(id);
+                    Capsul.Settings.DiscordVoiceOptOut = list;
+                    Capsul.Settings.Save();
+                });
+                DropForbiddenTalk();
+                string answer = id == _ownerId ? "Хозяина я слушаю всегда. Чтобы я ушла, скажи «выйди из канала»."
+                    : off ? "Хорошо, больше тебя не слушаю." : "Хорошо, снова тебя слушаю. Позови по имени.";
+                await b.SendResponseAsync(InteractionCallback.Message(new InteractionMessageProperties { Content = answer, Flags = MessageFlags.Ephemeral }));
+            }
+            catch (Exception ex)
+            {
+                Log.Error(new InvalidOperationException("Discord: кнопка в чате канала", ex));
+            }
+        }
+
+        /// <summary>Тому, с кем идёт разговор, это больше нельзя — закрываем.</summary>
+        public void DropForbiddenTalk()
+        {
+            if (_talk is { } t && RoleOf(t.UserId) != t.Role) EndTalk(t, "нельзя слушать");
+        }
+
+        // ---------- слух ----------
+
+        /// <summary>Пакет из сети. Здесь только копия и роль — работа в отдельном цикле, чтобы не терять соседние пакеты.</summary>
+        private ValueTask OnVoice(VoiceReceiveEventArgs args)
+        {
+            if (_voice?.Cache.SsrcUsers.TryGetValue(args.Ssrc, out ulong user) != true) return default;
+            if (RoleOf(user) == DiscordSpeaker.Ignored) return default; // не слушаем — даже не распаковываем
+            _packets.Writer.TryWrite(new Packet(user, args.SequenceNumber, args.Frame.ToArray()));
+            return default;
+        }
+
+        private async Task TickAsync()
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
+            try
+            {
+                while (await timer.WaitForNextTickAsync(_cts.Token)) _packets.Writer.TryWrite(default);
+            }
+            catch (OperationCanceledException)
+            {
+                // вышли из канала
+            }
+        }
+
+        private async Task ListenAsync()
+        {
+            try
+            {
+                await foreach (Packet p in _packets.Reader.ReadAllAsync(_cts.Token))
+                {
+                    try
+                    {
+                        if (p.Opus == null) Tick();
+                        else Hear(p);
+                    }
+                    catch (Exception ex)
+                    {
+                        // битый пакет не должен оглушить её до конца звонка
+                        Log.Error(new InvalidOperationException("Discord: звук собеседника", ex));
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // вышли из канала
+            }
+        }
+
+        private void Hear(Packet p)
+        {
+            if (!_listeners.TryGetValue(p.User, out Listener? l))
+                _listeners[p.User] = l = new Listener { UserId = p.User, Wake = new VoskRecognizer(_model, DiscordVoiceDecoder.SampleRate) };
+            byte[] pcm = l.Decoder.Decode(p.Opus, p.Sequence);
+            if (pcm.Length == 0) return;
+            DateTime now = DateTime.Now;
+            l.LastPacket = now;
+            l.SilenceUntil = now;
+            _heard[p.User] = now;
+            Feed(l, pcm);
+        }
+
+        /// <summary>
+        /// Замолчавший в Discord не шлёт ничего, а Gemini и Vosk ждут тишину, чтобы понять конец фразы, — досылаем её сами.
+        /// Заодно закрываем разговор, в котором давно молчат.
+        /// </summary>
+        private void Tick()
+        {
+            DateTime now = DateTime.Now;
+            foreach (Listener l in _listeners.Values)
+            {
+                double quiet = (now - l.LastPacket).TotalMilliseconds;
+                if (quiet < QuietMs) continue;
+                bool talking = _talk?.UserId == l.UserId;
+                if (!talking && !l.Dirty) continue;
+                if (!talking && quiet > 1000)
+                {
+                    l.Reset();
+                    continue;
+                }
+                int ms = (int)Math.Clamp((now - l.SilenceUntil).TotalMilliseconds, 0, 300);
+                l.SilenceUntil = now;
+                if (ms > 0) Feed(l, new byte[ms * DiscordVoiceDecoder.SampleRate / 1000 * 2]);
+            }
+
+            if (_talk is not { } t) return;
+            if (t.Live.IsSpeaking || t.Live.Working) t.SpokeAt = now;
+            DateTime last = t.SpokeAt > t.Live.LastActivity ? t.SpokeAt : t.Live.LastActivity;
+            if (t.Ending && !t.Live.IsSpeaking && (now - t.SpokeAt).TotalMilliseconds > 400) EndTalk(t, "попрощались");
+            else if ((now - last).TotalSeconds > IdleSeconds) EndTalk(t, "тишина");
+        }
+
+        private void Feed(Listener l, byte[] pcm)
+        {
+            // звук уходит в интернет только здесь: тот, кто позвал, и только пока идёт его разговор
+            if (_talk is { } t && t.UserId == l.UserId)
+            {
+                t.Live.SendAudio(pcm, pcm.Length);
+                return;
+            }
+            Remember(l.Recent, pcm);
+            l.Dirty = true;
+            bool final = l.Wake.AcceptWaveform(pcm, pcm.Length);
+            string text = final ? TextOf(l.Wake.Result(), "text") : TextOf(l.Wake.PartialResult(), "partial");
+            if (!AssistantName.Wake.IsMatch(text)) return;
+            byte[] head = l.Recent.ToArray();
+            l.Reset();
+            StartTalk(l.UserId, head);
+        }
+
+        private static void Remember(MemoryStream recent, byte[] pcm)
+        {
+            recent.Write(pcm, 0, pcm.Length);
+            if (recent.Length <= RecentBytes * 2) return;
+            byte[] tail = recent.ToArray()[^RecentBytes..];
+            recent.SetLength(0);
+            recent.Write(tail, 0, tail.Length);
+        }
+
+        private static string TextOf(string json, string key)
+        {
+            using JsonDocument doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty(key, out JsonElement v) ? v.GetString() ?? "" : "";
+        }
+
+        // ---------- разговор ----------
+
+        private void StartTalk(ulong user, byte[] head)
+        {
+            DiscordSpeaker role = RoleOf(user);
+            Talk? current = _talk;
+            if (!DiscordVoiceRules.MayStart(role, current != null, current?.Busy == true)) return;
+            if (current != null) EndTalk(current, "позвал другой");
+
+            bool computer = DiscordVoiceRules.MayUseComputer(role);
+            string prompt = computer
+                ? AssistantService.LiveSystemPrompt() + DiscordVoiceRules.OwnerPrompt
+                : DiscordVoiceRules.FriendPrompt(AssistantName.Name, DiscordVoiceRules.CleanName(NameOf(Person(user))), AssistantIdentity.InputLanguageRule());
+            var live = new GeminiLiveService(new LiveChannel(prompt, computer));
+            var talk = new Talk { Live = live, UserId = user, Role = role };
+            live.EndRequested += () => talk.Ending = true;
+            live.Failed += message =>
+            {
+                EndTalk(talk, "сбой");
+                _owner.SetStatus("Gemini Live не ответил: " + message);
+            };
+            if (computer)
+            {
+                live.UserSaid += text => Capsul.Assistant.LastUserUtterance = text;
+                live.TurnFinished += (said, answer) =>
+                {
+                    if (!VoiceService.OnlyWake(said)) LongMemory.Turn(said, answer);
+                };
+            }
+            lock (_talkLock)
+            {
+                if (_closed != 0) return;
+                _talk = talk;
+            }
+            live.Open();
+            int from = Math.Max(0, head.Length - RecentBytes);
+            byte[] start = head[from..];
+            live.SendAudio(start, start.Length);
+            Capsul.LogVoice(computer ? "Discord: позвал хозяин" : "Discord: позвал друг (только беседа)");
+        }
+
+        private void EndTalk(Talk talk, string why)
+        {
+            lock (_talkLock)
+            {
+                if (ReferenceEquals(_talk, talk)) _talk = null;
+            }
+            talk.Live.Close();
+            Capsul.LogVoice("Discord: разговор закрыт — " + why);
+        }
+
+        // ---------- голос ----------
+
+        /// <summary>Ответ Gemini → Opus → канал. Темп держит поток NetCord: по кадру каждые 20 мс.</summary>
+        private async Task SpeakAsync()
+        {
+            try
+            {
+                var encoder = new DiscordVoiceEncoder();
+                using Stream output = _voice!.CreateVoiceStream();
+                byte[] pcm = new byte[DiscordVoiceEncoder.FrameBytes];
+                bool sounding = false;
+                int silent = 0;
+                while (!_cts.IsCancellationRequested)
+                {
+                    int n = _talk?.Live.ReadSpeech(pcm) ?? 0;
+                    if (n == 0 && !sounding)
+                    {
+                        await Task.Delay(20, _cts.Token);
+                        continue;
+                    }
+                    try
+                    {
+                        if (!sounding)
+                        {
+                            await _voice.EnterSpeakingStateAsync(new SpeakingProperties(SpeakingFlags.Microphone), cancellationToken: _cts.Token);
+                            sounding = true;
+                        }
+                        silent = n == 0 ? silent + 1 : 0;
+                        Array.Clear(pcm, n, pcm.Length - n);
+                        await output.WriteAsync(encoder.Encode(pcm), _cts.Token);
+                        if (silent < 10) continue; // короткая пауза между пакетами из сети — не конец фразы
+                        await output.FlushAsync(_cts.Token);
+                        sounding = false;
+                        silent = 0;
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        // канал переподключается — этот кусок пропадёт, следующий прозвучит
+                        Log.Error(new InvalidOperationException("Discord: звук в канал", ex));
+                        sounding = false;
+                        await Task.Delay(1000, _cts.Token);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // вышли из канала
+            }
+        }
+
+        // ---------- выход ----------
+
+        /// <summary>Из обработчика событий ждать закрытия нельзя — оно ждёт сам обработчик.</summary>
+        public void LeaveLater(string why)
+        {
+            Lost ??= why;
+            if (_closed != 0 || !ReferenceEquals(_owner._connection, this)) return;
+            _ = Task.Run(() => _owner.LeaveAsync(why));
+        }
+
+        public async Task CloseAsync()
+        {
+            lock (_talkLock)
+            {
+                if (_closed != 0) return;
+                _closed = 1;
+            }
+            if (_talk is { } t) EndTalk(t, "вышла из канала");
+            _cts.Cancel();
+            await QuietlyAsync(() => Task.WhenAll(_listening, _speaking));
+            if (_client != null)
+            {
+                if (_voice != null) await QuietlyAsync(() => _voice.CloseAsync().AsTask());
+                if (_guildId != 0) await QuietlyAsync(() => _client.UpdateVoiceStateAsync(new VoiceStateProperties(_guildId, null)).AsTask());
+                await QuietlyAsync(() => _client.CloseAsync().AsTask());
+            }
+            _voice?.Dispose();
+            _client?.Dispose();
+            if (!_listening.IsCompleted) return; // распознаватель ещё занят — не выдёргиваем из-под него память
+            foreach (Listener l in _listeners.Values) l.Dispose();
+            _listeners.Clear();
+            _model?.Dispose();
+        }
+
+        private static async Task QuietlyAsync(Func<Task> step)
+        {
+            try
+            {
+                await step().WaitAsync(TimeSpan.FromSeconds(2));
+            }
+            catch
+            {
+                // закрываемся: соединения могло уже не быть
+            }
+        }
+    }
+
+    /// <summary>Предупреждения и ошибки NetCord — в журнал Дока: по ним видно, что пошло не так с шифрованием или сетью.</summary>
+    private sealed class DiscordLog : IGatewayLogger, IVoiceLogger
+    {
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        void IGatewayLogger.Log<TState>(LogLevel logLevel, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Write("сервер", logLevel, formatter(state, exception));
+
+        void IVoiceLogger.Log<TState>(LogLevel logLevel, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+            Write("голос", logLevel, formatter(state, exception));
+
+        private void Write(string part, LogLevel level, string text)
+        {
+            if (IsEnabled(level)) Services.Log.Write($"Discord, {part}: {text}");
+        }
+    }
+}

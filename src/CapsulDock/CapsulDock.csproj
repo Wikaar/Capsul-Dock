@@ -29,7 +29,31 @@
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Vosk" Version="0.3.38" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.16" />
+    <!-- Капсулка в голосовом канале Discord: NetCord (MIT) — подключение и сквозное шифрование DAVE, Concentus — кодек Opus на C#,
+         libsodium — запасное шифрование канала, если Discord не предложит AES -->
+    <PackageReference Include="NetCord" Version="1.0.0-beta.32" />
+    <PackageReference Include="Concentus" Version="2.2.3" />
+    <PackageReference Include="libsodium" Version="1.0.23" />
   </ItemGroup>
+
+  <!-- libdave.dll (github.com/discord/libdave, MIT): без неё Discord не пускает ботов в голосовые каналы.
+       Версия закреплена вместе с NetCord: у разных версий libdave разные функции. Файл сверяется с контрольной суммой. -->
+  <PropertyGroup>
+    <LibdaveVersion>1.3.0</LibdaveVersion>
+    <LibdaveSha256>82993c4a9e5836f1dca01b4f7afeba72454321034dc41fda74bc239f620be6a2</LibdaveSha256>
+    <LibdaveDir>$(MSBuildProjectDirectory)\obj\libdave\$(LibdaveVersion)\</LibdaveDir>
+  </PropertyGroup>
+  <Target Name="AddLibdave" BeforeTargets="AssignTargetPaths">
+    <DownloadFile Condition="!Exists('$(LibdaveDir)libdave.zip')" Retries="3"
+                  SourceUrl="https://github.com/discord/libdave/releases/download/v$(LibdaveVersion)/cpp/libdave-Windows-X64-boringssl.zip"
+                  DestinationFolder="$(LibdaveDir)" DestinationFileName="libdave.zip" />
+    <VerifyFileHash File="$(LibdaveDir)libdave.zip" Hash="$(LibdaveSha256)" />
+    <Unzip SourceFiles="$(LibdaveDir)libdave.zip" DestinationFolder="$(LibdaveDir)" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <None Include="$(LibdaveDir)bin\libdave.dll" Link="libdave.dll" TargetPath="libdave.dll"
+            CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <!-- контракт DLL-плагинов: CapsulDock.PluginApi.dll ложится рядом с CapsulDock.exe, плагины ссылаются на неё -->

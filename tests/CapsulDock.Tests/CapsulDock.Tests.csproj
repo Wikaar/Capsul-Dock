@@ -54,9 +54,12 @@
     <Compile Include="..\..\src\CapsulDock\Services\GenieMath.cs" Link="GenieMath.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\DockClickRules.cs" Link="DockClickRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\TopBarRules.cs" Link="TopBarRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordVoiceRules.cs" Link="DiscordVoice\DiscordVoiceRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordOpus.cs" Link="DiscordVoice\DiscordOpus.cs" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.3" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />

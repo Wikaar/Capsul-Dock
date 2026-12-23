@@ -47,6 +47,19 @@ jobs:
           if (Test-Path publish/CapsulSensors.exe) { throw 'CapsulSensors.exe must not lie next to CapsulDock.exe' }
           Get-ChildItem publish/sensors | Format-Table Name, Length
 
+      - name: Check Discord voice libraries (Капсулка в Discord)
+        shell: pwsh
+        run: |
+          # без libdave.dll Discord не пускает бота в голосовой канал; функции — те, что зовёт NetCord
+          foreach ($n in 'libdave.dll', 'libsodium.dll', 'NetCord.dll', 'Concentus.dll') {
+            if (-not (Test-Path "publish/$n")) { throw "$n missing next to CapsulDock.exe" }
+          }
+          $h = [Runtime.InteropServices.NativeLibrary]::Load((Resolve-Path publish/libdave.dll).Path)
+          foreach ($f in 'daveMaxSupportedProtocolVersion', 'daveSessionAddRecognizedUser', 'daveSessionProcessWelcome', 'daveDecryptorDecrypt', 'daveEncryptorEncrypt') {
+            [void][Runtime.InteropServices.NativeLibrary]::GetExport($h, $f)
+          }
+          Write-Host 'libdave ok'
+
       - uses: actions/upload-artifact@v4
         with:
           name: CapsulDock-win-x64
