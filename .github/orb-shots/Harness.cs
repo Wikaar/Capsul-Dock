@@ -48,6 +48,7 @@ internal static class OrbHarness
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Native.POINT p);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, System.Text.StringBuilder s, int n);
     static string Under(int x, int y) { var b = new System.Text.StringBuilder(200); GetWindowTextW(WindowFromPoint(new Native.POINT { X = x, Y = y }), b, 200); return "«" + b + "»"; }
+    [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, nint e);
     static async Task Cpu(string what)
     {
         await Task.Delay(1500);
@@ -155,7 +156,8 @@ internal static class OrbHarness
             Point c = t.PointToScreen(new Point(t.ActualWidth / 2, t.ActualHeight / 2));
             await Click(c.X, c.Y); await Task.Delay(1800);
             bool open = BarPanel.IsOpen;
-            if (tip.StartsWith("Чат")) { System.Windows.Forms.SendKeys.SendWait("hello"); await Task.Delay(400); }
+            if (tip.StartsWith("Чат")) { foreach (char k in "HELLO") { keybd_event((byte)k, 0, 0, 0); keybd_event((byte)k, 0, 2, 0); await Task.Delay(40); } await Task.Delay(400);
+                var chat = typeof(BarPanel).GetField("_chat", F)!.GetValue(null)!; Say("typed: «" + ((System.Windows.Controls.TextBox)Get(chat, "_input")!).Text + "» active " + Application.Current.Windows.OfType<BarPanel>().First().IsActive); }
             Full($"panel{n++:00}");
             if (tip == "Настройки") { Say($"{tip}: center {Application.Current.Windows.OfType<CenterWindow>().Any()}"); break; }
             await Click(c.X, c.Y); await Task.Delay(500);
