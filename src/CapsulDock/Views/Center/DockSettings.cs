@@ -124,6 +124,7 @@ internal static partial class DockSettings
         b.Add(Check("На всех мониторах (иначе только на основном)", t.AllMonitors, v => { t.AllMonitors = v; Bar(); }));
         b.Add(Check("Прятать, пока курсор не у верхнего края", t.AutoHide, v => { t.AutoHide = v; Bar(); }));
         b.Add(Check("Меню активной программы («Файл», «Правка»…)", t.AppMenus, v => { t.AppMenus = v; Bar(); }));
+        b.Add(Check("Значки чата, календаря, музыки, плагинов и настроек", t.SideIcons, v => { t.SideIcons = v; Bar(); }));
         b.Add(Check("Скрытые значки (трей)", t.Tray, v => { t.Tray = v; Bar(); }));
         b.Add(Check("Раскладка, батарея, сеть и громкость", t.Status, v => { t.Status = v; Bar(); }));
         b.Add(Check("Кнопка быстрого поиска", t.Search, v => { t.Search = v; Bar(); }));
@@ -206,56 +207,60 @@ internal static partial class DockSettings
         b.Add(LayoutSettings());
     }
 
-    /// <summary>«Окно Капсулы»: когда открывать, что показывать, значки боковой панели.</summary>
+    /// <summary>«Шарик Капсулы»: когда открывать, размер и место, значки на верхней панели.</summary>
     public static void FillCaps(Blocks b)
     {
         CapsulWindowConfig cfg = C.CapsulWindow;
-        void Apply()
-        {
-            C.Save();
-            CapsulWindow.ApplySettings();
-        }
 
-        b.Section("Окно Капсулы");
-        b.Add(Hint("В центре — нейроядро, слева — значки чата, встроенных панелей и плагинов, справа — показатели компьютера. " +
-                   "Нажатие на значок раскрывает панель, повторное — сворачивает. Размер окна меняется за края, ширина панелей — за их границы."));
-        b.Add(Check("Открывать вместе с Доком", cfg.OpenOnStart, v =>
+        b.Section("Шарик Капсулы");
+        b.Add(Hint("Шарик показывает, что делает Капсулка: ждёт, слушает, думает или говорит. Его можно перетащить мышью, " +
+                   "щелчок по нему прерывает Капсулку, правый щелчок открывает меню. " +
+                   "Голосом: «уменьшись», «увеличься», «обычный размер», «в угол», «в левый угол», «в правый угол», «в центр»."));
+        b.Add(Check("Показывать вместе с Доком", cfg.OpenOnStart, v =>
         {
             cfg.OpenOnStart = v;
             C.Save();
         }));
-        b.Add(Check("Еле заметное движение ядра в покое (выключите, чтобы в покое оно совсем не рисовалось)", cfg.IdleMotion, v =>
+        b.Add(Check("Медленно поворачивать голову в ожидании (выключите, чтобы в покое шарик совсем не рисовался)", cfg.IdleMotion, v =>
         {
             cfg.IdleMotion = v;
-            Apply();
+            C.Save();
+            OrbWindow.ApplySettings();
         }));
-        b.Add(UI.Button("Открыть окно", () => CapsulWindow.Open(), left: true));
-        b.Add(UI.Button("Вернуть исходные размеры", CapsulWindow.ResetLayout, left: true));
-
-        b.Section("Показатели компьютера");
-        b.Add(Check("Показывать загрузку процессора, видеокарты и памяти", cfg.ShowMetrics, v =>
+        b.Add(UI.Button("Показать или скрыть шарик", OrbWindow.Toggle, left: true));
+        b.Add(UI.Button("Обычный размер, в правый нижний угол", () =>
         {
-            cfg.ShowMetrics = v;
-            Apply();
-        }));
-        b.Add(Check("Показывать температуру и видеопамять (датчики опрашиваются раз в 5 секунд, пока окно видно)", cfg.ShowTemperatures, v =>
-        {
-            cfg.ShowTemperatures = v;
-            Apply();
-        }));
+            C.Orb.Inches = OrbRules.DefaultInches;
+            C.Orb.Monitor = "";
+            OrbWindow.Ask(new OrbAsk(OrbAskKind.Move, OrbSpot.BottomRight));
+        }, left: true));
 
-        b.Section("Значки боковой панели");
-        foreach (SideItem item in SideItems.All())
+        b.Section("Значки на верхней панели");
+        b.Add(Check("Показывать эти значки", C.TopBar.SideIcons, v =>
+        {
+            C.TopBar.SideIcons = v;
+            C.Save();
+            App.ReconcileTopBars();
+        }));
+        foreach (SideItem item in BarIcons.All())
         {
             string key = item.Key;
             b.Add(Check(item.Title, !cfg.HiddenItems.Contains(key), v =>
             {
                 cfg.HiddenItems.RemoveAll(k => k == key);
                 if (!v) cfg.HiddenItems.Add(key);
-                Apply();
+                C.Save();
+                App.ReconcileTopBars();
             }));
         }
         b.Add(Hint("Значок есть у каждого включённого плагина. Сами плагины включаются в разделе «Плагины»."));
+
+        b.Section("Состояние ПК");
+        b.Add(Check("Показывать температуру и видеопамять (датчики опрашиваются раз в 5 секунд, пока список открыт)", cfg.ShowTemperatures, v =>
+        {
+            cfg.ShowTemperatures = v;
+            C.Save();
+        }));
     }
 
     /// <summary>«Календарь»: откуда виджет берёт события.</summary>

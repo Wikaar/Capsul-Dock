@@ -263,12 +263,22 @@ public sealed partial class AssistantService
             return timers;
         }
 
+        // просьбы к шарику: «уменьшись», «перейди в угол» (выключаются вместе с плагином «Шарик Капсулы»)
+        if (CapsulDock.Services.OrbRules.Parse(text) is { } orb && !CapsulDock.App.Config.DisabledPlugins.Contains(CapsulDock.Services.OrbPlugin.PluginId))
+        {
+            string said = CapsulDock.Views.OrbWindow.Ask(orb);
+            App.LogVoice($"  шарик → {orb.Kind} {orb.Spot}");
+            if (said.Length == 0 && App.Settings.VoiceAcknowledge) return new AssistantReply(Ack(), Silent: true);
+            return new AssistantReply(said, Silent: true);
+        }
+
         // команды DLL-плагинов
         if (await CapsulDock.Services.PluginHost.TryHandleAsync(text) is { } plugin)
         {
             App.LogVoice($"  плагин → «{plugin}»");
             if (plugin.Length == 0 && App.Settings.VoiceAcknowledge) return new AssistantReply(Ack(), Silent: true);
-            return new AssistantReply(plugin, Silent: true);
+            // плагин задал вопрос (OfferPlan) — слушаем «да» без имени помощника; старый вопрос к этому месту уже снят
+            return new AssistantReply(plugin, ExpectReply: _pending != null, Silent: true);
         }
 
         // «выключи микрофон» — помощник перестаёт слушать (включить — кнопкой в меню глаз, в чате или горячей клавишей)
@@ -523,16 +533,16 @@ public sealed partial class AssistantService
             App.Notes.Save();
             return new AssistantReply("Записал.", Silent: true);
         }
-        // окно Капсулы с нейроядром
-        if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(нейро ?ядро|ядро|капсуля|капсуль|neural core|окно капсулы)$")).Success)
+        // шарик Капсулы; прежние названия окна тоже понимаем
+        if ((m = Regex.Match(t, @"^(открой|покажи|включи|закрой|убери|спрячь|выключи)\s+(шарик|шарик капсулы|нейро ?ядро|ядро|капсуля|капсуль|neural core|окно капсулы)$")).Success)
         {
             bool open = m.Groups[1].Value is "открой" or "покажи" or "включи";
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
-                if (open) CapsulDock.Views.CapsulWindow.Open();
-                else CapsulDock.Views.CapsulWindow.CloseIfOpen();
+                if (open) CapsulDock.Views.OrbWindow.Open();
+                else CapsulDock.Views.OrbWindow.CloseIfOpen();
             });
-            return new AssistantReply(open ? "Ядро на экране, сэр." : "", Silent: !open);
+            return new AssistantReply(open ? "Я на экране, сэр." : "", Silent: !open);
         }
         if ((m = Regex.Match(t, @"^(открой|покажи)\s+(центр управления|центр капсулы|настройки капсулы|настройки острова|настройки|заметки|буфер обмена|погоду|систему)$")).Success)
         {
@@ -886,6 +896,16 @@ public sealed partial class AssistantService
         _pendingUntil = DateTime.Now.AddSeconds(30);
         return new AssistantReply(plan.Question, ExpectReply: true);
     }
+
+    /// <summary>
+    /// Встроенный плагин предлагает закрыть программы: текст с вопросом он возвращает сам, а «да» в ближайшие 30 секунд выполнит план.
+    /// Посторонняя фраза — не отказ, а новая команда.
+    /// </summary>
+    internal void OfferPlan(ProcessCleanup.Plan plan) => AskPending(() =>
+    {
+        ProcessCleanup.Execute(plan);
+        return plan.Done;
+    }, () => "Хорошо, оставляю.", seconds: 30);
 
     /// <summary>То же для ИИ и Gemini Live: план запоминается, модель спрашивает «да» и вызывает confirm_pending.</summary>
     private string PlanForAi(ProcessCleanup.Plan? plan, string nothing)
@@ -1768,7 +1788,7 @@ public sealed partial class AssistantService
                     ["question"] = Str("Что исследовать — полная формулировка пользователя"),
                     ["quick"] = Bool("true, если просят быстро/кратко («быстро найди») — дешевле и проще; иначе false"),
                 }, "question"),
-            Fn("show_card", "Покажи карточку в окне Капсулы на вопросы «кто такой / что такое / расскажи про …». " +
+            Fn("show_card", "Покажи карточку рядом с шариком Капсулы на вопросы «кто такой / что такое / расскажи про …». " +
                     "follow_up=true — уточнение к открытой карточке, ответ передай в answer.",
                 new JsonObject
                 {

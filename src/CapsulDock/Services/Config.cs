@@ -88,6 +88,8 @@ public sealed class TopBarConfig
     public bool Status { get; set; } = true;
     public bool Search { get; set; } = true;
     public bool ControlCenter { get; set; } = true;
+    /// <summary>Чат, календарь, погода, музыка, состояние ПК, плагины и настройки — значками перед треем.</summary>
+    public bool SideIcons { get; set; } = true;
     public bool Date { get; set; } = true;
     public bool Seconds { get; set; }
 }
@@ -194,6 +196,10 @@ public sealed class DockConfig
     public List<DesktopWidgetConfig> DesktopWidgets { get; set; } = new();
     /// <summary>Выключенные DLL-плагины (их Id).</summary>
     public List<string> DisabledPlugins { get; set; } = new();
+    /// <summary>Встроенные плагины, которые включает сам человек (<see cref="IOptInPlugin"/>): уже показаны выключенными.</summary>
+    public List<string> KnownOptInPlugins { get; set; } = new();
+    /// <summary>«Мастер по ПК»: пороги и предупреждения.</summary>
+    public PcMasterConfig PcMaster { get; set; } = new();
     /// <summary>Календарь в виджете: google — события Google (как в WCalendar со входом Google), wcalendar — свой сервер WCalendar.</summary>
     public string CalendarSource { get; set; } = "google";
     public string WCalendarUrl { get; set; } = "https://calendar.wikar.org";
@@ -202,6 +208,8 @@ public sealed class DockConfig
     public string WCalendarRefreshProtected { get; set; } = "";
     /// <summary>Окно Капсулы: место, размеры панелей, что показывать.</summary>
     public CapsulWindowConfig CapsulWindow { get; set; } = new();
+    /// <summary>Шарик Капсулы: размер и место на экране.</summary>
+    public OrbConfig Orb { get; set; } = new();
     /// <summary>Капс-экран до 0.37 (полноэкранный режим убран): читается один раз при переносе.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LegacyCapsScreen? CapsScreen { get; set; }

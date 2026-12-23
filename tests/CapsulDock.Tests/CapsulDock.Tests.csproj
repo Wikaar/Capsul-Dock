@@ -37,6 +37,7 @@
     <Compile Include="..\..\src\CapsulDock\Services\EWeLink\SmartHomeVoice.cs" Link="EWeLink\SmartHomeVoice.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\LayoutRules.cs" Link="LayoutRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\ScreenAskRules.cs" Link="ScreenAskRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\PcDoctor.cs" Link="PcDoctor.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeProtocol.cs" Link="Phone\KdeProtocol.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeCert.cs" Link="Phone\KdeCert.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\Phone\KdeConnectHost.cs" Link="Phone\KdeConnectHost.cs" />
@@ -56,6 +57,11 @@
     <Compile Include="..\..\src\CapsulDock\Services\TopBarRules.cs" Link="TopBarRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordVoiceRules.cs" Link="DiscordVoice\DiscordVoiceRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordOpus.cs" Link="DiscordVoice\DiscordOpus.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\OrbFrame.cs" Link="OrbFrame.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\OrbHead.cs" Link="OrbHead.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\OrbMotion.cs" Link="OrbMotion.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\OrbRaster.cs" Link="OrbRaster.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\OrbRules.cs" Link="OrbRules.cs" />
   </ItemGroup>
 
   <ItemGroup>

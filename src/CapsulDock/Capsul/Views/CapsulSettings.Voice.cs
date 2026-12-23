@@ -25,10 +25,10 @@ public partial class CapsulSettings
             : CoreFxOff.IsChecked == true ? "off"
             : "rain";
         App.Settings.Save();
-        CapsulDock.Views.CapsulWindow.ApplySettings();
+        CapsulDock.Views.OrbWindow.ApplySettings();
     }
 
-    private void NeuralCoreOpen_Click(object sender, RoutedEventArgs e) => CapsulDock.Views.CapsulWindow.Open();
+    private void NeuralCoreOpen_Click(object sender, RoutedEventArgs e) => CapsulDock.Views.OrbWindow.Open();
 
     // ---------- видео YouTube ----------
 

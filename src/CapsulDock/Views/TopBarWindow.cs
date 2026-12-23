@@ -14,7 +14,7 @@ using CapsulDock.Services;
 namespace CapsulDock.Views;
 
 /// <summary>
-/// Верхняя панель, как строка меню macOS: слева меню Капсулы и активной программы, справа значки трея, состояние
+/// Верхняя панель, как строка меню macOS: слева меню Капсулы и активной программы, справа значки чата, встроенных панелей и плагинов, трей, состояние
 /// системы, поиск, «Пункт управления» и часы с календарём. По одной на монитор.
 /// </summary>
 public sealed class TopBarWindow : Window
@@ -25,6 +25,7 @@ public sealed class TopBarWindow : Window
 
     private readonly Menu _menu = new() { Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Stretch };
     private readonly StackPanel _right = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+    private readonly StackPanel _side = new() { Orientation = Orientation.Horizontal };
     private readonly List<TopBarItem> _items = new();
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly DispatcherTimer _cursor = new() { Interval = TimeSpan.FromMilliseconds(80) };
@@ -90,6 +91,7 @@ public sealed class TopBarWindow : Window
         _cursor.Tick += (_, _) => FollowCursor();
         ForegroundTracker.Changed += UpdateApp;
         App.TasksChanged += UpdateApp;
+        PluginHost.Changed += OnPluginsChanged;
         // Выбрали пункт или закрыли меню — фокус обратно программе, как будто панели и не касались. Именно по выходу из
         // режима меню: если забрать фокус раньше (первый Esc закрывает только список), WPF больше не откроет ни одного.
         InputManager.Current.LeaveMenuMode += OnLeaveMenu;
@@ -98,6 +100,7 @@ public sealed class TopBarWindow : Window
             InputManager.Current.LeaveMenuMode -= OnLeaveMenu;
             ForegroundTracker.Changed -= UpdateApp;
             App.TasksChanged -= UpdateApp;
+            PluginHost.Changed -= OnPluginsChanged;
             _tick.Stop();
             _cursor.Stop();
             foreach (TopBarItem i in _items) i.Detach();
@@ -127,6 +130,8 @@ public sealed class TopBarWindow : Window
         _right.Children.Clear();
         _clock = _layout = _net = _volume = _battery = null;
 
+        FillSide();
+        _right.Children.Add(_side);
         if (Cfg.Tray) Add(TopBarItem.Glyphed("\uE70D", "Скрытые значки", i => new TrayPanel(i.ClosePopup, i.HoldPopup)));
         if (Cfg.Status)
         {
@@ -161,6 +166,39 @@ public sealed class TopBarWindow : Window
         UpdateStatus();
         UpdateClock();
     }
+
+    /// <summary>Значки бывшей боковой панели окна Капсулы: встроенные панели, плагины, настройки — между группами черта.</summary>
+    private void FillSide()
+    {
+        _side.Children.Clear();
+        if (!Cfg.SideIcons) return;
+        int group = -1;
+        foreach (SideItem item in BarIcons.Visible())
+        {
+            int own = BarIcons.Group(item);
+            if (group >= 0 && own != group) _side.Children.Add(Divider());
+            group = own;
+            SideItem mine = item;
+            TopBarItem icon = null!;
+            icon = TopBarItem.Glyphed(item.Glyph, item.Title, () => BarIcons.Toggle(mine, icon, _monitor));
+            icon.ContextMenu = BarIcons.Menu(item);
+            System.Windows.Automation.AutomationProperties.SetName(icon, item.Title);
+            _side.Children.Add(icon);
+        }
+        if (_side.Children.Count > 0) _side.Children.Add(Divider());
+    }
+
+    private static Border Divider() => new()
+    {
+        Width = 1,
+        Height = 14,
+        Margin = new Thickness(5, 0, 5, 0),
+        VerticalAlignment = VerticalAlignment.Center,
+        Background = (Brush)Application.Current.Resources["GlassBorderBrush"],
+    };
+
+    /// <summary>Плагин запустили, остановили или добавили — его значок появляется или исчезает.</summary>
+    private void OnPluginsChanged() => Dispatcher.BeginInvoke(new Action(FillSide));
 
     private TopBarItem Add(TopBarItem item)
     {
@@ -232,7 +270,7 @@ public sealed class TopBarWindow : Window
         var title = new TextBlock { Text = TopBarRules.Shorten(name, 40), FontWeight = FontWeights.Bold };
         MenuItem appItem = own ? TopBarMenus.Top(title, m =>
             {
-                m.Add(DockWindow.Item("Окно Капсулы", () => CapsulWindow.Open()));
+                m.Add(DockWindow.Item("Шарик Капсулы", OrbWindow.Toggle));
                 m.Add(DockWindow.Item("Центр Капсулы…", () => App.ShowSettings("control")));
             })
             : TopBarMenus.Top(title, m =>
@@ -371,7 +409,7 @@ public sealed class TopBarWindow : Window
         if (_fullscreen || !Native.GetCursorPos(out Native.POINT c)) return;
         Native.RECT m = _monitor.Bounds;
         bool here = c.X >= m.Left && c.X < m.Right && c.Y >= m.Top;
-        bool busy = MenuOpen || _items.Any(i => i.IsPopupOpen);
+        bool busy = MenuOpen || BarPanel.IsOpen || _items.Any(i => i.IsPopupOpen);
         if (!_slidOut)
         {
             if (here && c.Y <= m.Top + 1) Slide(true);

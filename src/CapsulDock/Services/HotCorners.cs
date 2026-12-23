@@ -8,7 +8,7 @@ namespace CapsulDock.Services;
 
 /// <summary>
 /// Активные углы: курсор задержался в углу монитора — выполняется выбранное действие
-/// (Launchpad, окно Капсулы, показать рабочий стол, обзор окон). Не срабатывают, пока зажата кнопка мыши
+/// (Launchpad, шарик Капсулы, показать рабочий стол, обзор окон). Не срабатывают, пока зажата кнопка мыши
 /// (перетаскивание) и когда на мониторе полноэкранная игра или видео.
 /// </summary>
 internal static class HotCorners
@@ -17,7 +17,7 @@ internal static class HotCorners
     {
         ("none", "Ничего"),
         ("launchpad", "Launchpad"),
-        ("caps", "Окно Капсулы"),
+        ("caps", "Шарик Капсулы"),
         ("desktop", "Показать рабочий стол"),
         ("overview", "Обзор окон"),
     };
@@ -99,7 +99,7 @@ internal static class HotCorners
                     ToggleDesktop();
                     break;
                 case "caps":
-                    CapsulWindow.Reveal();
+                    OrbWindow.Toggle();
                     break;
             }
         }

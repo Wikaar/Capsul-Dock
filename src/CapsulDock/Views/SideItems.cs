@@ -28,7 +28,7 @@ internal static class SideItems
             new("music", "Музыка", "\uE8D6"),
             new("claude", "Расход Claude", "\uE9D9"),
         };
-        items.AddRange(PluginHost.Plugins.Where(p => p.Running).Select(p => new SideItem(PluginPrefix + p.Id, p.Name, p.Glyph, p)));
+        items.AddRange(PluginHost.Plugins.Where(p => p.Running && p.Id != OrbPlugin.PluginId).Select(p => new SideItem(PluginPrefix + p.Id, p.Name, p.Glyph, p)));
         return items;
     }
 
