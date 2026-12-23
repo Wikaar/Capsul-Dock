@@ -71,7 +71,7 @@ internal static class OrbHarness
             Say($"monitor {m.Bounds.Width}x{m.Bounds.Height} work {m.Work.Top}..{m.Work.Bottom} scale {m.Scale} raw {raw}");
         }
         foreach (Window x in Application.Current.Windows) if (x is not (DockWindow or TopBarWindow)) Say($"window {x.GetType().Name} {x.Title} {x.IsVisible}");
-        var back = new Window { WindowStyle = WindowStyle.None, Background = new SolidColorBrush(Color.FromRgb(59, 66, 80)), ShowInTaskbar = false, WindowState = WindowState.Maximized, ShowActivated = false };
+        var back = new Window { WindowStyle = WindowStyle.None, Background = new SolidColorBrush(Color.FromRgb(59, 66, 80)), ShowInTaskbar = false, Left = 0, Top = 0, Width = 1920, Height = 1000, ShowActivated = false };
         App.Config.HideInFullscreen = false;
         back.Show();
         await Cpu("orb closed");
