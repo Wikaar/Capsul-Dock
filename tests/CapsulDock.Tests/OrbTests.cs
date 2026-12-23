@@ -240,9 +240,9 @@ public class OrbTests
     {
         Assert.Equal(100, OrbRules.FrameInterval(CorePhase.Idle, settled: true, moving: false, idleMotion: true));
         Assert.Equal(0, OrbRules.FrameInterval(CorePhase.Idle, true, false, idleMotion: false));
-        Assert.Equal(16, OrbRules.FrameInterval(CorePhase.Idle, true, moving: true, false));
-        Assert.Equal(16, OrbRules.FrameInterval(CorePhase.Idle, settled: false, false, false));
-        Assert.Equal(16, OrbRules.FrameInterval(CorePhase.Speaking, false, false, true));
+        Assert.Equal(10, OrbRules.FrameInterval(CorePhase.Idle, true, moving: true, false));
+        Assert.Equal(10, OrbRules.FrameInterval(CorePhase.Idle, settled: false, false, false));
+        Assert.Equal(10, OrbRules.FrameInterval(CorePhase.Speaking, false, false, true));
     }
 
     // ---------- просьбы ----------

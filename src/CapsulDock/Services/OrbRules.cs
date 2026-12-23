@@ -120,7 +120,7 @@ public static class OrbRules
     /// </summary>
     public static int FrameInterval(CorePhase phase, bool settled, bool moving, bool idleMotion)
     {
-        if (moving || !settled || phase is CorePhase.Listening or CorePhase.Thinking or CorePhase.Speaking) return 16;
+        if (moving || !settled || phase is CorePhase.Listening or CorePhase.Thinking or CorePhase.Speaking) return 10; // таймер Windows округляет вверх до 15,6 мс: 16 дали бы вдвое реже
         return idleMotion ? 100 : 0;
     }
 

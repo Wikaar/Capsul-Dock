@@ -218,7 +218,7 @@ public sealed class OrbWindow
     {
         if (!_running) return;
         if (!_frames.IsEnabled) _lastFrame = _clock.Elapsed.TotalSeconds; // стояли — без скачка времени
-        SetInterval(16);
+        SetInterval(10);
     }
 
     private void SetInterval(int ms)
