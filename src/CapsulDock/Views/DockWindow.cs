@@ -116,11 +116,11 @@ public sealed class DockWindow : Window
         };
         _watch.Tick += (_, _) => Watch();
         App.TasksChanged += OnTasksChanged;
-        CapsulWindow.OpenChanged += OnCapsulWindow;
+        OrbWindow.OpenChanged += OnCapsulWindow;
         Closed += (_, _) =>
         {
             App.TasksChanged -= OnTasksChanged;
-            CapsulWindow.OpenChanged -= OnCapsulWindow;
+            OrbWindow.OpenChanged -= OnCapsulWindow;
             _watch.Stop();
             foreach (WidgetTile w in _widgets) w.Detach();
             ReleaseAppBar();
@@ -150,7 +150,7 @@ public sealed class DockWindow : Window
 
     private void OnCapsulWindow()
     {
-        if (_capsulIcon != null) _capsulIcon.Running = CapsulWindow.IsOpen;
+        if (_capsulIcon != null) _capsulIcon.Running = OrbWindow.IsOpen;
     }
 
     /// <summary>Пересобрать док по настройкам (после изменения ярлыков или виджетов).</summary>
@@ -180,10 +180,10 @@ public sealed class DockWindow : Window
         if (App.Config.ShowCapsulButton)
         {
             _capsulIcon = DockIcon.ForCapsul(Base);
-            _capsulIcon.Running = CapsulWindow.IsOpen;
-            _capsulIcon.Click += (_, _) => CapsulWindow.DockClick(LastForeground);
+            _capsulIcon.Running = OrbWindow.IsOpen;
+            _capsulIcon.Click += (_, _) => OrbWindow.Toggle();
             var menu = new ContextMenu();
-            menu.Items.Add(Item("Открыть окно Капсулы", () => CapsulWindow.Open()));
+            menu.Items.Add(Item("Показать или скрыть шарик", OrbWindow.Toggle));
             menu.Items.Add(Item("Центр Капсулы…", () => CenterWindow.Open("control")));
             menu.Items.Add(new Separator());
             menu.Items.Add(Item("Убрать кнопку из дока", () =>
@@ -622,7 +622,7 @@ public sealed class DockWindow : Window
     {
         menu.Items.Clear();
         menu.Items.Add(Item("Launchpad", App.ToggleLaunchpad));
-        menu.Items.Add(Item("Окно Капсулы", () => CapsulWindow.Open()));
+        menu.Items.Add(Item("Шарик Капсулы", OrbWindow.Toggle));
         if (App.Config.SearchEnabled) menu.Items.Add(Item($"Быстрый поиск ({App.Config.SearchHotkey})", SearchWindow.Toggle));
         menu.Items.Add(Item("Виджеты на рабочий стол…", App.ShowWidgetGallery));
         var system = new MenuItem { Header = "Добавить системный значок" };

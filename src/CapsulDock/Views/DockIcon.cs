@@ -124,10 +124,10 @@ public sealed class DockIcon : StackPanel
         return new Viewbox { Child = new Grid { Width = 52, Height = 52, Children = { tile } } };
     }
 
-    /// <summary>Кнопка окна Капсулы: тёмная плитка с нейроядром — бирюзовое слева, фиолетовое справа, в центре звезда.</summary>
+    /// <summary>Кнопка шарика Капсулы: тёмная плитка с нейроядром — бирюзовое слева, фиолетовое справа, в центре звезда.</summary>
     public static DockIcon ForCapsul(double baseSize)
     {
-        var icon = new DockIcon(null, baseSize) { ToolTip = "Окно Капсулы" };
+        var icon = new DockIcon(null, baseSize) { ToolTip = "Шарик Капсулы" };
         var ring = new LinearGradientBrush(Color.FromRgb(0x3F, 0xE0, 0xD0), Color.FromRgb(0xA7, 0x78, 0xFF), 0);
         Ellipse Orbit(double w, double h, double opacity) => new() { Width = w, Height = h, Stroke = ring, StrokeThickness = 1.6, Opacity = opacity };
         var star = new Ellipse

@@ -111,7 +111,7 @@ public partial class App : Application
         SettingsBackup.Start(); // автокопия настроек раз в день (если выбрана папка)
 
         foreach (DesktopWidgetConfig w in Config.DesktopWidgets) ShowDesktopWidget(w);
-        CapsulWindow.OpenOnStart();
+        OrbWindow.OpenOnStart();
 
         ApplyTaskbar();
         AutoStart.Apply(Config.AutoStart);
@@ -558,7 +558,7 @@ public partial class App : Application
     {
         var menu = new WF.ContextMenuStrip();
         menu.Items.Add("Launchpad", null, (_, _) => ToggleLaunchpad());
-        menu.Items.Add("Окно Капсулы", null, (_, _) => CapsulWindow.Open());
+        menu.Items.Add("Шарик Капсулы", null, (_, _) => OrbWindow.Toggle());
         menu.Items.Add("Центр Капсулы", null, (_, _) => ShowSettings("control"));
         // микрофон помощника — выключить/включить из трея
         var mic = new WF.ToolStripMenuItem("Выключить микрофон");

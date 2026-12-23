@@ -179,7 +179,7 @@ public static class PluginHost
         if (_builtInLoaded) return;
         _builtInLoaded = true;
         string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
-        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin(), new LayoutsPlugin(), new ScreenPlugin(), new Phone.PhonePlugin(), new PcMasterPlugin() })
+        foreach (ICapsulPlugin p in new ICapsulPlugin[] { new EWeLink.EWeLinkPlugin(), new WindowsPlugin(), new LayoutsPlugin(), new ScreenPlugin(), new Phone.PhonePlugin(), new OrbPlugin(), new PcMasterPlugin() })
         {
             // новый агент сначала выключен: включает его сам человек на странице «Плагины»
             if (p is IOptInPlugin && !App.Config.KnownOptInPlugins.Contains(p.Id))

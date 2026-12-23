@@ -88,6 +88,8 @@ public sealed class TopBarConfig
     public bool Status { get; set; } = true;
     public bool Search { get; set; } = true;
     public bool ControlCenter { get; set; } = true;
+    /// <summary>Чат, календарь, погода, музыка, состояние ПК, плагины и настройки — значками перед треем.</summary>
+    public bool SideIcons { get; set; } = true;
     public bool Date { get; set; } = true;
     public bool Seconds { get; set; }
 }
@@ -206,6 +208,8 @@ public sealed class DockConfig
     public string WCalendarRefreshProtected { get; set; } = "";
     /// <summary>Окно Капсулы: место, размеры панелей, что показывать.</summary>
     public CapsulWindowConfig CapsulWindow { get; set; } = new();
+    /// <summary>Шарик Капсулы: размер и место на экране.</summary>
+    public OrbConfig Orb { get; set; } = new();
     /// <summary>Капс-экран до 0.37 (полноэкранный режим убран): читается один раз при переносе.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LegacyCapsScreen? CapsScreen { get; set; }

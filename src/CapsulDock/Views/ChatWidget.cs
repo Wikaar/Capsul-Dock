@@ -444,7 +444,8 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         return menu;
     }
 
-    private void FocusInput()
+    /// <summary>Курсор сразу в поле ввода.</summary>
+    public void FocusInput()
     {
         (Window.GetWindow(this) as ITypingHost)?.BeginTyping();
         Dispatcher.BeginInvoke(() =>

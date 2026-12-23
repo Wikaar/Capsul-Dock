@@ -378,11 +378,11 @@ public static class App
         {
             Pill.UpdateVoice();
             CapsulSettings.Current?.UpdateVoiceStatus();
-            // в доке Капсулка отвечает в окне ядра: открываем его на «Капсулка», не забирая фокус, и не закрываем
+            // в доке Капсулка отвечает шариком: открываем его на «Капсулка», не забирая фокус, и не закрываем
             if (DockMode && Settings.NeuralCoreAutoOpen && Voice.State == VoiceState.Listening)
                 Pill.Dispatcher.BeginInvoke(() =>
                 {
-                    CapsulDock.Views.CapsulWindow.Open(activate: false);
+                    CapsulDock.Views.OrbWindow.Open();
                 });
         };
         if (Settings.VoiceEnabled) AppIndex.BuildInBackground(); // чтобы первая «запусти …» не ждала сканирования
@@ -617,7 +617,7 @@ public static class App
         Spectrum.Dispose();
         Game?.Dispose();
         Tablet?.Dispose();
-        CapsulDock.Views.CapsulWindow.CloseIfOpen();
+        CapsulDock.Views.OrbWindow.CloseIfOpen();
         Speech?.Stop();
         Ducker?.ReleaseNow(); // музыка не должна остаться тихой после выхода
         Voice?.Dispose();
