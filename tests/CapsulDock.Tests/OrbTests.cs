@@ -200,6 +200,41 @@ public class OrbTests
         Inside(OrbRules.Put(OrbSpot.BottomRight, d, small), small);
     }
 
+    [Theory]
+    [InlineData(384)]
+    [InlineData(192)]
+    [InlineData(97.5)]
+    public void Frame_IsRound_AndStripAppearsOnlyInTalk(double diameter)
+    {
+        var frame = new OrbFrame();
+        var motion = new OrbMotion();
+        frame.Draw(diameter, motion);
+        int size = frame.Size, mid = size / 2, top = (int)(mid - diameter / 2 * .99);
+        byte Alpha(int x, int y) => frame.Pixels[(y * size + x) * 4 + 3];
+        byte Blue(int x, int y) => frame.Pixels[(y * size + x) * 4];
+        Assert.Equal(0, Alpha(1, 1)); // за кругом прозрачно — щелчки проходят
+        Assert.Equal(0, Alpha(size - 2, size - 2));
+        Assert.InRange(Alpha(mid, mid - (int)(diameter * .4)), 240, 255);
+        Assert.InRange(Blue(mid, top + 1), 0, 90);
+
+        for (int i = 0; i < 100; i++) motion.Step(.016, CorePhase.Speaking, 1);
+        frame.Draw(diameter, motion);
+        Assert.InRange(Blue(mid, top + 1), 200, 255);
+        for (int i = 0; i < 300; i++) motion.Step(.016, CorePhase.Idle, 0);
+        frame.Draw(diameter, motion);
+        Assert.InRange(Blue(mid, top + 1), 0, 90);
+    }
+
+    [Fact]
+    public void Shadow_FadesToNothing()
+    {
+        byte[] px = OrbFrame.Shadow(200, out int size);
+        Assert.Equal(size * size * 4, px.Length);
+        Assert.Equal(0, px[3]);
+        Assert.InRange(px[(size / 2 * size + 1) * 4 + 3], 0, 3);
+        Assert.InRange(px[(size / 2 * size + size / 2) * 4 + 3], 138, 142);
+    }
+
     [Fact]
     public void Frames_AreRareWhenIdle_AndStopWithoutIdleMotion()
     {

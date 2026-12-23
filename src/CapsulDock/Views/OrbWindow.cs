@@ -1,13 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Interop;
-using System.Windows.Media;
 using System.Windows.Threading;
-using CapsulDock.Controls;
 using CapsulDock.Services;
 using WikarIsland.Controls;
 using WikarIsland.Services;
@@ -18,8 +15,9 @@ namespace CapsulDock.Views;
 /// Шарик Капсулы: круглое окно поверх остальных с точечной головой. Показывает, что делает помощник (ждёт, слушает, думает,
 /// говорит), таскается мышью, по просьбе меняет размер и переезжает. Щелчок прерывает Капсулку, правый щелчок — меню.
 /// Фокус не забирает. Закрыт или спрятан за полноэкранной программой — ни кадров, ни разбора звука.
+/// Окно не WPF: прозрачное окно WPF на каждый кадр тратит в десятки раз больше, чем сама рисовка (<see cref="OrbFrame"/>).
 /// </summary>
-public sealed class OrbWindow : Window
+public sealed class OrbWindow
 {
     private static OrbWindow? _instance;
     private static volatile bool _visibleOnScreen;
@@ -42,7 +40,7 @@ public sealed class OrbWindow : Window
         try
         {
             _instance = new OrbWindow();
-            _instance.Show();
+            _instance.Start();
         }
         catch (Exception ex)
         {
@@ -107,39 +105,35 @@ public sealed class OrbWindow : Window
 
     private const double ResizeSeconds = .45, MoveSeconds = .7;
 
-    private readonly OrbView _view = new();
+    private readonly LayeredSurface _shadow, _surface; // тень пропускает щелчки, шарик — нет
+    private readonly OrbFrame _frame = new();
+    private readonly ContextMenu _menu = new();
     private readonly OrbMotion _motion = new();
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly DispatcherTimer _frames = new(DispatcherPriority.Render);
     private readonly DispatcherTimer _watch = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly OrbCard _card;
-    private IntPtr _hwnd;
     private MonitorInfo _monitor;
     private CorePhase _phase = CorePhase.Idle;
     private double _lastFrame;
     private bool _running, _closed;
 
     private OrbPlace _place, _from, _to; // где шарик сейчас и откуда-куда едет
-    private OrbArea _window;             // окно вокруг него
+    private double _shadowSize = -1;     // для какого диаметра нарисована тень
+    private int _shadowSide;
+    private (int X, int Y) _shadowAt;
     private double _moveStart = -1, _moveSeconds;
 
     private OrbWindow()
     {
-        Title = "Капсула";
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        AllowsTransparency = true;
-        Background = Brushes.Transparent;
-        ShowInTaskbar = false;
-        ShowActivated = false;
-        Topmost = true;
-        Width = Height = 100; // настоящий размер ставит Apply в пикселях
-        FontFamily = (FontFamily)Application.Current.Resources["UiFont"];
-        Content = _view;
-        _view.Cursor = Cursors.Hand;
-        _view.ContextMenu = new ContextMenu();
-        _view.ContextMenu.Opened += (_, _) => FillMenu(_view.ContextMenu);
-        System.Windows.Automation.AutomationProperties.SetName(this, "Шарик Капсулы");
+        _shadow = new LayeredSurface("", clickThrough: true);
+        _surface = new LayeredSurface("Шарик Капсулы", clickThrough: false, OnMessage);
+        _menu.Closed += (_, _) =>
+        {
+            // меню закрыли, ничего не открыв, — фокус обратно программе
+            if (!_closed && Native.GetForegroundWindow() == _surface.Handle && Native.IsWindow(ForegroundTracker.Last) && !Native.IsIconic(ForegroundTracker.Last))
+                Native.SetForegroundWindow(ForegroundTracker.Last);
+        };
         _monitor = FindMonitor();
         _card = new OrbCard(() => (_place, _monitor));
 
@@ -149,53 +143,32 @@ public sealed class OrbWindow : Window
         WikarIsland.App.Speech.SpeakingChanged += UpdatePhase;
         ChatPanel.ActivityChanged += UpdatePhase;
         KnowledgeCards.ScreenVisible = () => IsVisibleOnScreen;
-        Loaded += (_, _) =>
-        {
-            UpdateVisibility();
-            UpdatePhase();
-            _watch.Start();
-        };
     }
 
-    protected override void OnSourceInitialized(EventArgs e)
+    private void Start()
     {
-        base.OnSourceInitialized(e);
-        _hwnd = new WindowInteropHelper(this).Handle;
-        Native.MakeToolWindow(_hwnd);
-        NativeMethods.AddExStyle(_hwnd, NativeMethods.WS_EX_NOACTIVATE);
-        HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
         Settle(animate: false);
+        UpdateVisibility();
+        UpdatePhase();
+        _watch.Start();
     }
 
-    private const int WmSettingChange = 0x1A, WmDisplayChange = 0x7E, SpiSetWorkArea = 0x2F;
-
-    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    private void Close()
     {
-        // экран, масштаб или панели изменились — шарик остаётся в своём углу
-        if (msg == WmDisplayChange || (msg == WmSettingChange && wParam.ToInt64() == SpiSetWorkArea))
-            Dispatcher.BeginInvoke(() => Settle(animate: false), DispatcherPriority.Background);
-        return IntPtr.Zero;
-    }
-
-    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
-    {
-        base.OnDpiChanged(oldDpi, newDpi);
-        // WPF растянул окно под новый масштаб, а размер шарика задан в пикселях
-        Dispatcher.BeginInvoke(() => Apply(force: true), DispatcherPriority.Render);
-    }
-
-    protected override void OnClosed(EventArgs e)
-    {
+        if (_closed) return;
         _closed = true;
+        _dragging = false;
         _watch.Stop();
         UpdateVisibility();
         WikarIsland.App.Voice.Changed -= UpdatePhase;
         WikarIsland.App.Speech.SpeakingChanged -= UpdatePhase;
         ChatPanel.ActivityChanged -= UpdatePhase;
         _card.Dispose();
+        _menu.IsOpen = false;
+        _surface.Dispose();
+        _shadow.Dispose();
         if (ReferenceEquals(_instance, this)) _instance = null;
         OpenChanged?.Invoke();
-        base.OnClosed(e);
     }
 
     // ---------- кадры ----------
@@ -203,20 +176,17 @@ public sealed class OrbWindow : Window
     /// <summary>За полноэкранной игрой или видео шарика нет, как и дока.</summary>
     private void UpdateVisibility()
     {
-        bool hide = App.Config.HideInFullscreen && !_dragging && Native.IsFullscreenForeground(_hwnd, _monitor.Bounds);
+        bool hide = App.Config.HideInFullscreen && !_dragging && Native.IsFullscreenForeground(_surface.Handle, _monitor.Bounds);
         bool visible = !_closed && !hide;
-        if (!_closed && (Visibility == Visibility.Visible) != visible)
-        {
-            Visibility = visible ? Visibility.Visible : Visibility.Hidden;
-            if (visible)
-            {
-                Topmost = false;
-                Topmost = true;
-            }
-        }
         _visibleOnScreen = visible;
         if (visible == _running) return;
         _running = visible;
+        if (!_closed)
+        {
+            // тень показываем первой: шарик ложится поверх неё
+            _shadow.Show(visible);
+            _surface.Show(visible);
+        }
         if (visible)
         {
             AssistantAudioMeter.Attach();
@@ -232,9 +202,9 @@ public sealed class OrbWindow : Window
 
     private void UpdatePhase()
     {
-        if (!Dispatcher.CheckAccess())
+        if (!_frames.Dispatcher.CheckAccess())
         {
-            Dispatcher.BeginInvoke(new Action(UpdatePhase));
+            _frames.Dispatcher.BeginInvoke(new Action(UpdatePhase));
             return;
         }
         if (_closed) return;
@@ -285,29 +255,33 @@ public sealed class OrbWindow : Window
         SetInterval(OrbRules.FrameInterval(_phase, _motion.Settled, _moveStart >= 0, App.Config.CapsulWindow.IdleMotion));
     }
 
-    /// <summary>Поставить окно вокруг шарика и нарисовать его.</summary>
-    private void Apply(bool force = false)
+    /// <summary>Нарисовать шарик и показать его на своём месте.</summary>
+    private void Apply()
     {
-        if (_hwnd == IntPtr.Zero || _closed) return;
-        // пока размер меняется, окно сразу охватывает начало и конец пути: иначе круг дрожал бы вместе с окном
-        bool resizing = _moveStart >= 0 && _from.Size != _to.Size;
-        OrbArea need = resizing ? Union(Around(_from), Around(_to)) : Around(_place);
-        if (force || need != _window)
+        if (_closed) return;
+        _frame.Draw(_place.Size, _motion);
+        PlaceShadow();
+        _surface.Update(_frame.Pixels, _frame.Size, _frame.Size, Edge(_place.CenterX, _frame.Size), Edge(_place.CenterY, _frame.Size));
+    }
+
+    private void PlaceShadow()
+    {
+        int x = Edge(_place.CenterX, _shadowSide), y = Edge(_place.CenterY, _shadowSide);
+        if (_shadowSize == _place.Size)
         {
-            _window = need;
-            Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, (int)need.Left, (int)need.Top, (int)need.Width, (int)need.Height, Native.SWP_NOACTIVATE);
+            if ((x, y) != _shadowAt) _shadow.Move(x, y);
         }
-        _view.Show(_motion, _place.X - need.Left, _place.Y - need.Top, _place.Size, VisualTreeHelper.GetDpi(this).DpiScaleX);
+        else
+        {
+            byte[] shadow = OrbFrame.Shadow(_place.Size, out _shadowSide);
+            (x, y) = (Edge(_place.CenterX, _shadowSide), Edge(_place.CenterY, _shadowSide));
+            _shadow.Update(shadow, _shadowSide, _shadowSide, x, y);
+            _shadowSize = _place.Size;
+        }
+        _shadowAt = (x, y);
     }
 
-    private static OrbArea Around(OrbPlace p)
-    {
-        double pad = Math.Ceiling(p.Size / 2 * OrbView.Halo) + 2, x = Math.Round(p.X), y = Math.Round(p.Y), side = Math.Ceiling(p.Size);
-        return new OrbArea(x - pad, y - pad, x + side + pad, y + side + pad);
-    }
-
-    private static OrbArea Union(OrbArea a, OrbArea b) =>
-        new(Math.Min(a.Left, b.Left), Math.Min(a.Top, b.Top), Math.Max(a.Right, b.Right), Math.Max(a.Bottom, b.Bottom));
+    private static int Edge(double center, int side) => (int)Math.Round(center - side / 2.0);
 
     // ---------- место и размер ----------
 
@@ -340,7 +314,7 @@ public sealed class OrbWindow : Window
     /// <summary>Привести шарик к настройкам: размер в дюймах, угол или место, монитор.</summary>
     private void Settle(bool animate)
     {
-        if (_closed || _dragging || _hwnd == IntPtr.Zero) return;
+        if (_closed || _dragging) return;
         _monitor = FindMonitor();
         OrbArea area = AreaOf(_monitor);
         double size = DiameterOn(_monitor, area);
@@ -361,48 +335,87 @@ public sealed class OrbWindow : Window
         Apply();
     }
 
-    // ---------- мышь ----------
+    // ---------- мышь и сообщения Windows ----------
 
     private bool _dragging, _moved;
     private Native.POINT _grab;
     private double _grabX, _grabY;
 
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    [DllImport("user32.dll")] private static extern IntPtr SetCapture(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern bool ReleaseCapture();
+    [DllImport("user32.dll")] private static extern IntPtr SetCursor(IntPtr cursor);
+    [DllImport("user32.dll")] private static extern IntPtr LoadCursorW(IntPtr instance, IntPtr name);
+    private static readonly IntPtr Hand = LoadCursorW(IntPtr.Zero, 32649 /* IDC_HAND */);
+
+    private IntPtr? OnMessage(int msg, IntPtr wParam, IntPtr lParam)
     {
-        base.OnMouseLeftButtonDown(e);
-        if (!Native.GetCursorPos(out _grab) || !_view.CaptureMouse()) return;
+        switch (msg)
+        {
+            case 0x21: // WM_MOUSEACTIVATE: фокус остаётся у программы
+                return 3; // MA_NOACTIVATE
+            case 0x20: // WM_SETCURSOR
+                SetCursor(Hand);
+                return 1;
+            case 0x201: // WM_LBUTTONDOWN
+                Grab();
+                return 0;
+            case 0x200: // WM_MOUSEMOVE
+                Drag();
+                return 0;
+            case 0x202: // WM_LBUTTONUP
+                bool click = _dragging && !_moved;
+                if (_dragging) ReleaseCapture(); // дальше — WM_CAPTURECHANGED
+                if (click) CoreDriver.InterruptVoice("Шарик");
+                return 0;
+            case 0x215: // WM_CAPTURECHANGED: отпустили или Windows забрала мышь
+                Drop();
+                return 0;
+            case 0x205: // WM_RBUTTONUP
+                if (_dragging) return 0;
+                // без этого меню не закрылось бы щелчком мимо
+                Native.SetForegroundWindow(_surface.Handle);
+                _menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+                FillMenu(_menu);
+                _menu.IsOpen = true;
+                return 0;
+            case 0x10: // WM_CLOSE
+                Close();
+                return 0;
+            case 0x7E: // WM_DISPLAYCHANGE
+            case 0x1A when wParam.ToInt64() == 0x2F: // WM_SETTINGCHANGE, SPI_SETWORKAREA
+                // экран, масштаб или панели изменились — шарик остаётся в своём углу
+                _frames.Dispatcher.BeginInvoke(() => Settle(animate: false), DispatcherPriority.Background);
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private void Grab()
+    {
+        if (!Native.GetCursorPos(out _grab)) return;
         // схватили на ходу — остаётся там, где сейчас; размер доводится после
         _moveStart = -1;
         _grabX = _grab.X - _place.CenterX;
         _grabY = _grab.Y - _place.CenterY;
         _dragging = true;
         _moved = false;
-        e.Handled = true;
+        SetCapture(_surface.Handle);
     }
 
-    protected override void OnMouseMove(MouseEventArgs e)
+    private void Drag()
     {
-        base.OnMouseMove(e);
         if (!_dragging || !Native.GetCursorPos(out Native.POINT c)) return;
         if (!_moved && Math.Abs(c.X - _grab.X) + Math.Abs(c.Y - _grab.Y) < 5) return;
         _moved = true;
         _monitor = Monitors.UnderCursor();
         _place = OrbRules.Around(c.X - _grabX, c.Y - _grabY, _place.Size, AreaOf(_monitor));
-        Apply();
+        PlaceShadow();
+        _surface.Move(Edge(_place.CenterX, _frame.Size), Edge(_place.CenterY, _frame.Size));
     }
 
-    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    private void Drop()
     {
-        base.OnMouseLeftButtonUp(e);
-        if (!_dragging) return;
-        bool click = !_moved;
-        _view.ReleaseMouseCapture(); // дальше — OnLostMouseCapture
-        if (click) CoreDriver.InterruptVoice("Шарик");
-    }
-
-    protected override void OnLostMouseCapture(MouseEventArgs e)
-    {
-        base.OnLostMouseCapture(e);
         if (!_dragging) return;
         _dragging = false;
         if (_moved)

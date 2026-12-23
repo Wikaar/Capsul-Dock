@@ -110,6 +110,7 @@ internal sealed class BarPanel : Window, ITypingHost
         _instance = new BarPanel(item, x, monitor);
         _instance.Show();
         _instance.Activate();
+        if (item.Key == "chat") _chat?.FocusInput();
     }
 
     private readonly string _key;

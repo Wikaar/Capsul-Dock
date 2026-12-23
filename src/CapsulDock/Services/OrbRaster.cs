@@ -42,6 +42,12 @@ public sealed class OrbRaster
     public void Draw(byte[] pixels, int size, double radius, OrbMotion motion)
     {
         Array.Clear(pixels, 0, size * size * 4);
+        DrawOver(pixels, size, radius, motion);
+    }
+
+    /// <summary>То же поверх готового кадра.</summary>
+    public void DrawOver(byte[] pixels, int size, double radius, OrbMotion motion)
+    {
         double fine = FineShare(radius);
         if (fine > 0) DrawHead(pixels, size, OrbHead.Fine, radius, motion, fine, radius * .0056);
         if (fine < 1) DrawHead(pixels, size, OrbHead.Coarse, radius, motion, 1 - fine, radius * .0102);
@@ -77,7 +83,7 @@ public sealed class OrbRaster
                 Dot(px, size, _dots[i].X, _dots[i].Y, _dots[i].R, Palette[bin], alpha);
     }
 
-    private static void Dot(byte[] px, int size, double x, double y, double r, (byte R, byte G, byte B) c, double alpha)
+    internal static void Dot(byte[] px, int size, double x, double y, double r, (byte R, byte G, byte B) c, double alpha)
     {
         // край сглажен на пиксель; множитель сохраняет площадь у точек мельче пикселя
         double reach = r + .5, scale = alpha * r * r / (r * r + 1 / 12.0);
