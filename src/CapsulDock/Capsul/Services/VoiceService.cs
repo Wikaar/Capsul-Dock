@@ -223,7 +223,7 @@ public sealed partial class VoiceService : IDisposable
     /// <summary>Горячая клавиша: слушать команду сразу, без слова.</summary>
     public void ListenNow()
     {
-        if (State == VoiceState.Off) return;
+        if (State == VoiceState.Off || _suspended) return;
         if (Muted) SetMuted(false); // горячая клавиша включает выключенный микрофон
         if (_liveMode)
         {
@@ -255,7 +255,7 @@ public sealed partial class VoiceService : IDisposable
     {
         _ui.BeginInvoke(async () =>
         {
-            if (State != VoiceState.Waiting || _liveMode || _command || App.Speech.IsSpeaking) return;
+            if (State != VoiceState.Waiting || _suspended || _liveMode || _command || App.Speech.IsSpeaking) return;
             before?.Invoke();
             int gen = ++_dispatchGen;
             _deaf = true;
@@ -475,6 +475,25 @@ public sealed partial class VoiceService : IDisposable
     /// <summary>Микрофон выключен кнопкой: звук не распознаётся и никуда не уходит, пока не включат обратно.</summary>
     public bool Muted => App.Settings.MicMuted;
 
+    private volatile bool _suspended;
+
+    /// <summary>
+    /// Капсулка сидит в голосовом канале Discord и слышит пользователя там: обычный микрофон на это время не слушаем,
+    /// иначе она ответит дважды. Настройка микрофона не меняется.
+    /// </summary>
+    public bool Suspended
+    {
+        get => _suspended;
+        set
+        {
+            if (_suspended == value) return;
+            _suspended = value;
+            MicLevel = 0;
+            if (value && State != VoiceState.Off) Cancel();
+            Changed?.Invoke();
+        }
+    }
+
     /// <summary>Выключить или включить микрофон (кнопка в меню глаз, трее, чате; «выключи микрофон» голосом).</summary>
     public void SetMuted(bool muted)
     {
@@ -496,7 +515,7 @@ public sealed partial class VoiceService : IDisposable
 
     private void OnAudio(byte[] data, int count)
     {
-        if (App.Settings.MicMuted)
+        if (App.Settings.MicMuted || _suspended)
         {
             MicLevel = 0; // выключен: звук не распознаём и не отправляем
             return;

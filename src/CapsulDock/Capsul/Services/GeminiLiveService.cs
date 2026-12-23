@@ -16,6 +16,13 @@ using NAudio.Wave.SampleProviders;
 namespace WikarIsland.Services;
 
 /// <summary>
+/// Разговор не через микрофон и колонки, а через голосовой канал (Discord): своя подсказка мозгу, звук ответа
+/// забирают через <see cref="GeminiLiveService.ReadSpeech"/>. Tools = false — только беседа: ни инструментов
+/// компьютера, ни памяти, ни подтверждений.
+/// </summary>
+public sealed record LiveChannel(string Prompt, bool Tools);
+
+/// <summary>
 /// Живой разговор через Gemini Live (модель gemini-3.8-live): звук с микрофона идёт в Gemini потоком,
 /// ответ приходит сразу голосом и играет, пока ещё генерируется. Действия на компьютере — те же инструменты,
 /// что у обычной Капсулки (запуск, окна, громкость…). Слово «Капсулка» по-прежнему ловит офлайн-Vosk,
@@ -64,7 +71,21 @@ public sealed class GeminiLiveService : IDisposable
     private volatile bool _turnActive; // модель отвечает: от первого звука ответа до turnComplete
 
     // «голос Капсулки вместо голоса Gemini»: звук модели не играем, а её текст озвучиваем своим голосом (Edge или Fish Audio)
-    private readonly bool _ownVoice = App.Settings.LiveOwnVoice;
+    private readonly bool _ownVoice;
+    private readonly LiveChannel? _channel; // null — обычный разговор: микрофон и колонки
+
+    public GeminiLiveService(LiveChannel? channel = null)
+    {
+        _channel = channel;
+        _ownVoice = channel == null && App.Settings.LiveOwnVoice; // в канале говорит сам Gemini: его звук уже поток PCM
+    }
+
+    /// <summary>Инструмент выполняется прямо сейчас (запуск программы, поиск…) — разговор по тишине не закрывать.</summary>
+    public bool Working { get; private set; }
+
+    /// <summary>Разговор в канале: забрать готовый звук ответа (PCM 24 кГц моно 16 бит). 0 — сейчас говорить нечего.</summary>
+    public int ReadSpeech(byte[] buffer) => _channel != null && !_closed ? _play?.Read(buffer, 0, buffer.Length) ?? 0 : 0;
+
     private Channel<string>? _sentences;
     private readonly StringBuilder _pendingSpeech = new();
     private volatile Task? _speechTask;
@@ -118,7 +139,13 @@ public sealed class GeminiLiveService : IDisposable
         {
             BufferDuration = TimeSpan.FromMinutes(2),
             DiscardOnBufferOverflow = true,
+            ReadFully = _channel == null, // в канал тишину не досылаем
         };
+        if (_channel != null)
+        {
+            _ = Task.Run(RunAsync);
+            return;
+        }
         // Neural Core: голос модели перехватывается здесь, до громкости и пересэмплирования (только копия, пока ядро открыто)
         ISampleProvider sp = new VolumeSampleProvider(new AssistantAudioMeter.Tap(_play.ToSampleProvider()))
         {
@@ -290,7 +317,8 @@ public sealed class GeminiLiveService : IDisposable
     private JsonObject Setup()
     {
         var functions = new JsonArray();
-        foreach (JsonNode? tool in AssistantService.ToolDeclarations())
+        bool pcTools = _channel is null or { Tools: true };
+        foreach (JsonNode? tool in pcTools ? AssistantService.ToolDeclarations() : new JsonArray())
         {
             JsonNode? fn = tool?["function"];
             if (fn == null) continue;
@@ -310,7 +338,7 @@ public sealed class GeminiLiveService : IDisposable
             ["description"] = "Закончить разговор: пользователь поблагодарил, попрощался или сказал «хватит», «отбой», «засыпай», «спи», «усни», «иди спать». Сначала коротко попрощайся. Компьютер при этом не усыплять.",
             ["behavior"] = "BLOCKING",
         });
-        functions.Add(new JsonObject
+        if (pcTools) functions.Add(new JsonObject
         {
             ["name"] = "confirm_pending",
             ["description"] = "Выполнить действие, которое ждало подтверждения (выключение или перезагрузка компьютера), — только после явного «да» пользователя.",
@@ -335,7 +363,7 @@ public sealed class GeminiLiveService : IDisposable
                 },
                 ["systemInstruction"] = new JsonObject
                 {
-                    ["parts"] = new JsonArray(new JsonObject { ["text"] = AssistantService.LiveSystemPrompt() }),
+                    ["parts"] = new JsonArray(new JsonObject { ["text"] = _channel?.Prompt ?? AssistantService.LiveSystemPrompt() }),
                 },
                 // без googleSearch: на бесплатном тарифе у Gemini 3 нет квоты на поиск, и вся сессия падает с «exceeded your quota»
                 ["tools"] = App.Settings.LiveGoogleSearch
@@ -564,12 +592,22 @@ public sealed class GeminiLiveService : IDisposable
                 if (name == "end_conversation")
                 {
                     end = true;
-                    AssistantService.SetChatMode(false);
-                    KnowledgeCards.Close();
+                    if (_channel == null)
+                    {
+                        AssistantService.SetChatMode(false);
+                        KnowledgeCards.Close();
+                    }
                     result = "Разговор окончен";
+                }
+                else if (_channel is { Tools: false })
+                {
+                    // собеседник из канала — не хозяин: даже если модель «придумала» вызов, на компьютере ничего не делаем
+                    App.LogVoice("Live: инструмент в разговоре без прав — отказано");
+                    result = "Недоступно: команды компьютеру отдаёт только хозяин.";
                 }
                 else
                 {
+                    Working = true;
                     try
                     {
                         // инструменты трогают окна WPF — выполняем в потоке интерфейса
@@ -579,6 +617,11 @@ public sealed class GeminiLiveService : IDisposable
                     {
                         App.LogError(ex);
                         result = "Ошибка: " + ex.Message;
+                    }
+                    finally
+                    {
+                        Working = false;
+                        LastActivity = DateTime.Now;
                     }
                 }
                 responses.Add(new JsonObject
