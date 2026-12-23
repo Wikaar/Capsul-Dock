@@ -60,7 +60,7 @@ internal static class TopBarMenus
         m.Add(Item("Параметры Windows…", () => UI.Launch("ms-settings:")));
         m.Add(Item("Microsoft Store…", () => UI.Launch("ms-windows-store:")));
         m.Add(new Separator());
-        m.Add(Item("Окно Капсулы", () => CapsulWindow.Open()));
+        m.Add(Item("Шарик Капсулы", OrbWindow.Toggle));
         m.Add(Item("Центр Капсулы…", () => App.ShowSettings("control")));
         m.Add(Item("Launchpad", App.ToggleLaunchpad, "Ctrl+Alt+Пробел"));
         if (App.Config.OverviewEnabled) m.Add(Item("Обзор окон", () => WindowOverview.Toggle(), App.Config.OverviewHotkey));

@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace WikarIsland.Services;
 
 /// <summary>
-/// Хаб карточек знаний: мозг открывает карточку инструментом show_card, окно Капсулы её показывает.
+/// Хаб карточек знаний: мозг открывает карточку инструментом show_card, шарик Капсулы показывает её рядом с собой.
 /// События приходят в потоке интерфейса.
 /// </summary>
 public static class KnowledgeCards
@@ -18,7 +18,7 @@ public static class KnowledgeCards
     public static event Action<KnowledgeCard>? Updated;
     public static event Action? Closed;
 
-    /// <summary>Видно ли окно Капсулы (подставляет само окно).</summary>
+    /// <summary>Виден ли шарик Капсулы (подставляет он сам).</summary>
     public static Func<bool> ScreenVisible = () => false;
 
     internal static void Show(KnowledgeCard card) => OnUi(() =>
@@ -62,7 +62,7 @@ public sealed partial class AssistantService
         return http;
     }
 
-    /// <summary>show_card: карточка из русской Википедии в окно Капсулы и короткий текст для голоса.</summary>
+    /// <summary>show_card: карточка из русской Википедии рядом с шариком и короткий текст для голоса.</summary>
     private static async Task<string> ShowCardToolAsync(JsonObject args)
     {
         string query = (args["query"]?.ToString() ?? "").Trim();

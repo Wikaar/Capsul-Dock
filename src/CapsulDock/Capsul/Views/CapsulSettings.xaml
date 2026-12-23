@@ -616,32 +616,35 @@
             </StackPanel>
         </Border>
         <StackPanel Orientation="Horizontal" Margin="4,14,0,6">
-            <TextBlock Text="НЕЙРОЯДРО" Style="{StaticResource SetGroup}"/>
+            <TextBlock Text="ШАРИК КАПСУЛЫ" Style="{StaticResource SetGroup}"/>
             <ToggleButton x:Name="HelpCore" Style="{StaticResource HelpToggle}"/>
         </StackPanel>
-        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" TextWrapping="Wrap" Text="Живое ядро в окне Капсулы: в покое почти неподвижно, во время обработки запроса плавно движется в белой подсветке, во время ответа в нём появляются красные точки и оно пульсирует в такт её голосу (Edge, Fish Audio, голос Windows и Gemini Live; микрофон и другие звуки ПК не учитываются). Открыть: здесь, правым кликом по капсуле или «Капсулка, покажи ядро». Закрыть: крестиком или «Капсулка, закрой ядро». Звук разбирается только пока окно открыто."
+        <TextBlock Style="{StaticResource SetHint}" Margin="4,0,4,6" TextWrapping="Wrap" Text="Шарик с точечной головой: в ожидании медленно поворачивается, слушая — замирает, думая — по голове идёт волна света, отвечая — от макушки до шеи проходит тонкая линия. Полоска по краю следует за громкостью микрофона или голоса Капсулки (Edge, Fish Audio, голос Windows и Gemini Live; другие звуки ПК не учитываются). Показать: здесь, кнопкой в доке или «Капсулка, покажи шарик». Скрыть: правым щелчком по шарику или «Капсулка, спрячь шарик»."
                    Visibility="{Binding IsChecked, ElementName=HelpCore, Converter={StaticResource BoolToVis}}"/>
         <Border Style="{StaticResource SetCard}">
             <StackPanel>
         <CheckBox x:Name="NeuralCoreAudioBox" Style="{StaticResource SetCheck}" Click="NeuralCore_Changed">
             <StackPanel>
-                <TextBlock Text="Пульсировать в такт голосу Капсулки" TextWrapping="Wrap"/>
-                <TextBlock Text="Выключите, если нужно меньше движения: ядро останется живым, но без реакции на звук" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                <TextBlock Text="Полоска следует за голосом Капсулки" TextWrapping="Wrap"/>
+                <TextBlock Text="Выключите, если нужно меньше движения: при ответе полоска будет ровной" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
             </StackPanel>
         </CheckBox>
         <CheckBox x:Name="NeuralCoreAutoOpenBox" Style="{StaticResource SetCheck}" Click="NeuralCore_Changed" Margin="0,6,0,0">
             <StackPanel>
-                <TextBlock Text="Открывать окно Капсулы на «Капсулка»" TextWrapping="Wrap"/>
-                <TextBlock Text="Окно появляется само, не забирая фокус, и остаётся открытым" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+                <TextBlock Text="Показывать шарик на «Капсулка»" TextWrapping="Wrap"/>
+                <TextBlock Text="Шарик появляется сам, не забирая фокус, и остаётся на экране" FontSize="11" Foreground="{DynamicResource ThF_FF8C8C97}" TextWrapping="Wrap" Margin="0,2,0,0"/>
             </StackPanel>
         </CheckBox>
+        <!-- выбор для прежнего окна Капсулы; удаляется вместе с ним -->
+        <StackPanel Visibility="Collapsed">
         <TextBlock Text="Пока Капсулка отвечает, за ядром:" Margin="0,10,0,4" Foreground="{DynamicResource ThF_FF8C8C97}" FontSize="12"/>
         <RadioButton x:Name="CoreFxRain" Content="зелёный дождь Матрицы" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
         <RadioButton x:Name="CoreFxRainCore" Content="дождь в цвете ядра" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
         <RadioButton x:Name="CoreFxRing" Content="кольца символов вокруг ядра" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
         <RadioButton x:Name="CoreFxOff" Content="ничего — только ядро" GroupName="CoreEffect" Style="{StaticResource SetRadio}" Click="NeuralCore_Changed"/>
+        </StackPanel>
         <WrapPanel Margin="0,6,0,0">
-            <Button Style="{StaticResource SetButton}" Content="Открыть окно Капсулы" Click="NeuralCoreOpen_Click"/>
+            <Button Style="{StaticResource SetButton}" Content="Показать шарик" Click="NeuralCoreOpen_Click"/>
         </WrapPanel>
             </StackPanel>
         </Border>

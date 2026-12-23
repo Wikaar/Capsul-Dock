@@ -1110,8 +1110,8 @@ public partial class PillWindow : Window
         var center = new MenuItem { Header = "Вернуть по центру сверху" };
         center.Click += (_, _) => ResetPosition();
 
-        var core = new MenuItem { Header = "Окно Капсулы" };
-        core.Click += (_, _) => CapsulDock.Views.CapsulWindow.Toggle();
+        var core = new MenuItem { Header = "Шарик Капсулы" };
+        core.Click += (_, _) => CapsulDock.Views.OrbWindow.Toggle();
 
         var settings = new MenuItem { Header = "Настройки" };
         settings.Click += (_, _) => App.Panel.ShowTab("settings", activate: true);
@@ -1136,7 +1136,7 @@ public partial class PillWindow : Window
         menu.Opened += (_, _) =>
         {
             lockItem.Header = App.Settings.Unlocked ? "Закрепить здесь" : "Открепить и переместить";
-            core.Header = CapsulDock.Views.CapsulWindow.IsOpen ? "Закрыть окно Капсулы" : "Окно Капсулы";
+            core.Header = CapsulDock.Views.OrbWindow.IsOpen ? "Скрыть шарик" : "Показать шарик";
         };
 
         Pill.ContextMenu = menu;
