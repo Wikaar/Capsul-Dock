@@ -1,0 +1,40 @@
+name: Orb shots (временно)
+on:
+  push:
+    branches: ['claude/project-thread-eszsxl']
+jobs:
+  shots:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - shell: pwsh
+        run: |
+          Copy-Item .github/orb-shots/Harness.cs src/CapsulDock/OrbHarness.cs
+          $p='src/CapsulDock/App.xaml.cs'; $s=[IO.File]::ReadAllText($p)
+          $s=$s.Replace('        OrbWindow.OpenOnStart();',"        OrbWindow.OpenOnStart();`n        OrbHarness.Run();"); [IO.File]::WriteAllText($p,$s)
+          dotnet build src/CapsulDock/CapsulDock.csproj -c Release -o out
+          if ($LASTEXITCODE) { exit 1 }
+      - shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "$_" }
+          $env:ORB_SHOTS="$pwd\shots"; New-Item -ItemType Directory shots | Out-Null
+          $p=Start-Process out/CapsulDock.exe -PassThru
+          for ($i=0; $i -lt 300; $i++) { Start-Sleep 1; if ((Test-Path shots/report.txt) -and (Select-String -Quiet '^DONE' shots/report.txt)) { break } }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Get-Content shots/report.txt -Encoding utf8
+      - shell: pwsh
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem shots/*.png) {
+            $path=$f.FullName
+            if ($f.Name -match '^(full|max|menu|panel|settings)') { $b=[Drawing.Image]::FromFile($path); $path="$path.jpg"; $b.Save($path,[Drawing.Imaging.ImageFormat]::Jpeg); $b.Dispose() }
+            $t=[Convert]::ToBase64String([IO.File]::ReadAllBytes($path))
+            "@@BEGIN $(Split-Path $path -Leaf)"
+            for ($i=0; $i -lt $t.Length; $i+=4000) { $t.Substring($i,[Math]::Min(4000,$t.Length-$i)) }
+            "@@END"
+          }
