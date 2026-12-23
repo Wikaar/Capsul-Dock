@@ -125,14 +125,7 @@ public sealed class CoreDriver : IDisposable
             return;
         }
         if (!_attached) return;
-        CorePhase voice = App.Voice.State switch
-        {
-            VoiceState.Listening => CorePhase.Listening,
-            VoiceState.Thinking => CorePhase.Thinking,
-            VoiceState.Speaking => CorePhase.Speaking,
-            _ => CorePhase.Idle,
-        };
-        NeuralCoreState state = CapsulWindowRules.Phase(DateTime.Now < _errorUntil, voice, App.Speech.IsSpeaking, ChatPanel.Activity) switch
+        NeuralCoreState state = CurrentPhase(DateTime.Now < _errorUntil) switch
         {
             CorePhase.Listening => NeuralCoreState.Listening,
             CorePhase.Thinking => NeuralCoreState.Thinking,
@@ -152,6 +145,19 @@ public sealed class CoreDriver : IDisposable
             _ => "Ожидание",
         };
         StateChanged?.Invoke(state);
+    }
+
+    /// <summary>Чем сейчас занята Капсулка: голосом, вне разговора или в текстовом чате.</summary>
+    public static CorePhase CurrentPhase(bool error)
+    {
+        CorePhase voice = App.Voice.State switch
+        {
+            VoiceState.Listening => CorePhase.Listening,
+            VoiceState.Thinking => CorePhase.Thinking,
+            VoiceState.Speaking => CorePhase.Speaking,
+            _ => CorePhase.Idle,
+        };
+        return CapsulWindowRules.Phase(error, voice, App.Speech.IsSpeaking, ChatPanel.Activity);
     }
 
     /// <summary>Нажатие на ядро: Капсулка замолкает и перестаёт слушать — снова ждёт слово «Капсулка».</summary>
