@@ -110,7 +110,7 @@ public partial class CapsulSettings
             // именно Блокнот: у .md часто нет программы по умолчанию
             global::CapsulDock.Services.ProcessLaunch.Start(new System.Diagnostics.ProcessStartInfo("notepad.exe", "\"" + Personality.EnsureFile() + "\"")
                 { UseShellExecute = true });
-            PersonalityStatus.Text = "Открыто в Блокноте. Сохраните файл (Ctrl+S) — Капсулка подхватит изменения со следующей фразы.";
+            PersonalityStatus.Text = "Открыто в Блокноте. Сохраните файл (Ctrl+S) — Капс подхватит изменения со следующей фразы.";
         }
         catch (Exception ex)
         {
@@ -130,8 +130,8 @@ public partial class CapsulSettings
         MemoryAutoBox.IsEnabled = s.MemoryEnabled;
         MemoryAskBox.IsEnabled = s.MemoryEnabled && s.MemoryAuto;
         int facts = LongMemory.Facts().Count, inbox = LongMemory.Inbox().Count;
-        MemoryStatus.Text = !s.MemoryEnabled ? "Память выключена: Капсулка ничего не запоминает и не подсказывает мозгу."
-            : s.MemoryAuto && s.GroqKey.Length == 0 ? "Чтобы замечать самой, нужен ключ Groq (раздел «Голосовой помощник» → Слух). «Запомни …» работает и так."
+        MemoryStatus.Text = !s.MemoryEnabled ? "Память выключена: Капс ничего не запоминает и не подсказывает мозгу."
+            : s.MemoryAuto && s.GroqKey.Length == 0 ? "Чтобы замечать самому, нужен ключ Groq (раздел «Голосовой помощник» → Слух). «Запомни …» работает и так."
             : $"В памяти: {facts}, во «Входящих»: {inbox}.";
     }
 
@@ -162,7 +162,7 @@ public partial class CapsulSettings
 
     private void PersonalityReset_Click(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("Вернуть стандартную личность Капсулки (сухой английский дворецкий)?\n\n" +
+        if (MessageBox.Show("Вернуть стандартную личность Капса (сухой английский дворецкий)?\n\n" +
                             "Ваш файл сохранится рядом как personality.bak.md.",
                 "Capsul Dock", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try

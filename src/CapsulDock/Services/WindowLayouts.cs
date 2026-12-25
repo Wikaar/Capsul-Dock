@@ -64,7 +64,7 @@ internal static class WindowLayouts
                 Move(hwnd, slot);
             }
             Log.Write($"раскладка «{layout.Name}»: {layout.Slots.Count - missing.Count} из {layout.Slots.Count}");
-            return missing.Count == 0 ? "" : $"Разложила, но не нашла окно: {string.Join(", ", missing)}.";
+            return missing.Count == 0 ? "" : $"Разложено, но не найдено окно: {string.Join(", ", missing)}.";
         }
         catch (Exception ex)
         {

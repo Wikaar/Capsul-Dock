@@ -268,7 +268,7 @@ public sealed class CapsulWindow : Window
         DockPanel.SetDock(_status, Dock.Right);
         coreFoot.Children.Add(_status);
         coreFoot.Children.Add(coreName);
-        var coreHit = new Ellipse { Fill = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Нажмите, чтобы прервать Капсулку", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var coreHit = new Ellipse { Fill = Brushes.Transparent, Cursor = Cursors.Hand, ToolTip = "Нажмите, чтобы прервать Капса", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         coreHit.MouseLeftButtonUp += (_, _) => CoreDriver.InterruptVoice("Окно Капсулы");
         var coreBox = new Grid { ClipToBounds = true, Children = { _matrix, _core, coreHit } };
         coreBox.SizeChanged += (_, e) => coreHit.Width = coreHit.Height = Math.Min(e.NewSize.Width, e.NewSize.Height) * 0.6;

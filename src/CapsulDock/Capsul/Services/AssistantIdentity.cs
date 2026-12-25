@@ -8,8 +8,16 @@ namespace WikarIsland.Services;
 /// </summary>
 public static class AssistantIdentity
 {
-    /// <summary>Пол: "" — как в файле личности, male, female.</summary>
-    public static string Gender => App.Settings.AssistantGender;
+    /// <summary>Говорит о себе в женском роде. Не выбрано — в мужском.</summary>
+    public static bool Female => App.Settings.AssistantGender == "female";
+
+    /// <summary>Фраза помощника о себе в нужном роде: «Зашёл» / «Зашла».</summary>
+    public static string Said(string male, string female) => Female ? female : male;
+
+    /// <summary>Правило для мозга: в каком роде говорить о себе.</summary>
+    public static string GenderRule() => Said(
+        "О себе говори в мужском роде («я сделал», «я готов»). ",
+        "О себе говори в женском роде («я сделала», «я готова»). ");
 
     /// <summary>Язык ввода: ru или de.</summary>
     public static string InputLanguage => App.Settings.InputLanguage == "de" ? "de" : "ru";
@@ -26,13 +34,7 @@ public static class AssistantIdentity
         string intro = $"Ты — {AssistantName.Name}, голосовой ассистент на Windows-компьютере пользователя. ";
         if (AssistantName.IsCustom)
             intro += $"Тебя зовут {AssistantName.Name} — так и представляйся, если спросят, как тебя зовут. ";
-        intro += Gender switch
-        {
-            "male" => "О себе говори в мужском роде («я сделал», «я готов»). ",
-            "female" => "О себе говори в женском роде («я сделала», «я готова»). ",
-            _ => "",
-        };
-        return intro + InputLanguageRule();
+        return intro + GenderRule() + InputLanguageRule();
     }
 
     /// <summary>Пользователь говорит по-немецки — мозг понимает немецкий, отвечает по-русски, если не попросили иначе.</summary>

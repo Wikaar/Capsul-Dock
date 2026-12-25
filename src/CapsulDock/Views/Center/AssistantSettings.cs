@@ -41,9 +41,9 @@ internal static class AssistantSettings
         {
             string n = name.Text.Trim();
             nameNote.Text = n.Length == 0 || AssistantName.IsBuiltInName(n)
-                ? "Сейчас — «Капсулка» (и Капсуль, Капсула, Капс). Своё имя станет словом-активатором."
+                ? "Сейчас — «Капс» (откликается и на «Капсулка», «Капсула»). Своё имя станет словом-активатором."
                 : $"Слово-активатор — «{n}». Офлайн-распознавание может не знать редкое имя: если помощник не откликается, " +
-                  "выберите имя попроще или оставьте отклик на «Капсулка» ниже. Имя берётся и в подсказку мозгу.";
+                  "выберите имя попроще или оставьте отклик на «Капс» ниже. Имя берётся и в подсказку мозгу.";
         }
         NameNote();
         var applyName = UI.Button("Сохранить имя", () =>
@@ -55,7 +55,7 @@ internal static class AssistantSettings
         });
         b.Add(UI.Row("Имя помощника", name, applyName));
         b.Add(nameNote);
-        b.Add(UI.Check("Откликаться и на «Капсулка»", S.AssistantKeepBuiltInName, v =>
+        b.Add(UI.Check("Откликаться и на «Капс»", S.AssistantKeepBuiltInName, v =>
         {
             S.AssistantKeepBuiltInName = v;
             S.Save();
@@ -63,7 +63,7 @@ internal static class AssistantSettings
         }));
 
         var genderNote = UI.Hint("");
-        b.Add(UI.Row("Пол", UI.Choice(new[] { ("", "Как в файле личности"), ("male", "Мужской"), ("female", "Женский") }, S.AssistantGender, v =>
+        b.Add(UI.Row("Пол", UI.Choice(new[] { ("male", "Мужской"), ("female", "Женский") }, AssistantIdentity.Female ? "female" : "male", v =>
         {
             S.AssistantGender = v;
             S.Save();
@@ -98,7 +98,7 @@ internal static class AssistantSettings
     public static void FillMemory(Blocks b)
     {
         b.Section("Долгая память");
-        b.Add(UI.Check("Запоминать сама — без «запомни» и без переспроса", S.MemoryDirect, v =>
+        b.Add(UI.Check("Запоминать самому — без «запомни» и без переспроса", S.MemoryDirect, v =>
         {
             S.MemoryDirect = v;
             S.Save();

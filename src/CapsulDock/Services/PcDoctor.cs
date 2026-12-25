@@ -132,7 +132,7 @@ public static class PcDoctor
         "memory compression" => "сжатие памяти Windows",
         "dwm" => "отрисовка окон Windows",
         "explorer" => "Проводник",
-        "capsuldock" => "сама Капсулка",
+        "capsuldock" => "сам Капс",
         _ => null,
     };
 

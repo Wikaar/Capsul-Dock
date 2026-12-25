@@ -30,7 +30,7 @@ public static class LearningService
     private static string RulesFile => Path.Combine(LongMemory.Folder, "Правила.md");
 
     private const string RulesHeader =
-        "# Правила Капсулки\n\nКапсулка выучила это из ваших поправок. Одна строка «- …» — одно правило; правьте и удаляйте как угодно.\n\n";
+        "# Правила Капса\n\nКапс выучил это из ваших поправок. Одна строка «- …» — одно правило; правьте и удаляйте как угодно.\n\n";
 
     public static bool Enabled => App.Settings.LearningEnabled;
 
@@ -116,7 +116,7 @@ public static class LearningService
     private static async Task CorrectionAsync(string command, string reply, string correction)
     {
         string? content = await LongMemory.AskGroqAsync(
-            "Ты помогаешь голосовому помощнику Капсулке учиться на поправках пользователя. Тебе дают команду пользователя, " +
+            "Ты помогаешь голосовому помощнику Капсу учиться на поправках пользователя. Тебе дают команду пользователя, " +
             "ответ помощника и поправку. Сформулируй ОДНО устойчивое правило на будущее: when — короткая фраза-команда, к которой оно относится " +
             "(2–5 слов, как говорит пользователь, например «включи музыку»), do — что делать иначе, повелительно и коротко " +
             "(«включай Яндекс Музыку, а не Spotify»). Если поправка разовая (уточнение одного случая, а не привычка), верни rule=null. " +

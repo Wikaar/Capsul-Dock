@@ -237,7 +237,7 @@ public sealed class WidgetGalleryWindow : GlassWindow
             ["music"] = "Что играет, обложка и управление",
             ["system"] = "Процессор, память, видеокарта, сеть",
             ["claude"] = "Расход Claude API: сегодня, месяц, остаток, токены и лимиты",
-            ["chat"] = "Написать Капсулке текстом: вопросы, команды, ответ здесь же",
+            ["chat"] = "Написать Капсу текстом: вопросы, команды, ответ здесь же",
         };
         foreach ((string kind, string title) in WidgetFactory.Kinds)
         {

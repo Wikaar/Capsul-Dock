@@ -425,7 +425,7 @@ public partial class CapsulSettings : UserControl
         {
             VoiceState.Off when App.Settings.VoiceEnabled => "Запускаю распознавание…",
             VoiceState.Off => "Выключено. Микрофон не используется.",
-            _ => $"Слушаю микрофон. Скажи «Капсулка» или нажми {App.Settings.VoiceHotkey}."
+            _ => $"Слушаю микрофон. Скажи «Капс» или нажми {App.Settings.VoiceHotkey}."
                  + (GeminiLiveService.Available ? " Разговор — Gemini Live."
                     : CloudStt.Available ? " Команды распознаёт Whisper (Groq)." : " Команды распознаются офлайн — с ключом Groq будет точнее."),
         });
@@ -483,7 +483,7 @@ public partial class CapsulSettings : UserControl
     private async void VoiceTest_Click(object sender, RoutedEventArgs e)
     {
         VoiceStatus.Text = "Говорю…";
-        await App.Speech.SpeakAsync("Добрый день, сэр. Капсулка на связи и готова помочь.");
+        await App.Speech.SpeakAsync("Добрый день, сэр. Капс на связи и готов помочь.");
         bool fish = SpeechService.IsFish(App.Settings.VoiceName);
         VoiceStatus.Text = App.Speech.LastError != null
             ? (fish ? "Fish Audio не ответил, звучал запасной голос: " : "Нейронный голос не ответил, звучал голос Windows: ") + App.Speech.LastError
@@ -632,10 +632,10 @@ public partial class CapsulSettings : UserControl
         s.LiveOwnVoice = LiveOwnVoiceBox.IsChecked == true; // со следующего разговора
         if (LiveKeyBox.Password.Length > 0) s.GeminiKey = LiveKeyBox.Password;
         s.Save();
-        LiveStatus.Text = !s.LiveEnabled ? "Выключено: Капсулка работает в обычном режиме."
+        LiveStatus.Text = !s.LiveEnabled ? "Выключено: Капс работает в обычном режиме."
             : GeminiLiveService.Key.Length == 0 ? "Нужен ключ Gemini — вставь его выше и нажми «Сохранить ключ»."
-            : !s.VoiceEnabled ? "Включено. Ещё включи «Слушать слово «Капсулка»» выше."
-            : "Включено. Скажи «Капсулка» — и разговаривай.";
+            : !s.VoiceEnabled ? "Включено. Ещё включи «Слушать слово «Капс»» выше."
+            : "Включено. Скажи «Капс» — и разговаривай.";
     }
 
     private void LiveSave_Click(object sender, RoutedEventArgs e)

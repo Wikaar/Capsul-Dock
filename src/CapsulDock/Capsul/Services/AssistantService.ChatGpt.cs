@@ -19,7 +19,7 @@ public sealed partial class AssistantService
         var splitter = speak != null ? new SentenceSplitter(speak) : null;
         App.LogVoice($"  → ChatGPT ({(s.CodexModel.Length > 0 ? s.CodexModel : "модель по умолчанию")}, " +
                      $"мышление: {(s.CodexEffort.Length > 0 ? s.CodexEffort : "авто")}, " +
-                     $"{(s.CodexFullAccess ? "полный доступ" : "только инструменты Капсулки")})");
+                     $"{(s.CodexFullAccess ? "полный доступ" : "только инструменты Капса")})");
         var clock = Stopwatch.StartNew();
         long firstText = -1;
         Action<string>? onDelta = splitter == null ? null : piece =>
@@ -67,11 +67,11 @@ public sealed partial class AssistantService
     private static string ChatGptInstructions()
     {
         string access = App.Settings.CodexFullAccess
-            ? "Кроме инструментов Капсулки, у тебя полный доступ к этому компьютеру через PowerShell — пользуйся им, только если подходящего " +
-              "инструмента Капсулки нет. Ничего не удаляй, не выключай и не устанавливай без прямой просьбы. "
-            : "Команды PowerShell тебе недоступны — действуй только инструментами Капсулки; если подходящего нет, скажи об этом. ";
+            ? "Кроме инструментов Капса, у тебя полный доступ к этому компьютеру через PowerShell — пользуйся им, только если подходящего " +
+              "инструмента Капса нет. Ничего не удаляй, не выключай и не устанавливай без прямой просьбы. "
+            : "Команды PowerShell тебе недоступны — действуй только инструментами Капса; если подходящего нет, скажи об этом. ";
         return SystemPrompt() + " " +
-               "Инструменты Капсулки — на MCP-сервере capsul. Твой ответ будет произнесён голосом: без markdown, списков, таблиц, ссылок и кода; " +
+               "Инструменты Капса — на MCP-сервере capsul. Твой ответ будет произнесён голосом: без markdown, списков, таблиц, ссылок и кода; " +
                "не пересказывай, какие инструменты и команды вызывал, — только итог. " + access;
     }
 }

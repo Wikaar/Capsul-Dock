@@ -59,7 +59,7 @@ internal static partial class DockSettings
             App.Config.WindowLayouts.Add(l);
             Save();
             Render();
-            status.Text = $"Запомнила «{l.Name}»: программ — {l.Slots.Count}. Переименуйте и уберите лишнее.";
+            status.Text = $"Сохранено: «{l.Name}»: программ — {l.Slots.Count}. Переименуйте и уберите лишнее.";
         };
         var empty = ActionButton("Новая пустая");
         empty.Margin = new Thickness(0, 0, 8, 0);

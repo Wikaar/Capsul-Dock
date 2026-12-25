@@ -243,7 +243,7 @@ public static class CodexBrain
     private static void WriteConfig()
     {
         string config =
-            "# Пишет Капсулка перед каждым запуском Codex — правки вручную будут перезаписаны.\n" +
+            "# Пишет Капс перед каждым запуском Codex — правки вручную будут перезаписаны.\n" +
             $"[mcp_servers.{CapsulMcpServer.Name}]\n" +
             $"url = \"{CapsulMcpServer.Url}\"\n" +
             $"bearer_token_env_var = \"{CapsulMcpServer.TokenVariable}\"\n" +
@@ -388,7 +388,7 @@ public static class CodexBrain
         if (_guarded) ours = false; // разбор снимка экрана: ничего не разрешаем
         if (method.Contains("elicitation", StringComparison.OrdinalIgnoreCase))
         {
-            App.LogVoice($"  Codex спрашивает про инструмент Капсулки → {(ours ? "разрешаю" : "отказываю")}");
+            App.LogVoice($"  Codex спрашивает про инструмент Капса → {(ours ? "разрешаю" : "отказываю")}");
             Send(new JsonObject { ["id"] = id, ["result"] = ours
                 ? new JsonObject { ["action"] = "accept", ["content"] = new JsonObject() }
                 : new JsonObject { ["action"] = "decline" } });
@@ -403,7 +403,7 @@ public static class CodexBrain
             Send(new JsonObject { ["id"] = id, ["result"] = new JsonObject { ["decision"] = decision } });
             return;
         }
-        Send(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Капсулка это не поддерживает" } });
+        Send(new JsonObject { ["id"] = id, ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Капс это не поддерживает" } });
     }
 
     private static void Send(JsonObject message)

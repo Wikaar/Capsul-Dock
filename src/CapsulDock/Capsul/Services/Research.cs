@@ -126,9 +126,9 @@ public sealed partial class AssistantService
     }
 
     private static string ResearchSystem() =>
-        "Ты — исследователь внутри голосового помощника «Капсулка» (программа для Windows). Отвечай по-русски.\n" +
+        "Ты — исследователь внутри голосового помощника «Капс» (программа для Windows). Отвечай по-русски.\n" +
         "Ищи в интернете, сверяй источники, предпочитай свежие (этот и прошлый год), официальные сайты и репозитории; заброшенные проекты отмечай.\n" +
-        "Если вопрос о тебе самой («как ты», «с собой», «чем ты отличаешься», «что доработать») — «ты» это программа, описанная ниже. " +
+        "Если вопрос о тебе самом («как ты», «с собой», «чем ты отличаешься», «что доработать») — «ты» это программа, описанная ниже. " +
         "Сравнивай по существу: что у других есть, а у неё нет, и наоборот; доработки предлагай конкретные, с приоритетом, опираясь на найденное.\n" +
         "Ответ строго в двух частях:\n" +
         "ГОЛОС: 3–4 коротких предложения для озвучки — главные выводы, без ссылок, markdown и списков.\n" +
@@ -293,7 +293,7 @@ public sealed partial class AssistantService
             .Append("th,td{border:1px solid #333;padding:6px 10px;text-align:left;vertical-align:top}th{background:#1b1f27}")
             .Append(".meta{color:#8c8c97;font-size:13px}.voice{background:#1b1f27;border-left:3px solid #8b7cff;padding:10px 14px;border-radius:6px}")
             .Append("</style></head><body>")
-            .Append("<p class=\"meta\">Капсулка · исследование · ").Append(DateTime.Now.ToString("dd.MM.yyyy HH:mm"))
+            .Append("<p class=\"meta\">Капс · исследование · ").Append(DateTime.Now.ToString("dd.MM.yyyy HH:mm"))
             .Append(" · ").Append(WebUtility.HtmlEncode(r.By)).Append("</p>")
             .Append("<p class=\"meta\">Вопрос: ").Append(WebUtility.HtmlEncode(question)).Append("</p>");
         if (r.Voice.Length > 0) html.Append("<p class=\"voice\">").Append(WebUtility.HtmlEncode(r.Voice)).Append("</p>");
