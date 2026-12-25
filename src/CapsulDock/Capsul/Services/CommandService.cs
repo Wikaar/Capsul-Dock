@@ -50,7 +50,7 @@ public static class CommandService
             if (TimerVoice.Parse(said) is { } timer) return AssistantService.TimerDo(timer);
             if (ReminderRules.Parse(said) is { } reminders)
                 return reminders.Action == ReminderAction.RemoveAll
-                    ? "Удалить все сразу можно голосом: Капсулка переспросит. Здесь — по одному: «удали напоминание 1»"
+                    ? "Удалить все сразу можно голосом: Капс переспросит. Здесь — по одному: «удали напоминание 1»"
                     : AssistantService.ReminderDo(reminders);
         }
 

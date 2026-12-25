@@ -319,7 +319,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         _list.Children.Clear();
         if (History.Count == 0)
         {
-            var hint = Text("Напишите Капсулке: вопрос («что такое квазар?») или команду («включи радио джаз», «следи за ценой Cyberpunk в Steam»).", 12.5, sub: true);
+            var hint = Text("Напишите Капсу: вопрос («что такое квазар?») или команду («включи радио джаз», «следи за ценой Cyberpunk в Steam»).", 12.5, sub: true);
             hint.TextWrapping = TextWrapping.Wrap;
             hint.TextTrimming = TextTrimming.None;
             hint.Margin = new Thickness(2, 6, 2, 0);
@@ -489,7 +489,7 @@ public sealed class ChatPanel : LivePanel, IFlexWidget
         if ((text.Length == 0 && _attached.Count == 0) || _busy) return;
         if (!WikarIsland.App.Started)
         {
-            _status.Text = "Капсулка ещё запускается — секунду…";
+            _status.Text = "Капс ещё запускается — секунду…";
             return;
         }
         _input.Clear();

@@ -96,4 +96,100 @@ public class DiscordVoiceTests
         Assert.Empty(decoder.Decode(packet.Span, 8));
         Assert.Equal(640, decoder.Decode(packet.Span, 11).Length);
     }
+
+    // ---------- общая беседа ----------
+
+    private static readonly DateTime T0 = new(2026, 12, 25, 20, 0, 0);
+
+    private static byte[] Pcm(short value, int ms) =>
+        MemoryMarshal.AsBytes(Enumerable.Repeat(value, 16 * ms).ToArray().AsSpan()).ToArray();
+
+    private static short[] Samples(byte[] pcm) => MemoryMarshal.Cast<byte, short>(pcm).ToArray();
+
+    [Theory]
+    [InlineData(true, true, 1, true)]
+    [InlineData(true, true, 0, false)]  // наедине с хозяином — обычный разговор с инструментами
+    [InlineData(true, false, 3, false)] // людей не предупредили — всех не слушаем
+    [InlineData(false, true, 3, false)]
+    public void Group_talk_needs_setting_notice_and_friends(bool enabled, bool announced, int friends, bool expected) =>
+        Assert.Equal(expected, DiscordVoiceRules.IsGroup(enabled, announced, friends));
+
+    [Fact]
+    public void One_speaker_passes_through_unchanged()
+    {
+        var mixer = new DiscordMixer(120);
+        mixer.Add(Owner, Pcm(700, 100), T0);
+        byte[] first = mixer.Read(T0);
+        mixer.Add(Owner, Pcm(700, 80), T0.AddMilliseconds(100));
+        byte[] second = mixer.Read(T0.AddMilliseconds(100)); // пакетов пришло меньше, чем прошло времени, — дырку не вставляем
+        Assert.Equal(16 * 180, Samples(first).Length + Samples(second).Length);
+        Assert.All(Samples(first).Concat(Samples(second)), s => Assert.Equal(700, s));
+    }
+
+    [Fact]
+    public void Two_speakers_are_summed_without_gaps()
+    {
+        var mixer = new DiscordMixer(120);
+        mixer.Add(Owner, Pcm(1000, 100), T0);
+        mixer.Add(Friend, Pcm(200, 60), T0);
+        short[] mix = Samples(mixer.Read(T0));
+        Assert.Equal(16 * 60, mix.Length);
+        Assert.All(mix, s => Assert.Equal(1200, s));
+        // друг замолчал — остаток хозяина уходит, не дожидаясь его
+        mixer.Add(Owner, Pcm(1000, 100), T0.AddMilliseconds(200));
+        short[] rest = Samples(mixer.Read(T0.AddMilliseconds(200)));
+        Assert.Equal(16 * 140, rest.Length);
+        Assert.All(rest, s => Assert.Equal(1000, s));
+    }
+
+    [Fact]
+    public void Loud_voices_do_not_overflow()
+    {
+        var mixer = new DiscordMixer(120);
+        mixer.Add(Owner, Pcm(30000, 20), T0);
+        mixer.Add(Friend, Pcm(30000, 20), T0);
+        Assert.All(Samples(mixer.Read(T0)), s => Assert.Equal(short.MaxValue, s));
+    }
+
+    [Fact]
+    public void Silence_is_sent_when_everybody_is_quiet()
+    {
+        var mixer = new DiscordMixer(120);
+        mixer.Add(Owner, Pcm(500, 20), T0);
+        mixer.Read(T0);
+        mixer.Read(T0.AddMilliseconds(100));
+        short[] quiet = Samples(mixer.Read(T0.AddMilliseconds(200)));
+        Assert.Equal(16 * 100, quiet.Length);
+        Assert.All(quiet, s => Assert.Equal(0, s));
+        Assert.Equal(16 * 300, Samples(mixer.Read(T0.AddSeconds(30))).Length);
+    }
+
+    [Fact]
+    public void Owner_phrase_is_fresh_and_given_once()
+    {
+        var phrase = new DiscordLastPhrase();
+        Assert.Null(phrase.Take(T0)); // хозяин молчал — команду просил не он
+        phrase.Add(Pcm(1, 1000), T0);
+        phrase.Add(Pcm(2, 500), T0.AddSeconds(10)); // после паузы — новая фраза, старая забыта
+        phrase.Add(Pcm(2, 500), T0.AddSeconds(11));
+        byte[]? pcm = phrase.Take(T0.AddSeconds(13));
+        Assert.NotNull(pcm);
+        Assert.DoesNotContain((short)1, Samples(pcm!));
+        Assert.Equal(16000, Samples(pcm!).Count(s => s == 2));
+        Assert.Null(phrase.Take(T0.AddSeconds(13))); // «ещё раз» от друга её не повторит
+        phrase.Add(Pcm(3, 500), T0.AddSeconds(20));
+        Assert.Null(phrase.Take(T0.AddSeconds(31)));
+    }
+
+    [Fact]
+    public void Prompts_and_notice_say_who_hears_whom()
+    {
+        string group = DiscordVoiceRules.GroupPrompt("Капс", "Илья", new[] { "Петя", "Дима" }, "", "О себе говори в мужском роде. ");
+        Assert.Contains("Петя, Дима", group);
+        Assert.Contains(DiscordVoiceRules.OwnerRequestTool, group);
+        Assert.Contains("мужском роде", group);
+        Assert.Contains("речь всех уходит в Google Gemini", DiscordVoiceRules.Notice("Капс", friends: true, group: true, female: false));
+        Assert.DoesNotContain("речь всех", DiscordVoiceRules.Notice("Капс", friends: true, group: false, female: false));
+        Assert.Contains("вас слышал,", DiscordVoiceRules.Notice("Капс", friends: true, group: true, female: false));
+    }
 }

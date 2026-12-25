@@ -100,6 +100,6 @@ public sealed class LayoutsPlugin : ICapsulPlugin, ICapsulPluginIcon
         else App.Config.WindowLayouts.Add(layout);
         App.Config.Save();
         Refresh();
-        return $"Запомнила раскладку «{name}»: программ — {layout.Slots.Count}.";
+        return WikarIsland.Services.AssistantIdentity.Said("Запомнил", "Запомнила") + $" раскладку «{name}»: программ — {layout.Slots.Count}.";
     }
 }

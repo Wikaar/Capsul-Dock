@@ -18,6 +18,21 @@ public class AssistantNameTests
         Assert.Matches(AssistantName.Wake, text);
     }
 
+    [Fact]
+    public void Default_Name_Is_Kaps()
+    {
+        AssistantName.Configure("", keepBuiltIn: true);
+        Assert.Equal("Капс", AssistantName.Name);
+        AssistantName.Configure("Капсулка", keepBuiltIn: true); // прежнее имя — тоже встроенное
+        Assert.Equal("Капс", AssistantName.Name);
+        Assert.False(AssistantName.IsCustom);
+        Assert.Matches(AssistantName.Wake, "капсу скажи");
+        Assert.Matches(AssistantName.Wake, "caps, привет");
+        Assert.DoesNotMatch(AssistantName.Wake, "выключи капс лок");
+        Assert.DoesNotMatch(AssistantName.Wake, "caps lock");
+        Assert.Equal("открой браузер", AssistantName.LeadingName.Replace("Капс, открой браузер", ""));
+    }
+
     [Theory]
     [InlineData("джарвис открой браузер")]
     [InlineData("джар вис, который час")]

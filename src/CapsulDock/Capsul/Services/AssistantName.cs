@@ -6,17 +6,17 @@ using System.Text.RegularExpressions;
 namespace WikarIsland.Services;
 
 /// <summary>
-/// Имя голосового помощника — оно же слово-активатор. По умолчанию «Капсулка» (и Капсуль, Капсула, Капс, Capsule).
+/// Имя голосового помощника — оно же слово-активатор. По умолчанию «Капс» (и Капсулка, Капсуль, Капсула, Capsule).
 /// Своё имя («Джарвис», «Алиса») превращается в шаблон, терпимый к распознаванию: буквы можно разорвать пробелом
 /// («джар вис»), окончание любое («Алису», «Алисе»), плюс латиница — для немецкого распознавания и Whisper.
 /// Без зависимостей от программы — проверяется тестами.
 /// </summary>
 public static class AssistantName
 {
-    public const string Default = "Капсулка";
+    public const string Default = "Капс";
 
-    /// <summary>Встроенное имя: Капсулка, Капсуль, Капсула, Капс; Whisper иногда пишет Capsule, Kapsulka, Kapsel.</summary>
-    public const string BuiltInPattern = @"к[ао][пб]\s?сул\w*|(?<!\w)капс(?!\w)|(?<!\w)capsul\w*|(?<!\w)kapsul\w*|(?<!\w)kapsel\w*";
+    /// <summary>Встроенное имя: Капс, Капсулка, Капсуль, Капсула; Whisper иногда пишет Capsule, Kapsulka, Kapsel.</summary>
+    public const string BuiltInPattern = @"к[ао][пб]\s?сул\w*|(?<!\w)капс[ау]?(?!\w|\s*лок)|(?<!\w)[ck]aps(?!\w|\s*lock)|(?<!\w)capsul\w*|(?<!\w)kapsul\w*|(?<!\w)kapsel\w*";
 
     private const RegexOptions Opt = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
@@ -27,7 +27,7 @@ public static class AssistantName
     /// <summary>Как зовут помощника (для подсказки мозгу и подписей).</summary>
     public static string Name { get; private set; } = Default;
 
-    /// <summary>Своё имя задано (не «Капсулка»).</summary>
+    /// <summary>Своё имя задано (не «Капс»).</summary>
     public static bool IsCustom { get; private set; }
 
     /// <summary>Слово-активатор в распознанной речи.</summary>
@@ -40,7 +40,7 @@ public static class AssistantName
     public static Regex EdgeName => _edges;
 
     /// <summary>
-    /// Задать имя. keepBuiltIn — откликаться и на «Капсулка» (на случай, если офлайн-распознавание своё имя не слышит).
+    /// Задать имя. keepBuiltIn — откликаться и на «Капс» (на случай, если офлайн-распознавание своё имя не слышит).
     /// </summary>
     public static void Configure(string? name, bool keepBuiltIn)
     {

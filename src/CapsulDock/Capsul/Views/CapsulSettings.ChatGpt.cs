@@ -260,8 +260,8 @@ public partial class CapsulSettings
         App.Settings.CodexFullAccess = CodexAccessFull.IsChecked == true;
         App.Settings.Save();
         AiStatus.Text = App.Settings.CodexFullAccess
-            ? "Полный доступ: кроме инструментов Капсулки, ChatGPT может сам выполнять команды PowerShell."
-            : "Только инструменты Капсулки: музыка, радио, слежение, расписание, окна — без команд PowerShell.";
+            ? "Полный доступ: кроме инструментов Капса, ChatGPT может сам выполнять команды PowerShell."
+            : "Только инструменты Капса: музыка, радио, слежение, расписание, окна — без команд PowerShell.";
     }
 
     private async void CodexTest_Click(object sender, RoutedEventArgs e)

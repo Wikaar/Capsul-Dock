@@ -7,14 +7,14 @@ using CapsulDock.Plugins;
 namespace CapsulDock.Services.DiscordVoice;
 
 /// <summary>
-/// Встроенный плагин «Капсулка в Discord»: «зайди ко мне в дискорд», «выйди из канала»; для мозга — discord_voice.
+/// Встроенный плагин «Капс в Discord»: «зайди ко мне в дискорд», «выйди из канала»; для мозга — discord_voice.
 /// Настройки (ключ бота, друзья, кого слышно) — «Центр Капсулы» → «Плагины» → «Настройки».
 /// </summary>
 public sealed class DiscordVoicePlugin : ICapsulPlugin, ICapsulPluginSettings, ICapsulPluginIcon
 {
     public string Id => "dock-discord-voice";
     public string Glyph => "\uE720";
-    public string Name => "Капсулка в Discord";
+    public string Name => "Капс в Discord";
     public string Description => "Заходит в твой голосовой канал Discord, слушает и отвечает голосом. Команды компьютеру — только от тебя, друзьям — беседа.";
 
     private static DiscordVoiceService Svc => DiscordVoiceService.Instance;
@@ -33,7 +33,7 @@ public sealed class DiscordVoicePlugin : ICapsulPlugin, ICapsulPluginSettings, I
             "выйди из дискорда", "выйди из канала", "выйди из голосового канала", "выйди из discord", "уйди из дискорда", "уйди из канала",
         }, _ => Task.FromResult<string?>(LeaveSoon()), "Выйти из голосового канала");
         host.AddBrainTool("discord_voice",
-            "Зайти самой в голосовой канал Discord, где сидит пользователь, и разговаривать там (action=join), или выйти из него (action=leave). " +
+            "Зайти в голосовой канал Discord, где сидит пользователь, и разговаривать там самому (action=join), или выйти из него (action=leave). " +
             "Вызывай на «зайди ко мне в дискорд», «выйди из канала». Перейти в другой канал самому пользователю — это go_to_chat, не этот инструмент.",
             new Dictionary<string, string> { ["action"] = "join — зайти, leave — выйти" },
             async args => args.TryGetValue("action", out string? a) && a.Trim().Equals("leave", StringComparison.OrdinalIgnoreCase)

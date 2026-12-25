@@ -37,7 +37,7 @@ internal static class LearningPage
             FillHabits(habitsList);
             FillRules(rulesList);
             status.Text = !S.HabitsLog
-                ? "Журнал выключен: Капсулка не замечает привычки. Найденное раньше остаётся, пока его не удалить."
+                ? "Журнал выключен: Капс не замечает привычки. Найденное раньше остаётся, пока его не удалить."
                 : $"В журнале записей: {ActivityLog.Count()}. Найдено привычек: {HabitSuggester.Patterns.Count}. Анализ — раз в сутки в фоне; " +
                   $"привычка появляется, когда повторилась не меньше {S.HabitMinRepeats} разных дней.";
             int st = S.LearningStyle;

@@ -28,7 +28,7 @@ public sealed partial class AssistantService
     public static bool CanDraw => CodexBrain.SignedIn;
 
     public const string NeedChatGptForImages =
-        "Картинки разбирает и рисует мозг ChatGPT — войдите в аккаунт ChatGPT в настройках Капсулки (раздел «Мозг»), ключ API не нужен.";
+        "Картинки разбирает и рисует мозг ChatGPT — войдите в аккаунт ChatGPT в настройках Капса (раздел «Мозг»), ключ API не нужен.";
 
     /// <summary>Фраза — просьба нарисовать? Возвращает, что рисовать (без «нарисуй»), иначе null. Разбор — в DrawPhrases.</summary>
     public static string? ImageRequest(string text) => DrawPhrases.Request(text);
@@ -80,7 +80,7 @@ public sealed partial class AssistantService
                 return new AssistantReply(CodexBrain.Explain(ex), Silent: true);
             }
         }
-        if (!AiConfigured) return new AssistantReply("Чтобы изучать файлы, подключите мозг Капсулки в настройках.", Silent: true);
+        if (!AiConfigured) return new AssistantReply("Чтобы изучать файлы, подключите мозг Капса в настройках.", Silent: true);
         return await AskAiAsync(sb.ToString(), speak);
     }
 

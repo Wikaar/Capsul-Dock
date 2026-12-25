@@ -38,7 +38,7 @@ public static class CapsulMcpServer
 
     /// <summary>Подсказка для ChatGPT ко всему набору (Codex читает первые ~512 символов особенно внимательно).</summary>
     private const string Instructions =
-        "Инструменты Капсулки — голосового ассистента на этом компьютере. Для любых действий на компьютере сначала ищи подходящий инструмент здесь " +
+        "Инструменты Капса — голосового ассистента на этом компьютере. Для любых действий на компьютере сначала ищи подходящий инструмент здесь " +
         "(музыка — только play_music, радио — radio, YouTube — youtube, слежение за ценами и релизами — monitor, задания по расписанию — schedule, " +
         "окна и программы — open_app, list_windows, app_click, app_type, close_app), и только если такого нет — выполняй команды сам. " +
         "Ответ инструмента пересказывай честно: если он вернул «НЕ получилось» — так и скажи. " +
@@ -70,7 +70,7 @@ public static class CapsulMcpServer
             }
             catch (Exception ex)
             {
-                App.LogError(new InvalidOperationException("MCP-сервер Капсулки: соединение не принято", ex));
+                App.LogError(new InvalidOperationException("MCP-сервер Капса: соединение не принято", ex));
                 continue;
             }
             _ = Task.Run(() => ServeAsync(client));
@@ -100,7 +100,7 @@ public static class CapsulMcpServer
             }
             catch (Exception ex)
             {
-                App.LogError(new InvalidOperationException("MCP-сервер Капсулки: сбой запроса", ex));
+                App.LogError(new InvalidOperationException("MCP-сервер Капса: сбой запроса", ex));
             }
         }
     }
@@ -248,7 +248,7 @@ public static class CapsulMcpServer
                 {
                     ["protocolVersion"] = @params["protocolVersion"]?.ToString() ?? "2025-06-18",
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-                    ["serverInfo"] = new JsonObject { ["name"] = Name, ["title"] = "Капсулка", ["version"] = "1.0.0" },
+                    ["serverInfo"] = new JsonObject { ["name"] = Name, ["title"] = "Капс", ["version"] = "1.0.0" },
                     ["instructions"] = Instructions,
                 });
             case "ping":

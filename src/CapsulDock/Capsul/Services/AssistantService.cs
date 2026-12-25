@@ -343,7 +343,7 @@ public sealed partial class AssistantService
         {
             App.LogVoice("  календарь → мозг");
             if (AiConfigured) return await AskAiAsync(spoken, speak);
-            return new AssistantReply("Запись в календарь работает через мозг Капсулки, сэр. Подключите его в настройках.");
+            return new AssistantReply("Запись в календарь работает через мозг Капса, сэр. Подключите его в настройках.");
         }
 
         if (CustomCommands.GroupEnabled("files") && await FileCommandAsync(text) is { } files)
@@ -1726,7 +1726,7 @@ public sealed partial class AssistantService
             Fn("screenshot", "Скриншот.", new JsonObject { ["full"] = Bool("Весь экран (иначе выделить область)") }),
             Fn("note", "Сохранить заметку («запиши», «заметка»). Факты о пользователе («запомни, что я …») — не сюда, а в remember.",
                 new JsonObject { ["text"] = Str("Текст") }, "text"),
-            Fn("monitor", "Монитор изменений: следить и самой сказать, когда изменилось. «Следи за релизами Wikaar/Capsul-Dock» — kind=github, " +
+            Fn("monitor", "Монитор изменений: следить и самому сказать, когда изменилось. «Следи за релизами Wikaar/Capsul-Dock» — kind=github, " +
                     "«следи за ценой Cyberpunk в Steam» — kind=steam, «следи за страницей example.com/news» — kind=page (адрес). " +
                     "remove — перестать следить (target — ключевые слова или all), list — за чем слежу.",
                 new JsonObject
@@ -1782,7 +1782,7 @@ public sealed partial class AssistantService
                 }),
             Fn("research", "Исследование в интернете с анализом и сравнением: «найди все похожие проекты и сравни с собой», «сравни такие-то программы/товары», " +
                     "«что можно доработать». Идёт в фоне около минуты, результат — голосом и отчётом в браузере. Для простого факта или новости не используй. " +
-                    "«Ты»/«себя» в вопросе — это сама Капсулка, так и передай.",
+                    "«Ты»/«себя» в вопросе — это сам Капс, так и передай.",
                 new JsonObject
                 {
                     ["question"] = Str("Что исследовать — полная формулировка пользователя"),

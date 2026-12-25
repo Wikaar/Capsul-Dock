@@ -18,9 +18,12 @@ namespace WikarIsland.Services;
 /// <summary>
 /// Разговор не через микрофон и колонки, а через голосовой канал (Discord): своя подсказка мозгу, звук ответа
 /// забирают через <see cref="GeminiLiveService.ReadSpeech"/>. Tools = false — только беседа: ни инструментов
-/// компьютера, ни памяти, ни подтверждений.
+/// компьютера, ни памяти, ни подтверждений. Own — свой инструмент канала, он работает и в беседе без прав.
 /// </summary>
-public sealed record LiveChannel(string Prompt, bool Tools);
+public sealed record LiveChannel(string Prompt, bool Tools, LiveChannelTool? Own = null);
+
+/// <summary>Инструмент самого канала: имя, описание для мозга и что сделать. Ответ — текст для мозга.</summary>
+public sealed record LiveChannelTool(string Name, string Description, Func<string> Run);
 
 /// <summary>
 /// Живой разговор через Gemini Live (модель gemini-3.8-live): звук с микрофона идёт в Gemini потоком,
@@ -338,6 +341,12 @@ public sealed class GeminiLiveService : IDisposable
             ["description"] = "Закончить разговор: пользователь поблагодарил, попрощался или сказал «хватит», «отбой», «засыпай», «спи», «усни», «иди спать». Сначала коротко попрощайся. Компьютер при этом не усыплять.",
             ["behavior"] = "BLOCKING",
         });
+        if (_channel?.Own is { } own) functions.Add(new JsonObject
+        {
+            ["name"] = own.Name,
+            ["description"] = own.Description,
+            ["behavior"] = "BLOCKING",
+        });
         if (pcTools) functions.Add(new JsonObject
         {
             ["name"] = "confirm_pending",
@@ -557,7 +566,7 @@ public sealed class GeminiLiveService : IDisposable
                 _muteNameUntil = DateTime.MinValue;
                 _turnActive = false;
                 _userText.Clear();
-                App.LogVoice("Live: ответ на одно имя пропущен — Капсулка уже ответила");
+                App.LogVoice("Live: ответ на одно имя пропущен — Капс уже ответил");
             }
             else if (content["turnComplete"]?.GetValue<bool>() == true && _cutTurn)
             {
@@ -598,6 +607,10 @@ public sealed class GeminiLiveService : IDisposable
                         KnowledgeCards.Close();
                     }
                     result = "Разговор окончен";
+                }
+                else if (_channel?.Own is { } own && own.Name == name)
+                {
+                    result = own.Run();
                 }
                 else if (_channel is { Tools: false })
                 {

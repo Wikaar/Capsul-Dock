@@ -66,7 +66,7 @@ public partial class CapsulSettings
         FishLatencyBalanced.IsChecked = FishAudioTts.Latency == "balanced";
         FishLatencyLow.IsChecked = FishAudioTts.Latency == "low";
         FishStatus.Text = SpeechService.IsFish(s.VoiceName)
-            ? FishAudioTts.Configured ? "Капсулка говорит вашим голосом Fish Audio." : "Голос Fish Audio выбран, но нет ключа или ID голоса."
+            ? FishAudioTts.Configured ? "Капс говорит вашим голосом Fish Audio." : "Голос Fish Audio выбран, но нет ключа или ID голоса."
             : "Используйте голоса, на которые у вас есть права.";
     }
 
@@ -94,7 +94,7 @@ public partial class CapsulSettings
         s.Save();
         LoadVoiceSettings(); // в списке голосов отметится «Свой голос»
         LoadFishSettings();
-        FishStatus.Text = "Сохранено. Теперь Капсулка говорит голосом Fish Audio (ключ зашифрован).";
+        FishStatus.Text = "Сохранено. Теперь Капс говорит голосом Fish Audio (ключ зашифрован).";
         if (s.VoiceGreet) App.Speech.PrecacheButler(); // «Слушаю, сэр» — уже новым голосом
     }
 
@@ -107,11 +107,11 @@ public partial class CapsulSettings
         FishStatus.Text = "Слушайте…";
         try
         {
-            int ms = await App.Speech.PlayFishSampleAsync(UserAddress.Apply("Добрый день, сэр. Капсулка на связи и готова помочь."));
+            int ms = await App.Speech.PlayFishSampleAsync(UserAddress.Apply("Добрый день, сэр. Капс на связи и готов помочь."));
             string delay = ms >= 0 ? $"Голос зазвучал через {ms} мс. " : "";
             FishStatus.Text = delay + (SpeechService.IsFish(s.VoiceName)
                 ? "Это ваш голос Fish Audio."
-                : "Это ваш голос Fish Audio. Нажмите «Сохранить и выбрать», чтобы Капсулка говорила им.");
+                : "Это ваш голос Fish Audio. Нажмите «Сохранить и выбрать», чтобы Капс говорил им.");
         }
         catch (Exception ex) when (ex is TimeoutException or System.Threading.Tasks.TaskCanceledException)
         {

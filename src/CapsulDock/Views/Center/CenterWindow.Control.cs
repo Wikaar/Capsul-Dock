@@ -32,15 +32,15 @@ public sealed partial class CenterWindow
         {
             mic.Content = s.MicMuted ? "Включить микрофон" : "Выключить микрофон";
             micState.Text = s.MicMuted
-                ? "Микрофон выключен: Капсулка не слушает слово-активатор, пока его не включат."
-                : "Микрофон включён: Капсулка ждёт «" + AssistantName.Name + "».";
+                ? "Микрофон выключен: Капс не слушает слово-активатор, пока его не включат."
+                : "Микрофон включён: Капс ждёт «" + AssistantName.Name + "».";
         }
         SyncMic();
         void OnVoice() => Dispatcher.BeginInvoke(SyncMic);
         WikarIsland.App.Voice.Changed += OnVoice;
         Closed += (_, _) => WikarIsland.App.Voice.Changed -= OnVoice;
         var sleep = UI.Button("Усни", () => WikarIsland.App.Voice.Cancel(), left: true);
-        sleep.ToolTip = "Замолчать и перестать слушать — до следующего «" + AssistantName.Name + "» (как «Капсулка, засыпай»)";
+        sleep.ToolTip = "Замолчать и перестать слушать — до следующего «" + AssistantName.Name + "» (как «Капс, засыпай»)";
         b.Add(new WrapPanel { Children = { mic, sleep } });
         b.Add(micState);
 
@@ -72,7 +72,7 @@ public sealed partial class CenterWindow
             s.Save();
             if (s.VoiceGreet) WikarIsland.App.Speech.PrecacheButler(); // фразы дворецкого — новым голосом
         };
-        b.Add(UI.Row("Голос Капсулки", voices, UI.Button("Прослушать", async () =>
+        b.Add(UI.Row("Голос Капса", voices, UI.Button("Прослушать", async () =>
         {
             try { await WikarIsland.App.Speech.SpeakAsync("Слушаю, сэр."); }
             catch (Exception ex) { Log.Error(ex); }
@@ -97,7 +97,7 @@ public sealed partial class CenterWindow
         actions.Children.Add(UI.Button("Быстрая строка", () => WikarIsland.App.Pill.OpenCommandBar(), left: true));
         b.Add(actions);
 
-        var dnd = UI.Check("Не беспокоить — уведомления не всплывают, Капсулка не заговаривает сама", s.DndManual, v => WikarIsland.App.SetDnd(v));
+        var dnd = UI.Check("Не беспокоить — уведомления не всплывают, Капс не заговаривает сам", s.DndManual, v => WikarIsland.App.SetDnd(v));
         b.Add(dnd);
         var dndFor = new WrapPanel { Margin = new Thickness(28, 0, 0, 0) };
         foreach ((int minutes, string title) in new[] { (30, "на 30 мин"), (60, "на 1 ч"), (120, "на 2 ч") })
@@ -153,7 +153,7 @@ public sealed partial class CenterWindow
     {
         b.Section("Музыкальные сервисы");
         b.Add(UI.Hint("Яндекс Музыка, YouTube Music, Spotify, радио и Discord-бот: вход и выбор сервиса — во вкладке «Музыка» панели Капсулы, " +
-                      "прямо в плеере. Капсулка включает музыку во встроенном плеере, если вы вошли в сервис."));
+                      "прямо в плеере. Капс включает музыку во встроенном плеере, если вы вошли в сервис."));
         if (capsul)
             b.Add(UI.Button("Открыть плеер Капсулы", () => WikarIsland.App.Panel.ShowTab("music", activate: true), left: true));
         b.Add(UI.Check("Музыка в доке (что играет сейчас)", App.Config.ShowMusic, v =>
@@ -162,7 +162,7 @@ public sealed partial class CenterWindow
             App.Config.Save();
             App.RebuildDocks();
         }));
-        b.Add(UI.Check("Озвучивать ответы в виджете «Чат с Капсулкой»", App.Config.ChatVoice, v =>
+        b.Add(UI.Check("Озвучивать ответы в виджете «Чат с Капсом»", App.Config.ChatVoice, v =>
         {
             App.Config.ChatVoice = v;
             App.Config.Save();

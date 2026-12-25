@@ -159,7 +159,7 @@ public sealed class WatchService
         if (_pending.Count == 0 || !CanSpeak()) return;
         if (App.Speech.IsSpeaking || App.Voice.State is VoiceState.Listening or VoiceState.Thinking or VoiceState.Speaking) return;
         (string text, _) = _pending.Dequeue();
-        App.LogVoice("Сама: " + (text.Length > 120 ? text[..120] + "…" : text));
+        App.LogVoice("Сам: " + (text.Length > 120 ? text[..120] + "…" : text));
         _ = App.Speech.SpeakAsync(text);
     }
 

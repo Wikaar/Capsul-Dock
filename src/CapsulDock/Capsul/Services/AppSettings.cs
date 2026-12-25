@@ -154,9 +154,9 @@ public sealed class AppSettings
     public int LearningStyle { get; set; }               // −5..5: «короче» / «подробнее»
 
     // голосовой помощник: своё имя (оно же слово-активатор), пол, язык ввода, микрофон
-    public string AssistantName { get; set; } = "";       // пусто — «Капсулка»
+    public string AssistantName { get; set; } = "";       // пусто — «Капс»
     public bool AssistantKeepBuiltInName { get; set; } = true; // откликаться и на «Капсулка»
-    public string AssistantGender { get; set; } = "";     // "" — как в файле личности, male, female
+    public string AssistantGender { get; set; } = "";     // "" и male — мужской, female — женский
     public string InputLanguage { get; set; } = "ru";     // ru или de: на каком языке говорят с помощником
     public bool MicMuted { get; set; }                    // микрофон выключен: помощник не слушает, пока не включат
 
@@ -221,6 +221,7 @@ public sealed class AppSettings
     // Капсулка в голосовом канале Discord: свой бот (не Capsul Radio)
     public string DiscordVoiceTokenProtected { get; set; } = "";
     public bool DiscordVoiceFriends { get; set; } = true;             // друзья в канале могут спрашивать (только беседа)
+    public bool DiscordVoiceGroup { get; set; } = true;               // после имени слышать всех, а не только позвавшего
     public List<ulong> DiscordVoiceOptOut { get; set; } = new();      // нажали «Не слушать меня»
 
     // Google Календарь и Задачи: своё приложение Google Cloud (тип «Компьютер»)
