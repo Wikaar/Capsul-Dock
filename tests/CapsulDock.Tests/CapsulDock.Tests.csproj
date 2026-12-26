@@ -57,6 +57,7 @@
     <Compile Include="..\..\src\CapsulDock\Services\TopBarRules.cs" Link="TopBarRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordVoiceRules.cs" Link="DiscordVoice\DiscordVoiceRules.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordOpus.cs" Link="DiscordVoice\DiscordOpus.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordRecap.cs" Link="DiscordVoice\DiscordRecap.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\DiscordVoice\DiscordMixer.cs" Link="DiscordVoice\DiscordMixer.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\OrbFrame.cs" Link="OrbFrame.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\OrbHead.cs" Link="OrbHead.cs" />

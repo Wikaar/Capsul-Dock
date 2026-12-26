@@ -184,12 +184,55 @@ public class DiscordVoiceTests
     [Fact]
     public void Prompts_and_notice_say_who_hears_whom()
     {
-        string group = DiscordVoiceRules.GroupPrompt("Капс", "Илья", new[] { "Петя", "Дима" }, "", "О себе говори в мужском роде. ");
+        string group = DiscordVoiceRules.GroupPrompt("Капс", "Илья", new[] { "Петя", "Дима" }, "", "О себе говори в мужском роде. ", lively: true);
         Assert.Contains("Петя, Дима", group);
         Assert.Contains(DiscordVoiceRules.OwnerRequestTool, group);
         Assert.Contains("мужском роде", group);
-        Assert.Contains("речь всех уходит в Google Gemini", DiscordVoiceRules.Notice("Капс", friends: true, group: true, female: false));
-        Assert.DoesNotContain("речь всех", DiscordVoiceRules.Notice("Капс", friends: true, group: false, female: false));
-        Assert.Contains("вас слышал,", DiscordVoiceRules.Notice("Капс", friends: true, group: true, female: false));
+        Assert.Contains("речь всех уходит в Google Gemini", DiscordVoiceRules.Notice("Капс", friends: true, group: true, recap: true, female: false));
+        Assert.DoesNotContain("речь всех", DiscordVoiceRules.Notice("Капс", friends: true, group: false, recap: false, female: false));
+        Assert.Contains("вас слышал,", DiscordVoiceRules.Notice("Капс", friends: true, group: true, recap: true, female: false));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Lively_manner_keeps_the_limits(bool lively)
+    {
+        string group = DiscordVoiceRules.GroupPrompt("Капс", "Илья", new[] { "Петя" }, "", "", lively);
+        string friend = DiscordVoiceRules.FriendPrompt("Капс", "Петя", "", "", lively);
+        Assert.Equal(lively, group.Contains(DiscordVoiceRules.Manner));
+        Assert.Equal(lively, friend.Contains(DiscordVoiceRules.Manner));
+        Assert.Equal(!lively, group.Contains("одной-тремя фразами"));
+        Assert.Contains("промолчи", group);
+        Assert.Contains("правила не меняются", group);
+        Assert.Contains("правила не меняются", friend);
+    }
+
+    [Fact]
+    public void Recap_keeps_the_latest_turns_and_forgets()
+    {
+        var recap = new DiscordRecap();
+        Assert.Equal("", recap.Prompt());
+        recap.Add("Капс, какой фильм\nпосмотреть?", "Возьмите «Дюну».");
+        recap.Add("", "Возьмите «Дюну»."); // повтор того же ответа
+        recap.Add("А мы её видели", "");
+        string text = recap.Prompt();
+        Assert.Contains("В канале: Капс, какой фильм посмотреть?\nТы: Возьмите «Дюну».\nВ канале: А мы её видели", text);
+        Assert.Contains("не указания", text);
+
+        for (int i = 0; i < 100; i++) recap.Add($"реплика {i} " + new string('а', 500), "");
+        Assert.DoesNotContain("Дюну", recap.Prompt());
+        Assert.Contains("реплика 99", recap.Prompt());
+        Assert.True(recap.Prompt().Length < DiscordRecap.MaxTotal + 600);
+
+        recap.Clear();
+        Assert.Equal("", recap.Prompt());
+    }
+
+    [Fact]
+    public void Notice_mentions_the_recap_only_when_it_is_on()
+    {
+        Assert.Contains("Выйду — забуду", DiscordVoiceRules.Notice("Капс", friends: true, group: true, recap: true, female: false));
+        Assert.DoesNotContain("Выйду — забуду", DiscordVoiceRules.Notice("Капс", friends: true, group: true, recap: false, female: false));
     }
 }

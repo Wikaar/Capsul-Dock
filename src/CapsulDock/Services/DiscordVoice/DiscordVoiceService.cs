@@ -230,7 +230,8 @@ public sealed class DiscordVoiceService
         private readonly DiscordLastPhrase _ownerPhrase = new();
         private Task _listening = Task.CompletedTask, _speaking = Task.CompletedTask;
         private ulong _ownerId, _guildId, _channelId;
-        private bool _noticeSent, _groupAnnounced;
+        private readonly DiscordRecap _recap = new(); // о чём говорили в канале; живёт, пока он в канале
+        private bool _noticeSent, _groupAnnounced, _recapAnnounced;
         private int _closed;
 
         public Connection(DiscordVoiceService owner) => _owner = owner;
@@ -314,8 +315,9 @@ public sealed class DiscordVoiceService
 
         private async Task SendNoticeAsync()
         {
-            bool friends = Capsul.Settings.DiscordVoiceFriends, group = friends && Capsul.Settings.DiscordVoiceGroup;
-            var message = new MessageProperties { Content = DiscordVoiceRules.Notice(AssistantName.Name, friends, group, AssistantIdentity.Female) };
+            bool friends = Capsul.Settings.DiscordVoiceFriends, group = friends && Capsul.Settings.DiscordVoiceGroup,
+                recap = friends && Capsul.Settings.DiscordVoiceRecap;
+            var message = new MessageProperties { Content = DiscordVoiceRules.Notice(AssistantName.Name, friends, group, recap, AssistantIdentity.Female) };
             if (friends)
                 message.Components = new IMessageComponentProperties[]
                 {
@@ -330,6 +332,7 @@ public sealed class DiscordVoiceService
                 await _client!.Rest.SendMessageAsync(_channelId, message);
                 _noticeSent = friends;
                 _groupAnnounced = group;
+                _recapAnnounced = recap;
             }
             catch (Exception ex)
             {
@@ -393,6 +396,7 @@ public sealed class DiscordVoiceService
                     Capsul.Settings.DiscordVoiceOptOut = list;
                     Capsul.Settings.Save();
                 });
+                if (off && id != _ownerId) _recap.Clear(); // чьи там слова, не разобрать — забываем всё
                 DropForbiddenTalk();
                 string answer = id == _ownerId ? "Хозяина я слушаю всегда. Чтобы я " + AssistantIdentity.Said("ушёл", "ушла") + ", скажи «выйди из канала»."
                     : off ? "Хорошо, больше тебя не слушаю." : "Хорошо, снова тебя слушаю. Позови по имени.";
@@ -404,9 +408,13 @@ public sealed class DiscordVoiceService
             }
         }
 
+        /// <summary>Помнить беседу можно, если это включено и об этом предупредили в чате канала.</summary>
+        private bool MayRecap => _recapAnnounced && Capsul.Settings.DiscordVoiceRecap && Capsul.Settings.DiscordVoiceFriends;
+
         /// <summary>Тому, с кем идёт разговор, это больше нельзя — закрываем.</summary>
         public void DropForbiddenTalk()
         {
+            if (!MayRecap) _recap.Clear();
             if (_talk is not { } t) return;
             // из общей беседы один человек просто выпадает (его пакеты отброшены по роли); закрываем, если её выключили
             bool allowed = t.Group ? Capsul.Settings.DiscordVoiceFriends && Capsul.Settings.DiscordVoiceGroup : RoleOf(t.UserId) == t.Role;
@@ -576,11 +584,13 @@ public sealed class DiscordVoiceService
             bool group = DiscordVoiceRules.IsGroup(Capsul.Settings.DiscordVoiceGroup, _groupAnnounced, friends.Count);
             bool computer = !group && DiscordVoiceRules.MayUseComputer(role);
             string language = AssistantIdentity.InputLanguageRule(), gender = AssistantIdentity.GenderRule();
+            bool lively = Capsul.Settings.DiscordVoiceLively;
+            string before = !computer && MayRecap ? _recap.Prompt() : "";
             LiveChannel channel =
-                group ? new LiveChannel(DiscordVoiceRules.GroupPrompt(AssistantName.Name, DiscordVoiceRules.CleanName(NameOf(Person(_ownerId))), friends, language, gender),
+                group ? new LiveChannel(DiscordVoiceRules.GroupPrompt(AssistantName.Name, DiscordVoiceRules.CleanName(NameOf(Person(_ownerId))), friends, language, gender, lively) + before,
                     Tools: false, new LiveChannelTool(DiscordVoiceRules.OwnerRequestTool, DiscordVoiceRules.OwnerRequestDescription, StartErrand))
-                : computer ? new LiveChannel(AssistantService.LiveSystemPrompt() + DiscordVoiceRules.OwnerPrompt, Tools: true)
-                : new LiveChannel(DiscordVoiceRules.FriendPrompt(AssistantName.Name, DiscordVoiceRules.CleanName(NameOf(Person(user))), language, gender), Tools: false);
+                : computer ? new LiveChannel(AssistantService.LiveSystemPrompt() + DiscordVoiceRules.OwnerPrompt + (lively ? DiscordVoiceRules.Manner : ""), Tools: true)
+                : new LiveChannel(DiscordVoiceRules.FriendPrompt(AssistantName.Name, DiscordVoiceRules.CleanName(NameOf(Person(user))), language, gender, lively) + before, Tools: false);
             var live = new GeminiLiveService(channel);
             var talk = new Talk { Live = live, UserId = user, Role = role, Group = group };
             live.EndRequested += () => talk.Ending = true;
@@ -590,6 +600,10 @@ public sealed class DiscordVoiceService
                 _owner.SetStatus("Gemini Live не ответил: " + message);
             };
             if (computer) RememberOwner(live);
+            else live.TurnFinished += (said, answer) =>
+            {
+                if (MayRecap) _recap.Add(said, answer);
+            };
             if (group)
             {
                 // дальше имя не ловим: слышим всех
