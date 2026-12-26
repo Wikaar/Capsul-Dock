@@ -222,6 +222,8 @@ public sealed class AppSettings
     public string DiscordVoiceTokenProtected { get; set; } = "";
     public bool DiscordVoiceFriends { get; set; } = true;             // друзья в канале могут спрашивать (только беседа)
     public bool DiscordVoiceGroup { get; set; } = true;               // после имени слышать всех, а не только позвавшего
+    public bool DiscordVoiceLively { get; set; } = true;              // в Discord общается живее, чем в Доке
+    public bool DiscordVoiceRecap { get; set; } = true;               // помнит беседу, пока сидит в канале
     public List<ulong> DiscordVoiceOptOut { get; set; } = new();      // нажали «Не слушать меня»
 
     // Google Календарь и Задачи: своё приложение Google Cloud (тип «Компьютер»)
