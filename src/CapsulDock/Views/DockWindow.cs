@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using CapsulDock.Glass;
 using CapsulDock.Services;
 using ManagedShell.WindowsTasks;
 
@@ -25,6 +26,7 @@ public sealed class DockWindow : Window
 
     private readonly Grid _host = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Border _shelf = new();
+    private readonly GlassPane _glass;
     private readonly StackPanel _items = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly StackPanel _running = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
     private FrameworkElement? _runningSeparator;
@@ -70,6 +72,7 @@ public sealed class DockWindow : Window
         _shelf.Background = (Brush)Application.Current.Resources["GlassBrush"];
         _shelf.BorderBrush = (Brush)Application.Current.Resources["GlassBorderBrush"];
         _shelf.BorderThickness = new Thickness(1);
+        _shelf.Child = _glass = new GlassPane(_shelf, GlassPlace.Dock, () => _shelf.CornerRadius.TopLeft);
         // почти прозрачный фон: курсор в щели между увеличенными значками не «проваливается» сквозь док
         _host.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
         _host.Children.Add(_shelf);
@@ -170,6 +173,7 @@ public sealed class DockWindow : Window
         // откреплённая панель — подсвеченная рамка и курсор «переместить»
         _shelf.BorderBrush = (Brush)Application.Current.Resources[App.Config.DockUnlocked ? "AccentBrush" : "GlassBorderBrush"];
         _shelf.BorderThickness = new Thickness(App.Config.DockUnlocked ? 2 : 1);
+        _glass.Update();
         _host.Cursor = App.Config.DockUnlocked ? Cursors.SizeAll : null;
 
         var launchpad = DockIcon.ForLaunchpad(Base);
@@ -211,10 +215,19 @@ public sealed class DockWindow : Window
         _eyesTile = new DockEyes(Base) { Margin = new Thickness(Base * 0.06, 0, Base * 0.06, DotArea) };
         _items.Children.Add(_eyesTile);
 
+        if (App.Config.ShowPanelButton)
+        {
+            _items.Children.Add(SeparatorLine());
+            _items.Children.Add(new PanelTile(this, Base) { Margin = new Thickness(Base * 0.04, 0, Base * 0.04, DotArea) });
+        }
+
         if (App.Config.ShowMusic)
         {
             var music = new MusicWidget(Base);
             AddWidget(music, separatorBefore: true);
+            // ничего не играет — плитки нет, и черта перед ней не нужна
+            if (_items.Children[_items.Children.Count - 2] is FrameworkElement line)
+                line.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(nameof(Visibility)) { Source = music });
         }
 
         if (App.Config.ShowRunning)
@@ -250,6 +263,17 @@ public sealed class DockWindow : Window
 
     /// <summary>Где глаза на экране (DIP) — от них открывается панель Капсулы и над ними всплывает карточка.</summary>
     public Rect? EyesAnchor() => _hiddenForFullscreen ? null : _eyesTile?.ScreenRect(_shelf);
+
+    /// <summary>Место для панели Капсулы: над полкой, по центру глаз (физические пиксели).</summary>
+    internal WikarIsland.DockPlace? PanelPlace()
+    {
+        if (_hiddenForFullscreen || _eyesTile is not { IsVisible: true, ActualWidth: > 0 } eyes) return null;
+        Point a = eyes.PointToScreen(new Point(0, 0)), b = eyes.PointToScreen(new Point(eyes.ActualWidth, 0));
+        Point top = _shelf.PointToScreen(new Point(0, 0)), bottom = _shelf.PointToScreen(new Point(0, _shelf.ActualHeight));
+        Native.RECT w = (Monitors.All().FirstOrDefault(m => m.Device == Device) ?? _monitor).Work;
+        return new WikarIsland.DockPlace(new ScreenBox(a.X, top.Y, Math.Max(1, b.X - a.X), Math.Max(1, bottom.Y - top.Y)),
+            new ScreenBox(w.Left, w.Top, w.Width, w.Height), _monitor.Scale);
+    }
 
     private void AddIcon(DockIcon icon, Panel panel)
     {

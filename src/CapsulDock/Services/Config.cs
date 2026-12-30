@@ -100,12 +100,17 @@ public sealed class DockConfig
     public List<AppItem> Pinned { get; set; } = new();
     public List<AppItem> Launchpad { get; set; } = new();
 
+    public GlassConfig Glass { get; set; } = new();
+
     public double IconSize { get; set; } = 52;
     public bool Magnify { get; set; } = true;
     public double MagnifyScale { get; set; } = 1.6;
 
     /// <summary>Виджет «Чат с Капсулкой»: озвучивать её ответы голосом.</summary>
     public bool ChatVoice { get; set; }
+
+    /// <summary>Виджет «Звонок Discord»: своё приложение Discord и вход.</summary>
+    public DiscordRpc.DiscordCallConfig DiscordCall { get; set; } = new();
 
     public bool ShowMusic { get; set; } = true;
     /// <summary>Быстрый поиск (как Spotlight) по горячей клавише.</summary>
@@ -164,6 +169,12 @@ public sealed class DockConfig
     public TopBarConfig TopBar { get; set; } = new();
     /// <summary>Кнопка окна Капсулы слева в доке, рядом с Launchpad.</summary>
     public bool ShowCapsulButton { get; set; } = true;
+    /// <summary>Кнопка панели Капсулы (погода, плеер, заметки, ярлыки) рядом с глазами.</summary>
+    public bool ShowPanelButton { get; set; } = true;
+    /// <summary>Сторож CapsulGuard.exe: вернёт панель задач Windows, если Док упадёт или зависнет.</summary>
+    public bool GuardEnabled { get; set; } = true;
+    /// <summary>Аварийная клавиша «показать панель задач» (пусто — нет).</summary>
+    public string GuardHotkey { get; set; } = "Ctrl+Alt+Shift+T";
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
     public bool ShowTray { get; set; } = true;
     /// <summary>Раскладка, сеть и громкость справа в доке.</summary>

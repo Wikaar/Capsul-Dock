@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Сторож Capsul Dock: маленькая программа без WPF и без библиотек рядом (Native AOT — один exe).
+    Следит за процессом Дока и возвращает панель задач Windows, если Док упал, снят в диспетчере задач или завис.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>CapsulGuard</AssemblyName>
+    <RootNamespace>CapsulGuard</RootNamespace>
+    <Product>Capsul Dock — сторож панели задач</Product>
+    <Version>1.0.0</Version>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\CapsulDock\Services\Guard\GuardRules.cs" Link="GuardRules.cs" />
+    <Compile Include="..\CapsulDock\Services\Guard\TaskbarRescue.cs" Link="TaskbarRescue.cs" />
+  </ItemGroup>
+</Project>

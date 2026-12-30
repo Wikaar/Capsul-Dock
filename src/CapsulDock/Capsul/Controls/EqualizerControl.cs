@@ -63,8 +63,8 @@ public sealed class EqualizerControl : StackPanel
         if (mode == "off") playing = false;
 
         bool spectrum = playing && mode == "spectrum";
-        if (spectrum) App.Spectrum.Start();
-        else App.Spectrum.Stop();
+        if (spectrum) App.Spectrum.Start(this);
+        else App.Spectrum.Stop(this);
 
         if (playing == _playing && (spectrum ? _rendering : !_rendering)) return;
         _playing = playing;

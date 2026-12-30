@@ -32,11 +32,42 @@ internal static class BarIcons
             }
             else items.Add(i);
         }
+        // виджеты, у которых раньше значка не было, — сразу за своими, перед плагинами
+        int plugins = items.FindIndex(i => i.Plugin != null);
+        items.InsertRange(plugins < 0 ? items.Count : plugins, Extras);
         items.Add(new SideItem(Settings, "Настройки", "\uE713"));
         return items;
     }
 
-    public static List<SideItem> Visible() => All().Where(i => !App.Config.CapsulWindow.HiddenItems.Contains(i.Key)).ToList();
+    /// <summary>Эти значки сами не появляются: их включают в настройках, иначе панель разом стала бы вдвое длиннее.</summary>
+    private static readonly SideItem[] Extras =
+    {
+        new("timer", "Таймер и секундомер", "\uE916"),
+        new("disks", "Диски и программы", "\uEDA2"),
+        new("notes", "Заметки", "\uE70B"),
+        new("todo", "Дела", "\uE73A"),
+        new("steam", "Steam", "\uE7FC"),
+        new("lyrics", "Текст песни", "\uE90B"),
+        new("discord", "Звонок Discord", "\uE717"),
+    };
+
+    public static bool IsExtra(string key) => Extras.Any(e => e.Key == key);
+
+    public static bool IsShown(string key) => IsExtra(key)
+        ? App.Config.CapsulWindow.ExtraItems.Contains(key)
+        : !App.Config.CapsulWindow.HiddenItems.Contains(key);
+
+    public static void SetShown(string key, bool shown)
+    {
+        CapsulWindowConfig cfg = App.Config.CapsulWindow;
+        bool extra = IsExtra(key);
+        List<string> list = extra ? cfg.ExtraItems : cfg.HiddenItems;
+        list.RemoveAll(k => k == key);
+        if (shown == extra) list.Add(key);
+        App.Config.Save();
+    }
+
+    public static List<SideItem> Visible() => All().Where(i => IsShown(i.Key)).ToList();
 
     /// <summary>Группа значка: между группами на панели черта.</summary>
     public static int Group(SideItem item) => item.Key == Settings ? 2 : item.Plugin != null ? 1 : 0;
@@ -74,8 +105,7 @@ internal static class BarIcons
         menu.Items.Add(new Separator());
         menu.Items.Add(DockWindow.Item("Убрать значок", () =>
         {
-            App.Config.CapsulWindow.HiddenItems.Add(item.Key);
-            App.Config.Save();
+            SetShown(item.Key, false);
             // панель пересобирается, когда меню уже закрылось
             Application.Current.Dispatcher.BeginInvoke(new Action(App.ReconcileTopBars), DispatcherPriority.Background);
         }));

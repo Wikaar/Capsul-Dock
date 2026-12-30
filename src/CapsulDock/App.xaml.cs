@@ -6,6 +6,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using CapsulDock.Services;
+using CapsulDock.Services.Guard;
 using CapsulDock.Views;
 using ManagedShell;
 using ManagedShell.Common.Helpers;
@@ -98,6 +99,7 @@ public partial class App : Application
         if (!Config.FirstRunDone) FirstRun();
         Migrate();
         ClaudeUsage.Init();
+        DockGuard.Prepare(Config.HideTaskbar); // запомнить панель задач, пока её никто не трогал
 
         // погода и музыка — сервисы ядра Капсулы: запускаем их сразу, даже если само ядро стартует позже
         WikarIsland.App.StartShared(MigrateWeatherCity);
@@ -114,6 +116,7 @@ public partial class App : Application
         OrbWindow.OpenOnStart();
 
         ApplyTaskbar();
+        StartGuard();
         AutoStart.Apply(Config.AutoStart);
         CreateTray();
         ApplySearchHotkey(out _);
@@ -494,6 +497,7 @@ public partial class App : Application
             w = new DesktopWidgetWindow(cfg);
             DesktopWidgets.Add(w);
             w.PlaceAndShow(fresh);
+            WidgetSight.Start();
             DesktopWidgetsChanged?.Invoke();
             return true;
         }
@@ -531,13 +535,28 @@ public partial class App : Application
     {
         try
         {
-            if (Shell != null) Shell.ExplorerHelper.HideExplorerTaskbar = Config.HideTaskbar;
+            DockGuard.HiddenChanged(Config.HideTaskbar);
+            if (Shell != null) Shell.ExplorerHelper.HideExplorerTaskbar = Config.HideTaskbar && !DockGuard.Released;
         }
         catch (Exception ex)
         {
             Log.Error(ex);
         }
         RepositionDocks();
+    }
+
+    /// <summary>Сторож: признаки жизни, аварийная клавиша, возврат к работе после зависания.</summary>
+    private static void StartGuard()
+    {
+        DockGuard.ReleasedChanged += ApplyTaskbar;
+        DockGuard.Thawed += () =>
+        {
+            Log.Write("Док не отвечал и снова работает — ставлю панели заново");
+            foreach (DockWindow d in Docks) d.ReleaseAppBar();
+            RepositionDocks();
+            ReconcileTopBars();
+        };
+        DockGuard.Start();
     }
 
     private static void RestoreTaskbar()
@@ -611,7 +630,11 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        RestoreTaskbar();
+        if (Config != null)
+        {
+            RestoreTaskbar();
+            DockGuard.Finished();
+        }
         base.OnExit(e);
     }
 
@@ -646,12 +669,37 @@ public partial class App : Application
         return null;
     }
 
+    /// <summary>Кнопка панели Капсулы в доке: открыть «Главную» над этим доком, повторно — закрыть.</summary>
+    internal static void TogglePanel(DockWindow dock, bool wasOpenHere)
+    {
+        if (!WikarIsland.App.Started) return; // ядро ещё запускается
+        WikarIsland.Views.PanelWindow panel = WikarIsland.App.Panel;
+        if (wasOpenHere)
+        {
+            panel.HideIsland();
+            return;
+        }
+        LastEyes = dock.Eyes ?? LastEyes;
+        // открыта на другом мониторе — сначала закрыть там
+        if (panel.IsVisible) panel.HideIsland(() => panel.ShowTab("home", activate: true));
+        else panel.ShowTab("home", activate: true);
+    }
+
+    /// <summary>Док, от которого открывается панель Капсулы: глаза (физические пиксели), рабочая область и масштаб монитора.</summary>
+    private static WikarIsland.DockPlace? PanelPlace()
+    {
+        DockWindow? dock = Docks.FirstOrDefault(d => LastEyes != null && ReferenceEquals(d.Eyes, LastEyes) && d.IsVisible)
+                           ?? Docks.OrderByDescending(d => d.IsPrimary).FirstOrDefault(d => d.IsVisible && d.EyesAnchor() != null);
+        return dock?.PanelPlace();
+    }
+
     private static void StartCapsul()
     {
         WikarIsland.App.QuitRequested = Quit;
         // своей пилюли сверху экрана у Капсулы в доке нет: её место — глаза в доке, голос — в окне ядра
         WikarIsland.App.DockMode = true;
         WikarIsland.App.DockAnchor = EyesAnchor;
+        WikarIsland.App.DockPlace = PanelPlace;
         WikarIsland.App.EyesChanged = () =>
         {
             foreach (DockWindow d in Docks) d.Eyes?.ApplyStyle();

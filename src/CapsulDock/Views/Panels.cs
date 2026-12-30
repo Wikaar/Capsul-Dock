@@ -28,14 +28,43 @@ public abstract class LivePanel : StackPanel
 {
     protected static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
 
+    private bool _loaded, _awake = true;
+
     protected LivePanel()
     {
         Loaded += (_, _) =>
         {
+            _loaded = true;
+            Sync();
+        };
+        Unloaded += (_, _) =>
+        {
+            _loaded = false;
+            Sync();
+        };
+    }
+
+    /// <summary>Панель на экране и её видно: таймеры и подписки работают только сейчас.</summary>
+    protected bool Live { get; private set; }
+
+    /// <summary>Виджет закрыт окнами, идёт полноэкранная игра или экран заблокирован — панель спит.</summary>
+    public void SetAwake(bool awake)
+    {
+        _awake = awake;
+        Sync();
+    }
+
+    private void Sync()
+    {
+        bool live = _loaded && _awake;
+        if (live == Live) return;
+        Live = live;
+        if (live)
+        {
             Subscribe();
             Refresh();
-        };
-        Unloaded += (_, _) => Unsubscribe();
+        }
+        else Unsubscribe();
     }
 
     protected abstract void Subscribe();

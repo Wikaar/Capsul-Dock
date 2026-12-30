@@ -16,7 +16,7 @@
     <RootNamespace>CapsulDock</RootNamespace>
     <Product>Capsul Dock</Product>
     <!-- новая версия здесь на main сама выпускает релиз (release.yml; уже выпущенная версия пропускается) -->
-    <Version>0.43.0</Version>
+    <Version>0.44.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -52,6 +52,27 @@
     <ItemGroup>
       <None Include="$(LibdaveDir)bin\libdave.dll" Link="libdave.dll" TargetPath="libdave.dll"
             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
+  <!-- шейдер «жидкого стекла»: fxc из Windows SDK. Без SDK (и не на Windows) Док собирается без него, стекло тогда в простом виде;
+       на сборочном сервере отсутствие fxc — ошибка, чтобы такой Док не ушёл в релиз -->
+  <Target Name="CompileGlassShader" BeforeTargets="AssignTargetPaths" Condition="'$(OS)' == 'Windows_NT'">
+    <PropertyGroup>
+      <GlassPs>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)Glass.ps</GlassPs>
+    </PropertyGroup>
+    <ItemGroup>
+      <FxcTool Include="$(MSBuildProgramFiles32)\Windows Kits\10\bin\*\x64\fxc.exe" />
+    </ItemGroup>
+    <PropertyGroup>
+      <FxcPath>%(FxcTool.FullPath)</FxcPath>
+    </PropertyGroup>
+    <Error Condition="'$(FxcPath)' == '' And '$(CI)' == 'true'" Text="fxc.exe (Windows SDK) не найден: шейдер стекла не собрать" />
+    <Warning Condition="'$(FxcPath)' == ''" Text="fxc.exe (Windows SDK) не найден: Док соберётся без шейдера стекла" />
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Condition="'$(FxcPath)' != ''" Command="&quot;$(FxcPath)&quot; /nologo /T ps_3_0 /E main /O3 /Fo &quot;$(GlassPs)&quot; &quot;$(MSBuildProjectDirectory)\Glass\Glass.hlsl&quot;" />
+    <ItemGroup Condition="'$(FxcPath)' != ''">
+      <EmbeddedResource Include="$(GlassPs)" LogicalName="Capsul.Glass.ps" />
     </ItemGroup>
   </Target>
 

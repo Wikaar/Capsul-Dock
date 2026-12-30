@@ -7,6 +7,9 @@ using WF = System.Windows.Forms;
 
 namespace WikarIsland;
 
+/// <summary>Откуда растёт панель Капсулы: глаза в доке и рабочая область монитора (физические пиксели), масштаб монитора.</summary>
+public sealed record DockPlace(CapsulDock.Services.ScreenBox Anchor, CapsulDock.Services.ScreenBox Work, double Scale);
+
 /// <summary>
 /// Ядро Капсулы внутри Capsul Dock (бывший App.xaml.cs Капсулы, без VPN и zapret).
 /// Все сервисы — те же статические свойства App.*, что и в самой Капсуле, поэтому код Капсулы
@@ -41,6 +44,9 @@ public static class App
     public static AudioDucker Ducker { get; private set; } = null!;
     public static AssistantService Assistant { get; private set; } = null!;
     public static SpectrumService Spectrum { get; } = new();
+    public static StopwatchService Stopwatch { get; } = new();
+    /// <summary>Список дел (виджет «Дела»).</summary>
+    public static TodoService Todo { get; } = new(System.IO.Path.Combine(AppSettings.DataDir, "todo.json"), LogError);
     public static DeviceBatteryService Batteries { get; private set; } = null!;
     public static TabletBridge? Tablet { get; private set; }
     public static GoogleService Google { get; private set; } = null!;
@@ -56,6 +62,9 @@ public static class App
 
     /// <summary>Где в доке глаза (DIP, координаты экрана): от них открывается панель и над ними всплывает карточка.</summary>
     public static Func<Rect?>? DockAnchor { get; set; }
+
+    /// <summary>То же для панели, в физических пикселях: мониторы бывают с разным масштабом.</summary>
+    public static Func<DockPlace?>? DockPlace { get; set; }
 
     /// <summary>Поменялись настройки капсулы (стиль глаз и т. п.) — док обновляет свои глаза.</summary>
     public static Action? EyesChanged { get; set; }
@@ -242,6 +251,7 @@ public static class App
             Click = () => Panel.ShowFocus(),
         });
         Reminders.Changed += () => Panel.UpdateFocus();
+        Notes.Changed += Panel.NotesChanged;
         Reminders.Fired += r =>
         {
             FocusTimerService.PlayChime();
