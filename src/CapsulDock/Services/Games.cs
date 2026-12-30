@@ -8,6 +8,9 @@ using Microsoft.Win32;
 
 namespace CapsulDock.Services;
 
+/// <summary>Игра Steam: номер, название и файл обложки.</summary>
+public sealed record SteamGame(int Id, string Name, string? Cover);
+
 /// <summary>
 /// Установленные игры для раздела «Игры» в Launchpad: Steam (с обложками из его кэша), Epic Games,
 /// Battle.net и игровые ярлыки из меню «Пуск». Логика та же, что в Капсуле.
@@ -55,7 +58,19 @@ internal static class GameScanner
         return path != null && Directory.Exists(path) ? path : null;
     }
 
-    private static IEnumerable<AppItem> Steam()
+    private static IEnumerable<AppItem> Steam() => SteamGames().Select(g => new AppItem
+    {
+        Name = g.Name,
+        Path = $"steam://rungameid/{g.Id}",
+        Category = "games",
+        Image = g.Cover,
+    });
+
+    /// <summary>Установленные игры Steam по алфавиту (виджет «Steam»).</summary>
+    public static List<SteamGame> SteamLibrary() =>
+        SteamGames().DistinctBy(g => g.Id).OrderBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    private static IEnumerable<SteamGame> SteamGames()
     {
         string? steam = SteamPath();
         if (steam == null) yield break;
@@ -94,13 +109,7 @@ internal static class GameScanner
                 if (id == 0 || name == null || id == 228980 || name.Contains("Redistributable", StringComparison.OrdinalIgnoreCase)
                     || name.StartsWith("Proton", StringComparison.OrdinalIgnoreCase) || name.Contains("Dedicated Server", StringComparison.OrdinalIgnoreCase))
                     continue;
-                yield return new AppItem
-                {
-                    Name = name,
-                    Path = $"steam://rungameid/{id}",
-                    Category = "games",
-                    Image = SteamCover(steam, id),
-                };
+                yield return new SteamGame(id, name, SteamCover(steam, id));
             }
         }
     }

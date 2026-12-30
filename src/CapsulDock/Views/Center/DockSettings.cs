@@ -250,11 +250,9 @@ internal static partial class DockSettings
         foreach (SideItem item in BarIcons.All())
         {
             string key = item.Key;
-            b.Add(Check(item.Title, !cfg.HiddenItems.Contains(key), v =>
+            b.Add(Check(item.Title, BarIcons.IsShown(key), v =>
             {
-                cfg.HiddenItems.RemoveAll(k => k == key);
-                if (!v) cfg.HiddenItems.Add(key);
-                C.Save();
+                BarIcons.SetShown(key, v);
                 App.ReconcileTopBars();
             }));
         }

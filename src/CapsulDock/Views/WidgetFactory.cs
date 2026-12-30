@@ -17,6 +17,13 @@ public static class WidgetFactory
         ("system", "Система"),
         ("claude", "Расход Claude"),
         ("chat", "Чат с помощником"),
+        ("timer", "Таймер и секундомер"),
+        ("disks", "Диски и программы"),
+        ("notes", "Заметки"),
+        ("todo", "Дела"),
+        ("steam", "Steam"),
+        ("lyrics", "Текст песни"),
+        ("discord", "Звонок Discord"),
     };
 
     /// <summary>Встроенные виджеты и виджеты включённых плагинов (вид «plugin:id:kind»).</summary>
@@ -30,6 +37,13 @@ public static class WidgetFactory
         "system" => new SystemPanel(withVolume: false),
         "claude" => new ClaudeUsagePanel(),
         "chat" => new ChatPanel(),
+        "timer" => new TimerWidget(),
+        "disks" => new DisksWidget(),
+        "notes" => new NotesWidget(),
+        "todo" => new TodoWidget(),
+        "steam" => new SteamWidget(),
+        "lyrics" => new LyricsWidget(),
+        "discord" => new DiscordCallWidget(),
         _ when kind.StartsWith("plugin:", System.StringComparison.Ordinal) => PluginHost.CreateWidget(kind) ?? Missing(),
         _ => new ClockPanel(),
     };

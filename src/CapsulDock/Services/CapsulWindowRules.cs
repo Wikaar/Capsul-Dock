@@ -21,6 +21,8 @@ public sealed class CapsulWindowConfig
     public string OpenItem { get; set; } = "";
     /// <summary>Значки, убранные из боковой панели.</summary>
     public List<string> HiddenItems { get; set; } = new();
+    /// <summary>Виджеты, которые человек сам вынес значком на верхнюю панель (таймер, заметки, Steam…).</summary>
+    public List<string> ExtraItems { get; set; } = new();
     public bool ShowMetrics { get; set; } = true;
     /// <summary>Температура и видеопамять: опрос датчиков, пока окно видно.</summary>
     public bool ShowTemperatures { get; set; } = true;
