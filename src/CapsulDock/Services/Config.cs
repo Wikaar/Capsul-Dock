@@ -164,6 +164,12 @@ public sealed class DockConfig
     public TopBarConfig TopBar { get; set; } = new();
     /// <summary>Кнопка окна Капсулы слева в доке, рядом с Launchpad.</summary>
     public bool ShowCapsulButton { get; set; } = true;
+    /// <summary>Кнопка панели Капсулы (погода, плеер, заметки, ярлыки) рядом с глазами.</summary>
+    public bool ShowPanelButton { get; set; } = true;
+    /// <summary>Сторож CapsulGuard.exe: вернёт панель задач Windows, если Док упадёт или зависнет.</summary>
+    public bool GuardEnabled { get; set; } = true;
+    /// <summary>Аварийная клавиша «показать панель задач» (пусто — нет).</summary>
+    public string GuardHotkey { get; set; } = "Ctrl+Alt+Shift+T";
     /// <summary>Значки трея («скрытые значки») справа в доке.</summary>
     public bool ShowTray { get; set; } = true;
     /// <summary>Раскладка, сеть и громкость справа в доке.</summary>

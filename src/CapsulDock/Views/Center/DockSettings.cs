@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using CapsulDock.Services;
+using CapsulDock.Services.Guard;
 
 namespace CapsulDock.Views;
 
@@ -78,6 +79,7 @@ internal static partial class DockSettings
         }));
 
         b.Add(Check("Кнопка окна Капсулы рядом с Launchpad", C.ShowCapsulButton, v => { C.ShowCapsulButton = v; ApplyDock(); }));
+        b.Add(Check("Кнопка панели Капсулы рядом с глазами (погода, плеер, громкость, заметки, ярлыки)", C.ShowPanelButton, v => { C.ShowPanelButton = v; ApplyDock(); }));
 
         b.Section("Щелчок по программе");
         b.Add(Check("Сворачивать программу щелчком по её значку, если она уже впереди", C.MinimizeOnClick, v =>
@@ -184,6 +186,9 @@ internal static partial class DockSettings
             C.HideInFullscreen = v;
             C.Save();
         }));
+        b.Section("Сторож панели задач");
+        b.Add(GuardSettings());
+
         b.Section("Стопки");
         b.Add(Check("Стопки в доке: папка раскрывается веером или сеткой (как в macOS)", C.StacksEnabled, v =>
         {
@@ -545,6 +550,39 @@ internal static partial class DockSettings
         inner.IsEnabled = App.Config.QuickLookEnabled;
         box.Children.Add(inner);
         box.Children.Add(status);
+        return box;
+    }
+
+    /// <summary>Сторож: вернуть панель задач Windows, если Док упал или завис, и аварийная клавиша.</summary>
+    private static FrameworkElement GuardSettings()
+    {
+        var box = new StackPanel();
+        TextBlock status = Hint("");
+        TextBox hotkey = UI.Box(C.GuardHotkey);
+        hotkey.Width = 160;
+        Button apply = ActionButton("Применить");
+        void Status(string error = "") => status.Text = error.Length > 0 ? $"Клавиша не назначена: {error}. Сторож работает без неё."
+            : !DockGuard.Installed ? "Рядом с Доком нет файла CapsulGuard.exe — сторож не работает."
+            : !C.GuardEnabled ? "Выключен: после сбоя Дока панель задач придётся возвращать самому."
+            : DockGuard.Running() ? "Работает." : "Запускается…";
+        void Apply()
+        {
+            C.GuardHotkey = hotkey.Text.Trim();
+            C.Save();
+            DockGuard.Apply(out string error);
+            Status(error);
+        }
+        apply.Click += (_, _) => Apply();
+        box.Children.Add(Check("Возвращать панель задач Windows, если Док упал, завис или его сняли в диспетчере задач", C.GuardEnabled, v =>
+        {
+            C.GuardEnabled = v;
+            Apply();
+        }));
+        box.Children.Add(Row("Аварийная клавиша", hotkey, apply));
+        box.Children.Add(Hint("Показывает панель задач, повторное нажатие снова её прячет. Следит маленькая отдельная программа CapsulGuard.exe из папки Дока. " +
+                              "Её можно запустить и руками, двойным щелчком: она вернёт панель и закроется."));
+        box.Children.Add(status);
+        box.Loaded += (_, _) => Status();
         return box;
     }
 

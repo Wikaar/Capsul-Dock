@@ -54,6 +54,7 @@ public partial class PanelWindow : Window
     private double _radiusFrom, _radiusTo;
     private Action? _morphDone;
     private bool _closing;
+    private Action? _afterHide;
     private string? _pendingPower;
 
     [DllImport("gdi32.dll")]
@@ -194,6 +195,7 @@ public partial class PanelWindow : Window
         {
             // передумали закрывать — разворачиваем обратно
             _closing = false;
+            _afterHide = null;
             StartMorph(CurrentMorphRect(), FullRect(), 17, PanelRadius, RoundRegion);
         }
 
@@ -228,9 +230,22 @@ public partial class PanelWindow : Window
         }
     }
 
-    public void HideIsland()
+    public void HideIsland() => HideIsland(null);
+
+    /// <param name="then">Что сделать, когда панель закроется.</param>
+    public void HideIsland(Action? then)
     {
-        if (!IsVisible || _closing) return;
+        if (_closing)
+        {
+            _afterHide = then ?? _afterHide;
+            return;
+        }
+        if (!IsVisible)
+        {
+            then?.Invoke();
+            return;
+        }
+        _afterHide = then;
         _closing = true;
         DevicePopup.IsOpen = false;
         PowerConfirm.Visibility = Visibility.Collapsed;
@@ -241,6 +256,9 @@ public partial class PanelWindow : Window
             ClearRegion();
             App.SystemMonitor.Stop();
             App.Settings.Save();
+            Action? next = _afterHide;
+            _afterHide = null;
+            next?.Invoke();
         });
     }
 
@@ -322,7 +340,9 @@ public partial class PanelWindow : Window
     private void ApplyTabSize(string key)
     {
         bool wide = AiUrls.ContainsKey(key);
-        Rect wa = ScreenHelper.ToDip(ScreenHelper.ScreenOf(App.Pill).WorkingArea, App.Pill);
+        Rect wa = App.DockMode && App.DockPlace?.Invoke() is { } place
+            ? new Rect(0, 0, place.Work.Width / place.Scale, place.Work.Height / place.Scale)
+            : ScreenHelper.ToDip(ScreenHelper.ScreenOf(App.Pill).WorkingArea, App.Pill);
         // «Главная» как на картинке: плеер слева, кнопки справа
         Width = Math.Min(wide ? 940 : key == "home" ? 780 : key == "music" ? 680 : 620, wa.Width - 20);
         Height = Math.Min(wide ? 700 : 620, wa.Height - 10);
@@ -336,8 +356,30 @@ public partial class PanelWindow : Window
         e.Handled = true;
     }
 
+    /// <summary>
+    /// В доке: над глазами того дока, где нажали, на его мониторе. Ставим в физических пикселях — у мониторов
+    /// бывает разный масштаб, а Left и Top окна считаются в масштабе монитора, где оно было раньше.
+    /// </summary>
+    private void PositionNearDock(DockPlace place)
+    {
+        Capsule.Margin = new Thickness(0, 8, 0, 4);
+        IntPtr hwnd = new WindowInteropHelper(this).EnsureHandle();
+        // второй раз — уже в масштабе нового монитора
+        for (int i = 0; i < 2; i++)
+        {
+            (double x, double y) = CapsulDock.Services.DockPanelRules.Place(place.Anchor, place.Work, Width * place.Scale, Height * place.Scale, 8 * place.Scale);
+            CapsulDock.Services.Native.SetWindowPos(hwnd, IntPtr.Zero, (int)Math.Round(x), (int)Math.Round(y), 0, 0,
+                CapsulDock.Services.Native.SWP_NOSIZE | CapsulDock.Services.Native.SWP_NOZORDER | CapsulDock.Services.Native.SWP_NOACTIVATE);
+        }
+    }
+
     private void PositionNearPill()
     {
+        if (App.DockMode && App.DockPlace?.Invoke() is { } place)
+        {
+            PositionNearDock(place);
+            return;
+        }
         PillWindow pill = App.Pill;
         System.Windows.Forms.Screen screen = ScreenHelper.ScreenOf(pill);
         Rect wa = ScreenHelper.ToDip(screen.WorkingArea, pill);
@@ -1661,6 +1703,19 @@ public partial class PanelWindow : Window
     {
         int count = App.Notes.Notes.Count(n => !string.IsNullOrWhiteSpace(n.Text));
         NotesTileState.Text = count == 0 ? "пусто" : $"{count} шт.";
+    }
+
+    /// <summary>Заметку поменяли в виджете или голосом.</summary>
+    public void NotesChanged()
+    {
+        UpdateNotesTile();
+        if (_currentNote is { } open && NoteEditor.Visibility == Visibility.Visible && !NoteEditor.IsKeyboardFocused && NoteEditor.Text != open.Text)
+        {
+            Note note = open;
+            _currentNote = null; // правка пришла не из редактора — не отмечать её новой
+            NoteEditor.Text = note.Text;
+            _currentNote = note;
+        }
     }
 
     private void NotesTile_Click(object sender, RoutedEventArgs e)

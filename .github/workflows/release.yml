@@ -54,6 +54,14 @@ jobs:
       - name: Publish sensors helper (sensors\CapsulSensors.exe — одним файлом, ставится в Program Files)
         run: dotnet publish src/CapsulSensors/CapsulSensors.csproj -c Release -r win-x64 --self-contained true -o publish/sensors
 
+      - name: Publish taskbar guard (CapsulGuard.exe — сторож панели задач, рядом с CapsulDock.exe)
+        shell: pwsh
+        run: |
+          dotnet publish src/CapsulGuard/CapsulGuard.csproj -c Release -r win-x64 -o guard-out
+          if ($LASTEXITCODE -ne 0) { throw 'CapsulGuard publish failed' }
+          Copy-Item guard-out/CapsulGuard.exe publish/
+          Get-Item publish/CapsulGuard.exe | Format-Table Name, Length
+
       - name: Sample plugin (пример DLL-плагина — plugin-samples\HelloPlugin)
         shell: pwsh
         run: |
@@ -122,6 +130,13 @@ jobs:
           # без папки vosk\model Капсула в Доке не слышит микрофон
           if (-not (Test-Path publish/vosk/model/am/final.mdl)) { throw "Vosk model missing in publish/vosk/model" }
           if (-not (Test-Path publish/vosk/model-de/am/final.mdl)) { throw "Vosk German model missing in publish/vosk/model-de" }
+
+      - name: Check every program is in the package
+        shell: pwsh
+        run: |
+          foreach ($n in 'CapsulDock.exe', 'CapsulGuard.exe', 'sensors/CapsulSensors.exe') {
+            if (-not (Test-Path "publish/$n")) { throw "$n missing in the package" }
+          }
 
       - name: Zip
         shell: pwsh

@@ -64,6 +64,8 @@
     <Compile Include="..\..\src\CapsulDock\Services\OrbMotion.cs" Link="OrbMotion.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\OrbRaster.cs" Link="OrbRaster.cs" />
     <Compile Include="..\..\src\CapsulDock\Services\OrbRules.cs" Link="OrbRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\Guard\GuardRules.cs" Link="Guard\GuardRules.cs" />
+    <Compile Include="..\..\src\CapsulDock\Services\DockPanelRules.cs" Link="DockPanelRules.cs" />
   </ItemGroup>
 
   <ItemGroup>
