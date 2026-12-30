@@ -38,6 +38,9 @@ public sealed class NotesService
 
     public List<Note> Notes { get; private set; } = new();
 
+    /// <summary>Заметку добавили, изменили или удалили (в панели, виджете или голосом).</summary>
+    public event Action? Changed;
+
     public NotesService()
     {
         try
@@ -78,5 +81,6 @@ public sealed class NotesService
         {
             App.LogError(ex);
         }
+        Changed?.Invoke();
     }
 }
