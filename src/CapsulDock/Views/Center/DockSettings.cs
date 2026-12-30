@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using CapsulDock.Glass;
 using CapsulDock.Services;
 using CapsulDock.Services.Guard;
 
@@ -115,6 +116,9 @@ internal static partial class DockSettings
         b.Add(Hint("Окно стекает в свой значок в доке и вытекает из него по щелчку. Сворачивание клавишами (Win+M, Win+вниз) остаётся обычным. " +
                    "Для эффекта Док держит в памяти картинки последних свёрнутых окон, на диск они не пишутся."));
 
+        b.Section("Жидкое стекло");
+        b.Add(GlassSettings());
+
         b.Section("Верхняя панель");
         TopBarConfig t = C.TopBar;
         void Bar()
@@ -210,6 +214,31 @@ internal static partial class DockSettings
 
         b.Section("Раскладки окон");
         b.Add(LayoutSettings());
+    }
+
+    /// <summary>«Жидкое стекло»: где показывать и как выглядит.</summary>
+    private static FrameworkElement GlassSettings()
+    {
+        GlassConfig g = C.Glass;
+        void Apply()
+        {
+            C.Save();
+            GlassState.Apply();
+        }
+        static string Percent(double v) => $"{v * 100:0}%";
+        var p = new StackPanel();
+        p.Children.Add(Check("Док и виджеты из жидкого стекла", g.Enabled, v => { g.Enabled = v; Apply(); }));
+        p.Children.Add(Check("Док", g.Dock, v => { g.Dock = v; Apply(); }));
+        p.Children.Add(Check("Виджеты на рабочем столе", g.Widgets, v => { g.Widgets = v; Apply(); }));
+        p.Children.Add(SliderRow("Преломление у края", 0, 1, g.Bend, Percent, v => { g.Bend = v; Apply(); }));
+        p.Children.Add(SliderRow("Затемнение", 0, 1, g.Tint, Percent, v => { g.Tint = v; Apply(); }));
+        p.Children.Add(SliderRow("Матовость", 0, 1, g.Frost, Percent, v => { g.Frost = v; Apply(); }));
+        p.Children.Add(SliderRow("Блик", 0, 1, g.Glare, Percent, v => { g.Glare = v; Apply(); }));
+        p.Children.Add(Hint("Сквозь стекло видны обои: край их преломляет, по ребру идёт блик. Если текст читается плохо, прибавьте затемнение. " +
+                            "Живые обои (Wallpaper Engine) стекло не видит и показывает обычные обои Windows. На время игры или видео на весь экран эффект выключается сам."));
+        if (!GlassEffect.Supported)
+            p.Children.Add(Hint("Видеокарта или её драйвер не поддерживает нужный шейдер, поэтому вместо стекла будет простой полупрозрачный вид."));
+        return p;
     }
 
     /// <summary>«Шарик Капсулы»: когда открывать, размер и место, значки на верхней панели.</summary>

@@ -298,6 +298,13 @@ internal static class Monitors
         return UnderCursor();
     }
 
+    /// <summary>Монитор, на котором лежит окно (большей частью); null — монитора уже нет.</summary>
+    public static MonitorInfo? OfWindow(IntPtr hwnd)
+    {
+        IntPtr h = Native.MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+        return All().FirstOrDefault(x => x.Handle == h);
+    }
+
     public static MonitorInfo UnderCursor()
     {
         Native.GetCursorPos(out Native.POINT pt);

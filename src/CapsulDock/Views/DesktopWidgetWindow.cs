@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using CapsulDock.Glass;
 using CapsulDock.Services;
 
 namespace CapsulDock.Views;
@@ -22,6 +23,7 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
     private bool _dragging;
     private FrameworkElement _sized;
     private readonly Border _card;
+    private readonly Border _inner;
     private LivePanel? _live;
 
     /// <summary>Только что добавлен: лежит поверх окон, пока его не перетащили или не прошло несколько секунд.</summary>
@@ -51,14 +53,14 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
         var card = new Border
         {
             Margin = new Thickness(14),
-            Padding = new Thickness(18),
             CornerRadius = new CornerRadius(20),
             Background = (Brush)Application.Current.Resources["GlassBrush"],
             BorderBrush = (Brush)Application.Current.Resources["GlassBorderBrush"],
             BorderThickness = new Thickness(1),
             Effect = (System.Windows.Media.Effects.Effect)Application.Current.Resources["SoftShadow"],
-            Child = _sized,
         };
+        _inner = new Border { Padding = new Thickness(18), Child = _sized };
+        card.Child = new Grid { Children = { new GlassPane(card, GlassPlace.Widget, () => 20), _inner } };
         _card = card;
         Content = card;
         ContextMenu = Menu();
@@ -110,7 +112,7 @@ public sealed class DesktopWidgetWindow : Window, ITypingHost
         try
         {
             _sized = Build();
-            _card.Child = _sized;
+            _inner.Child = _sized;
         }
         catch (Exception ex)
         {

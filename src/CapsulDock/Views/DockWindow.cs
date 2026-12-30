@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using CapsulDock.Glass;
 using CapsulDock.Services;
 using ManagedShell.WindowsTasks;
 
@@ -25,6 +26,7 @@ public sealed class DockWindow : Window
 
     private readonly Grid _host = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Border _shelf = new();
+    private readonly GlassPane _glass;
     private readonly StackPanel _items = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly StackPanel _running = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Bottom };
     private FrameworkElement? _runningSeparator;
@@ -70,6 +72,7 @@ public sealed class DockWindow : Window
         _shelf.Background = (Brush)Application.Current.Resources["GlassBrush"];
         _shelf.BorderBrush = (Brush)Application.Current.Resources["GlassBorderBrush"];
         _shelf.BorderThickness = new Thickness(1);
+        _shelf.Child = _glass = new GlassPane(_shelf, GlassPlace.Dock, () => _shelf.CornerRadius.TopLeft);
         // почти прозрачный фон: курсор в щели между увеличенными значками не «проваливается» сквозь док
         _host.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0));
         _host.Children.Add(_shelf);
@@ -170,6 +173,7 @@ public sealed class DockWindow : Window
         // откреплённая панель — подсвеченная рамка и курсор «переместить»
         _shelf.BorderBrush = (Brush)Application.Current.Resources[App.Config.DockUnlocked ? "AccentBrush" : "GlassBorderBrush"];
         _shelf.BorderThickness = new Thickness(App.Config.DockUnlocked ? 2 : 1);
+        _glass.Update();
         _host.Cursor = App.Config.DockUnlocked ? Cursors.SizeAll : null;
 
         var launchpad = DockIcon.ForLaunchpad(Base);

@@ -100,6 +100,8 @@ public sealed class DockConfig
     public List<AppItem> Pinned { get; set; } = new();
     public List<AppItem> Launchpad { get; set; } = new();
 
+    public GlassConfig Glass { get; set; } = new();
+
     public double IconSize { get; set; } = 52;
     public bool Magnify { get; set; } = true;
     public double MagnifyScale { get; set; } = 1.6;
