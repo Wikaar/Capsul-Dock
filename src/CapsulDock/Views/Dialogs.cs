@@ -217,17 +217,17 @@ public sealed class AddAppsWindow : GlassWindow
 /// <summary>Галерея виджетов для рабочего стола: нажмите «Добавить» — виджет появится в центре экрана.</summary>
 public sealed class WidgetGalleryWindow : GlassWindow
 {
-    public WidgetGalleryWindow() : base("Виджеты на рабочий стол", 520, 540)
+    public WidgetGalleryWindow() : base("Виджеты на рабочий стол", 520, Math.Min(760, SystemParameters.WorkArea.Height - 20))
     {
-        var p = new StackPanel();
-        p.Children.Add(new TextBlock
+        var p = new StackPanel { Margin = new Thickness(0, 0, 10, 0) }; // место под полосу прокрутки
+        var intro = new TextBlock
         {
             Text = "Виджет появится в центре экрана, где сейчас курсор, поверх окон, а через несколько секунд ляжет под них. Перетащите его мышью куда нужно, " +
                    "в том числе на другой монитор. Правый клик по виджету: закрепить или убрать.",
             TextWrapping = TextWrapping.Wrap,
             Opacity = 0.7,
             Margin = new Thickness(0, 0, 0, 12),
-        });
+        };
         // у виджетов плагинов описаний нет: их вид («plugin:id:kind») заранее неизвестен
         var descriptions = new System.Collections.Generic.Dictionary<string, string>
         {
@@ -265,6 +265,11 @@ public sealed class WidgetGalleryWindow : GlassWindow
             });
             p.Children.Add(row);
         }
-        Body.Content = p;
+        // пояснение остаётся на месте, список под ним листается: виджетов больше, чем помещается в окно
+        DockPanel.SetDock(intro, Dock.Top);
+        Body.Content = new DockPanel
+        {
+            Children = { intro, new ScrollViewer { Content = p, VerticalScrollBarVisibility = ScrollBarVisibility.Auto } },
+        };
     }
 }
